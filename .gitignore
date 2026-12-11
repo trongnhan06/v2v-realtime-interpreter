@@ -1,0 +1,12 @@
+﻿.venv/
+.cache/
+models/
+data/
+**/bin/
+**/obj/
+**/__pycache__/
+*.pyc
+.vs/
+.vscode/
+*.user
+*.log
