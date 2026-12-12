@@ -1,12 +1,11 @@
 # RESUME CONTEXT — Realtime V2V Interpreter (`D:\BTL`)
 
-- **Trạng thái hiện tại:** `RUNNING` (`P1-T01` APPROVED — chuẩn bị Save Point `savepoint/P1-T01` & mở `P1-T02`)
-- **Save Point gần nhất:** `savepoint/P1-T01`
-- **Phase / Task hiện hành:** `P1` / `P1-T01` (`DONE`) → kế tiếp **`P1-T02`** (Effort khuyến nghị: **`High`**)
-- **Chế độ điều phối:** `GUI_RELAY` (1 từ khóa `next` giữa Antigravity & ZCode)
-- **Thành quả Phase 1:**
-  - `P1-T01`: Bộ 30 Golden Audio WAV (`8 vi`, `8 en`, `8 zh`, `6 stress`, `16 kHz mono PCM_16`, `3.66 MB`) + `benchmarks/harness.py` (WER/CER/p50-p95/`VramPeakMonitor` 50 ms) — 264 pytest PASS, 67 xUnit PASS.
-- **Ngân sách cứng:** Peak VRAM ≤ 4.80 GB (ASR ≤ 1.70 GB, MT ≤ 1.80 GB, VAD & TTS = 0 MB CPU), Processing TTFA p50 < 850 ms / p95 < 1000 ms.
-- **Tiến độ:** `4 / 26` tasks (`15.4%`).
+- **Trạng thái hiện tại:** `RUNNING` (`P1-T02` APPROVED — chuẩn bị Save Point `savepoint/P1-T02` & mở `P1-T03`)
+- **Save Point gần nhất:** `savepoint/P1-T02`
+- **Phase / Task hiện hành:** `P1` / `P1-T02` (`DONE`) → kế tiếp **`P1-T03`** (Effort khuyến nghị: **`High`**)
+- **Kết quả thực nghiệm Phase 1 đến hiện tại:**
+  - `P1-T01`: 30 Golden WAV (`8 vi`, `8 en`, `8 zh`, `6 stress`, `3.66 MB`) + `harness.py`.
+  - `P1-T02` (ASR): **`faster-whisper large-v3-turbo`** thắng (loại `Qwen3-ASR-0.6B` do thiếu wheel vLLM/CUDA Windows). Số đo `int8`: delta VRAM **`1.34 GB`** (peak `1.48 GB`, trần `1.70 GB`), EN WER `2.70%`, ZH CER `2.23%`, VI WER `9.51%`, Glossary `100%`, clause p50/p95 `388/422 ms` (sẽ tối ưu `int8_float16` + `temperature=0.0` ở `P1-T05`). Bắt buộc chặn CPU Silero VAD trước ASR (5/5 clip im lặng bịa `"Thank you."`).
+- **Tiến độ:** `5 / 26` tasks (`19.2%`) — Đạt mốc 2 tasks mới (`P1-T01` & `P1-T02`), nhắc mở tab ZCode mới!
 - **Bước kế tiếp ngay khi `RESUME` / `next`:**
-  - GLM-5.4 (Effort **`High`**) thực thi `P1-T02`: Benchmark thực nghiệm ASR (`faster-whisper large-v3-turbo INT8` Clause + Overlapped Streaming vs `Qwen3-ASR-0.6B`) trên 30 Golden clips.
+  - GLM-5.4 (tab ZCode mới, Effort **`High`**) thực thi `P1-T03`: Benchmark MT (`HY-MT1.5-1.8B GGUF` vs `TranslateGemma-4B GGUF`) trên `llama-server.exe` cô lập có KV Prompt Cache qua cả 6 chiều `VI↔EN↔ZH`.

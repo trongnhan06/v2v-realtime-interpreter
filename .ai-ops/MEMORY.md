@@ -59,6 +59,10 @@
 
 ---
 
-## 4. Whisper / ASR Hallucination Patterns (VI / EN / ZH)
+## 4. Whisper / ASR Empirical Findings (`P1-T02`) & Hallucination Patterns (VI / EN / ZH)
 
-- Blocklist + VAD speech-ratio + RMS + logprob/no_speech_prob + n-gram repetition filters for phantom outputs (`"Cảm ơn các bạn đã xem video"`, `"Hãy đăng ký kênh"`, `"Thank you for watching"`, `"Subtitles by"`, `"谢谢观看"`, `"请不吝点赞"`, `"字幕由"`).
+- **Verified RTX 3050 6GB ASR Baseline (`benchmarks/asr_benchmark.json`):**
+  - `mobiuslabsgmbh/faster-whisper-large-v3-turbo` (`int8`, `beam_size=1`): `delta_vram_mb = 1338.53 MB` (`peak = 1481.53 MB`), `EN WER = 2.70%`, `ZH CER = 2.23%`, `VI WER = 9.51%`, Live Glossary (`initial_prompt` + `hotwords`) lifts technical term accuracy `83.3% → 100.0%` (+2–13 ms).
+  - `Qwen3-ASR-0.6B` is incompatible with clean Windows wheel-only deployment (vLLM streaming has 0 Windows wheels, PyPI Windows torch wheel is CPU-only, downgrades `huggingface-hub`/`tokenizers`) → eliminated.
+  - **Latency Optimization Note for `P1-T05` / `P3-T02`:** Default `compute_type="int8"` + multi-temp fallback gave ~388 ms p50 clause decode and 2781 ms spike on keyboard clicks (`no_speech_prob == 0.0` on all 5 no-speech stress clips, emitting `"Thank you."`). In production (`P3-T02`) and joint proof (`P1-T05`), ALWAYS gate ASR behind CPU Silero VAD v5, set `temperature=0.0` + `without_timestamps=True`, and benchmark `int8_float16` / `float16` on RTX 3050 FP16 Tensor Cores.
+- **Phantom Blocklist:** Combine VAD speech-ratio + RMS + logprob/no_speech_prob + blocklist + n-gram repetition filters (`"Thank you."`, `"Cảm ơn các bạn đã xem video"`, `"Hãy đăng ký kênh"`, `"Thank you for watching"`, `"Subtitles by"`, `"谢谢观看"`, `"请不吝点赞"`, `"字幕由"`).

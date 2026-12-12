@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001` + GLM-5.4 Effort Tier Routing).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `4 / 26` tasks completed (`15.4%`) — Phase 0 DONE (`milestone/phase-0`), Phase 1 in progress
+> **Progress:** `5 / 26` tasks completed (`19.2%`) — Phase 0 DONE (`milestone/phase-0`), Phase 1 in progress (`2/5`)
 
 ---
 
@@ -21,7 +21,7 @@
 | Task ID | Title | Effort | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P1-T01` | Golden Benchmark Audio Dataset (VI/EN/ZH + Silence/Noise) & Evaluation Harness | `Low` | `DONE` | 1 | `savepoint/P1-T01` | Approved; 30 WAV 16kHz PCM16 (3.66 MB), 151 harness tests PASS (264 total), `ruff` 0 err |
-| `P1-T02` | ASR Benchmark: `faster-whisper large-v3-turbo INT8` (AlignAtt/Streaming) vs `Qwen3-ASR-0.6B` | `High` | `TODO` | 0 | — | Measures VRAM (≤ 1.7GB), VI/EN/ZH accuracy, streaming chunk TTFT |
+| `P1-T02` | ASR Benchmark: `faster-whisper large-v3-turbo INT8` (AlignAtt/Streaming) vs `Qwen3-ASR-0.6B` | `High` | `DONE` | 1 | `savepoint/P1-T02` | Approved; `large-v3-turbo` INT8 delta 1.34 GB VRAM, EN 2.7% WER / ZH 2.2% CER / VI 9.5% WER, Glossary 100%; Qwen3-ASR eliminated (Win incompatible); `int8_float16`+`temp=0` tuning queued for `P1-T05` |
 | `P1-T03` | MT Benchmark: `HY-MT1.5-1.8B GGUF` vs `TranslateGemma-4B GGUF` (`llama-server` KV Cache) | `High` | `TODO` | 0 | — | Measures VRAM (≤ 1.8GB), TTFT, tok/s, VI↔EN↔ZH translation fidelity |
 | `P1-T04` | CPU TTS Benchmark: `VieNeu-TTS` (VI) + `sherpa-onnx` Kokoro-82M / Piper (EN/ZH) | `High` | `TODO` | 0 | — | Enforces 0 MB VRAM, measures CPU load, TTFA, RTF, intelligibility |
 | `P1-T05` | Joint Co-Residency VRAM Stress & End-to-End Synthetic Latency Proof | `Max` | `TODO` | 0 | — | Concurrent ASR + MT + CPU VAD + CPU TTS ≤ 4.8 GB VRAM, TTFA < 1.0s → Neon ADR Lock-In |

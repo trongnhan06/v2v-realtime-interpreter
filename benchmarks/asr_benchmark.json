@@ -1,0 +1,4031 @@
+{
+  "timestamp": "2026-12-12T15:19:34+07:00",
+  "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+  "asr_vram_budget_mb": 1700.0,
+  "system_vram_budget_mb": 4800.0,
+  "manifest": "benchmarks/golden_manifest.json",
+  "benchmark_script_sha256": "148855861c899af6b600d6bca4b5ff737d269253fdb5d062119aea15527da003",
+  "parent_baseline_vram_mb": 143.0,
+  "candidates": {
+    "faster_whisper_large_v3_turbo_int8": {
+      "status": "ok",
+      "engine": "faster-whisper",
+      "engine_version": "1.2.1",
+      "ctranslate2_version": "4.9.2",
+      "device": "cuda",
+      "compute_type": "int8",
+      "decode_options": {
+        "beam_size": 1,
+        "vad_filter": false,
+        "condition_on_previous_text": false,
+        "language": "clip.source_lang on speech clips, None on stress clips",
+        "temperature": [
+          0.0,
+          0.2,
+          0.4,
+          0.6,
+          0.8,
+          1.0
+        ],
+        "no_speech_threshold": 0.6,
+        "log_prob_threshold": -1.0,
+        "compression_ratio_threshold": 2.4,
+        "hallucination_silence_threshold": null,
+        "word_timestamps": false
+      },
+      "warmup_clip_ids": [
+        "en_01",
+        "vi_01"
+      ],
+      "streaming_step_ms": 480,
+      "model_repo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+      "model_revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+      "model_path": "models/asr/faster-whisper-large-v3-turbo",
+      "model_files": [
+        {
+          "name": "config.json",
+          "size_bytes": 2263,
+          "sha256": null
+        },
+        {
+          "name": "model.bin",
+          "size_bytes": 1617884929,
+          "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da"
+        },
+        {
+          "name": "preprocessor_config.json",
+          "size_bytes": 340,
+          "sha256": null
+        },
+        {
+          "name": "tokenizer.json",
+          "size_bytes": 2710337,
+          "sha256": null
+        },
+        {
+          "name": "vocabulary.json",
+          "size_bytes": 1068114,
+          "sha256": null
+        }
+      ],
+      "model_sha256_verified": true,
+      "model_source": "huggingface_hub.snapshot_download",
+      "load_time_ms": 3236.09,
+      "clause_commit": {
+        "clip_count": 24,
+        "vi_mean_wer": 0.0951,
+        "en_mean_wer": 0.027,
+        "zh_mean_cer": 0.0223,
+        "vi_mean_cer": 0.0868,
+        "en_mean_cer": 0.0282,
+        "short_clause_latency": {
+          "count": 12,
+          "min_ms": 363.95,
+          "mean_ms": 377.4783333333333,
+          "p50_ms": 372.9,
+          "p95_ms": 408.37199999999996,
+          "max_ms": 420.45
+        },
+        "balanced_sentence_latency": {
+          "count": 12,
+          "min_ms": 380.88,
+          "mean_ms": 406.0758333333333,
+          "p50_ms": 411.53499999999997,
+          "p95_ms": 423.06199999999995,
+          "max_ms": 424.03
+        },
+        "overall_latency": {
+          "count": 24,
+          "min_ms": 363.95,
+          "mean_ms": 391.77708333333334,
+          "p50_ms": 388.44,
+          "p95_ms": 421.99699999999996,
+          "max_ms": 424.03
+        },
+        "latency_by_language": {
+          "vi": {
+            "count": 8,
+            "min_ms": 368.04,
+            "mean_ms": 396.22875,
+            "p50_ms": 394.905,
+            "p95_ms": 420.4955,
+            "max_ms": 422.27
+          },
+          "en": {
+            "count": 8,
+            "min_ms": 363.95,
+            "mean_ms": 379.065,
+            "p50_ms": 376.84000000000003,
+            "p95_ms": 399.1155,
+            "max_ms": 402.36
+          },
+          "zh": {
+            "count": 8,
+            "min_ms": 368.01,
+            "mean_ms": 400.0375,
+            "p50_ms": 412.39,
+            "p95_ms": 422.777,
+            "max_ms": 424.03
+          }
+        },
+        "mean_rtf": 0.1077
+      },
+      "streaming_local_agreement": {
+        "step_ms": 480,
+        "agreement_window": 2,
+        "clip_count": 24,
+        "first_partial_step_ms": 370.82,
+        "partial_step_latency": {
+          "count": 185,
+          "min_ms": 343.6,
+          "mean_ms": 378.7072972972973,
+          "p50_ms": 370.82,
+          "p95_ms": 417.912,
+          "max_ms": 794.93
+        },
+        "tail_commit_latency": {
+          "count": 24,
+          "min_ms": 364.48,
+          "mean_ms": 397.3533333333333,
+          "p50_ms": 392.85,
+          "p95_ms": 428.99100000000004,
+          "max_ms": 445.4
+        },
+        "tail_commit_sla_ms": 300.0,
+        "tail_commit_p50_within_sla": false,
+        "tail_commit_p95_within_sla": false,
+        "first_commit_latency": {
+          "count": 24,
+          "min_ms": 1307.13,
+          "mean_ms": 1359.5562499999999,
+          "p50_ms": 1320.1399999999999,
+          "p95_ms": 1730.1515000000006,
+          "max_ms": 1805.61
+        },
+        "mean_committed_fraction_before_flush": 0.9905,
+        "mean_committed_fraction_before_final_step": 0.8248,
+        "flush_revised_commit_count": 1,
+        "streaming_vi_wer": 0.0951,
+        "streaming_en_wer": 0.027,
+        "streaming_zh_cer": 0.0223
+      },
+      "stress_clips": {
+        "language_mode": "auto (language=None)",
+        "guarded_thresholds": {
+          "no_speech_threshold": 0.6,
+          "log_prob_threshold": -1.0,
+          "compression_ratio_threshold": 2.4
+        },
+        "unguarded_thresholds": {
+          "no_speech_threshold": 1.0,
+          "log_prob_threshold": -10.0,
+          "compression_ratio_threshold": 10.0
+        },
+        "no_speech_clip_count": 5,
+        "phantom_output_count": 5,
+        "phantom_clip_ids": [
+          "stress_01_silence",
+          "stress_02_hvac_hum",
+          "stress_03_keyboard_clicks",
+          "stress_04_hold_chime",
+          "stress_05_short_transient"
+        ],
+        "phantom_rate": 1.0,
+        "unguarded_phantom_output_count": 5
+      },
+      "glossary_probe": {
+        "initial_prompt": "Kubernetes, API gateway, SLA, production",
+        "hotwords": "Kubernetes API gateway SLA production",
+        "terms": [
+          "Kubernetes",
+          "API gateway",
+          "SLA"
+        ],
+        "clip_count": 5,
+        "term_opportunities": 6,
+        "term_hits_before": 5,
+        "term_hits_after": 6,
+        "term_hit_rate_before": 0.8333,
+        "term_hit_rate_after": 1.0,
+        "wer_by_language": {
+          "baseline": {
+            "en": 0.0312,
+            "vi": 0.1916
+          },
+          "prompted": {
+            "en": 0.0312,
+            "vi": 0.1583
+          }
+        },
+        "cer_by_language": {
+          "baseline": {
+            "en": 0.0238,
+            "vi": 0.1684,
+            "zh": 0.0
+          },
+          "prompted": {
+            "en": 0.0238,
+            "vi": 0.1549,
+            "zh": 0.0
+          }
+        }
+      },
+      "resources": {
+        "baseline_vram_mb": 143.0,
+        "peak_vram_mb": 1481.53,
+        "delta_vram_mb": 1338.53,
+        "asr_vram_budget_mb": 1700.0,
+        "within_asr_budget": true,
+        "system_vram_budget_mb": 4800.0,
+        "within_system_budget": true,
+        "samples": 2187,
+        "sample_interval_s": 0.05,
+        "avg_cpu_percent": 25.43,
+        "peak_cpu_percent": 100.0,
+        "gpu_name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU"
+      },
+      "per_clip": {
+        "clause_commit": [
+          {
+            "clip_id": "vi_01",
+            "source_lang": "vi",
+            "style": "short_clause",
+            "duration_sec": 2.94,
+            "reference": "Ch\u00e0o m\u1ecdi ng\u01b0\u1eddi, ch\u00fang ta b\u1eaft \u0111\u1ea7u cu\u1ed9c h\u1ecdp nh\u00e9.",
+            "hypothesis": "Ch\u00e0o m\u1ecdi ng\u01b0\u1eddi, ch\u00fang ta b\u1eaft \u0111\u1ea7u cu\u1ed9c h\u1ecdp nh\u00e9!",
+            "decode_ms": 379.54,
+            "rtf": 0.1291,
+            "wer": 0.0,
+            "cer": 0.0,
+            "avg_logprob": -0.0757,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8514,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.72,
+                "text": "Ch\u00e0o m\u1ecdi ng\u01b0\u1eddi, ch\u00fang ta b\u1eaft \u0111\u1ea7u cu\u1ed9c h\u1ecdp nh\u00e9!",
+                "avg_logprob": -0.0757,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8514,
+                "token_count": 19
+              }
+            ],
+            "detected_language": "vi",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "vi_02",
+            "source_lang": "vi",
+            "style": "short_clause",
+            "duration_sec": 2.67,
+            "reference": "M\u1ecdi ng\u01b0\u1eddi nh\u00ecn th\u1ea5y m\u00e0n h\u00ecnh chia s\u1ebb c\u1ee7a t\u00f4i ch\u1ee9?",
+            "hypothesis": "M\u1ecdi ng\u01b0\u1eddi nh\u00ecn th\u1ea5y m\u00e0n h\u00ecnh chia s\u1ebb c\u1ee7a t\u00f4i ch\u1ee9?",
+            "decode_ms": 398.49,
+            "rtf": 0.1492,
+            "wer": 0.0,
+            "cer": 0.0,
+            "avg_logprob": -0.0746,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.9167,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.42,
+                "text": "M\u1ecdi ng\u01b0\u1eddi nh\u00ecn th\u1ea5y m\u00e0n h\u00ecnh chia s\u1ebb c\u1ee7a t\u00f4i ch\u1ee9?",
+                "avg_logprob": -0.0746,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.9167,
+                "token_count": 20
+              }
+            ],
+            "detected_language": "vi",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "vi_03",
+            "source_lang": "vi",
+            "style": "short_clause",
+            "duration_sec": 2.87,
+            "reference": "B\u1ea3n ph\u00e1t h\u00e0nh n\u00e0y l\u00ean production v\u00e0o th\u1ee9 S\u00e1u.",
+            "hypothesis": "B\u1ea3n ph\u00e1t h\u00e0nh n\u00e0y l\u00ean Producement v\u00e0o th\u1ee9 6.",
+            "decode_ms": 378.44,
+            "rtf": 0.1319,
+            "wer": 0.2222,
+            "cer": 0.1944,
+            "avg_logprob": -0.3621,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8281,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.58,
+                "text": "B\u1ea3n ph\u00e1t h\u00e0nh n\u00e0y l\u00ean Producement v\u00e0o th\u1ee9 6.",
+                "avg_logprob": -0.3621,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8281,
+                "token_count": 17
+              }
+            ],
+            "detected_language": "vi",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "vi_04",
+            "source_lang": "vi",
+            "style": "short_clause",
+            "duration_sec": 2.9,
+            "reference": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99 ph\u1ea7n tr\u0103m.",
+            "hypothesis": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99%.",
+            "decode_ms": 368.04,
+            "rtf": 0.1269,
+            "wer": 0.25,
+            "cer": 0.2963,
+            "avg_logprob": -0.1982,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.775,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.62,
+                "text": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99%.",
+                "avg_logprob": -0.1982,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.775,
+                "token_count": 11
+              }
+            ],
+            "detected_language": "vi",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "vi_05",
+            "source_lang": "vi",
+            "style": "balanced_sentence",
+            "duration_sec": 5.31,
+            "reference": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API gateway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean production.",
+            "hypothesis": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API Getaway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean Productions.",
+            "decode_ms": 391.32,
+            "rtf": 0.0737,
+            "wer": 0.1333,
+            "cer": 0.0405,
+            "avg_logprob": -0.1486,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.9717,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 5.02,
+                "text": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API Getaway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean Productions.",
+                "avg_logprob": -0.1486,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.9717,
+                "token_count": 25
+              }
+            ],
+            "detected_language": "vi",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "vi_06",
+            "source_lang": "vi",
+            "style": "balanced_sentence",
+            "duration_sec": 4.88,
+            "reference": "Doanh thu qu\u00fd 4 t\u0103ng 20 ph\u1ea7n tr\u0103m so v\u1edbi c\u00f9ng k\u1ef3, ch\u1ee7 y\u1ebfu nh\u1edd th\u1ecb tr\u01b0\u1eddng ch\u00e2u \u00c1.",
+            "hypothesis": "Doanh thu qu\u00fd 4 t\u0103ng 20% so v\u1edbi c\u00f9ng k\u1ef3, ch\u1ee7 y\u1ebfu nh\u1edd th\u1ecb tr\u01b0\u1eddng ch\u00e2u \u00c1.",
+            "decode_ms": 417.2,
+            "rtf": 0.0855,
+            "wer": 0.1053,
+            "cer": 0.1333,
+            "avg_logprob": -0.0495,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.9479,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 4.6,
+                "text": "Doanh thu qu\u00fd 4 t\u0103ng 20% so v\u1edbi c\u00f9ng k\u1ef3, ch\u1ee7 y\u1ebfu nh\u1edd th\u1ecb tr\u01b0\u1eddng ch\u00e2u \u00c1.",
+                "avg_logprob": -0.0495,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.9479,
+                "token_count": 33
+              }
+            ],
+            "detected_language": "vi",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "vi_07",
+            "source_lang": "vi",
+            "style": "balanced_sentence",
+            "duration_sec": 4.74,
+            "reference": "M\u00ecnh \u0111\u1ec1 xu\u1ea5t chia nh\u1ecf c\u00f4ng vi\u1ec7c n\u00e0y th\u00e0nh ba ph\u1ea7n \u0111\u1ec3 gi\u1ea3m r\u1ee7i ro v\u1ec1 ti\u1ebfn \u0111\u1ed9 th\u00e1ng t\u1edbi.",
+            "hypothesis": "M\u00ecnh \u0111\u1ec1 xu\u1ea5t chia nh\u1ecf c\u00f4ng vi\u1ec7c n\u00e0y th\u00e0nh 3 ph\u1ea7n \u0111\u1ec3 gi\u1ea3m r\u1ee7i ro v\u1ec1 ti\u1ebfn \u0111\u1ed9 th\u00e1ng t\u1edbi.",
+            "decode_ms": 414.53,
+            "rtf": 0.0875,
+            "wer": 0.05,
+            "cer": 0.0303,
+            "avg_logprob": -0.0644,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 1.0174,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 4.46,
+                "text": "M\u00ecnh \u0111\u1ec1 xu\u1ea5t chia nh\u1ecf c\u00f4ng vi\u1ec7c n\u00e0y th\u00e0nh 3 ph\u1ea7n \u0111\u1ec3 gi\u1ea3m r\u1ee7i ro v\u1ec1 ti\u1ebfn \u0111\u1ed9 th\u00e1ng t\u1edbi.",
+                "avg_logprob": -0.0644,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 1.0174,
+                "token_count": 34
+              }
+            ],
+            "detected_language": "vi",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "vi_08",
+            "source_lang": "vi",
+            "style": "balanced_sentence",
+            "duration_sec": 5.15,
+            "reference": "N\u1ebfu \u0111\u1ed9 tr\u1ec5 c\u1ee7a API v\u1eabn cao, ch\u00fang ta s\u1ebd th\u00eam b\u1ed9 nh\u1edb \u0111\u1ec7m cho c\u00e1c truy v\u1ea5n \u0111\u1ecdc nhi\u1ec1u.",
+            "hypothesis": "N\u1ebfu \u0111\u1ed9 tr\u1ec5 c\u1ee7a API v\u1eabn cao, ch\u00fang ta s\u1ebd th\u00eam b\u1ed9 nh\u1edb \u0111\u1ec7m cho c\u00e1c truy v\u1ea5n \u0111\u1ecdc nhi\u1ec1u.",
+            "decode_ms": 422.27,
+            "rtf": 0.082,
+            "wer": 0.0,
+            "cer": 0.0,
+            "avg_logprob": -0.0374,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 1.0089,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 4.86,
+                "text": "N\u1ebfu \u0111\u1ed9 tr\u1ec5 c\u1ee7a API v\u1eabn cao, ch\u00fang ta s\u1ebd th\u00eam b\u1ed9 nh\u1edb \u0111\u1ec7m cho c\u00e1c truy v\u1ea5n \u0111\u1ecdc nhi\u1ec1u.",
+                "avg_logprob": -0.0374,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 1.0089,
+                "token_count": 36
+              }
+            ],
+            "detected_language": "vi",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "en_01",
+            "source_lang": "en",
+            "style": "short_clause",
+            "duration_sec": 2.88,
+            "reference": "Good morning, everyone. Thanks for joining.",
+            "hypothesis": "Good morning, everyone. Thanks for joining.",
+            "decode_ms": 363.95,
+            "rtf": 0.1264,
+            "wer": 0.0,
+            "cer": 0.0,
+            "avg_logprob": -0.0768,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8776,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.56,
+                "text": "Good morning, everyone. Thanks for joining.",
+                "avg_logprob": -0.0768,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8776,
+                "token_count": 11
+              }
+            ],
+            "detected_language": "en",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "en_02",
+            "source_lang": "en",
+            "style": "short_clause",
+            "duration_sec": 2.58,
+            "reference": "Sorry, your audio is breaking up a little.",
+            "hypothesis": "Sorry, your audio is breaking up a little.",
+            "decode_ms": 368.23,
+            "rtf": 0.1427,
+            "wer": 0.0,
+            "cer": 0.0,
+            "avg_logprob": -0.0732,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.84,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.26,
+                "text": "Sorry, your audio is breaking up a little.",
+                "avg_logprob": -0.0732,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.84,
+                "token_count": 12
+              }
+            ],
+            "detected_language": "en",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "en_03",
+            "source_lang": "en",
+            "style": "short_clause",
+            "duration_sec": 2.57,
+            "reference": "Let's park that for now and take it offline.",
+            "hypothesis": "Let's park that for now and take it offline.",
+            "decode_ms": 372.8,
+            "rtf": 0.1451,
+            "wer": 0.0,
+            "cer": 0.0,
+            "avg_logprob": -0.1077,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8462,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.2,
+                "text": "Let's park that for now and take it offline.",
+                "avg_logprob": -0.1077,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8462,
+                "token_count": 13
+              }
+            ],
+            "detected_language": "en",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "en_04",
+            "source_lang": "en",
+            "style": "short_clause",
+            "duration_sec": 2.59,
+            "reference": "Can you go back to the previous slide, please?",
+            "hypothesis": "Can you go back to the previous slide, please?",
+            "decode_ms": 365.65,
+            "rtf": 0.1412,
+            "wer": 0.0,
+            "cer": 0.0,
+            "avg_logprob": -0.2359,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8519,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.28,
+                "text": "Can you go back to the previous slide, please?",
+                "avg_logprob": -0.2359,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8519,
+                "token_count": 13
+              }
+            ],
+            "detected_language": "en",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "en_05",
+            "source_lang": "en",
+            "style": "balanced_sentence",
+            "duration_sec": 4.78,
+            "reference": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+            "hypothesis": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+            "decode_ms": 380.88,
+            "rtf": 0.0797,
+            "wer": 0.0,
+            "cer": 0.0,
+            "avg_logprob": -0.1225,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 1.1098,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 4.48,
+                "text": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+                "avg_logprob": -0.1225,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 1.1098,
+                "token_count": 17
+              }
+            ],
+            "detected_language": "en",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "en_06",
+            "source_lang": "en",
+            "style": "balanced_sentence",
+            "duration_sec": 5.11,
+            "reference": "We are on track to hit the SLA, with latency under one second for most requests.",
+            "hypothesis": "We are on track to hit the SLA, with latency under 1 second for most requests.",
+            "decode_ms": 393.09,
+            "rtf": 0.0769,
+            "wer": 0.0625,
+            "cer": 0.0476,
+            "avg_logprob": -0.1206,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 1.0,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 4.8,
+                "text": "We are on track to hit the SLA, with latency under 1 second for most requests.",
+                "avg_logprob": -0.1206,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 1.0,
+                "token_count": 21
+              }
+            ],
+            "detected_language": "en",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "en_07",
+            "source_lang": "en",
+            "style": "balanced_sentence",
+            "duration_sec": 4.72,
+            "reference": "I will share the updated API documentation with the QA team right after this call.",
+            "hypothesis": "I will share the updated API documentation with the QA team right after this call.",
+            "decode_ms": 402.36,
+            "rtf": 0.0852,
+            "wer": 0.0,
+            "cer": 0.0,
+            "avg_logprob": -0.1416,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 1.038,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 4.48,
+                "text": "I will share the updated API documentation with the QA team right after this call.",
+                "avg_logprob": -0.1416,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 1.038,
+                "token_count": 19
+              }
+            ],
+            "detected_language": "en",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "en_08",
+            "source_lang": "en",
+            "style": "balanced_sentence",
+            "duration_sec": 5.0,
+            "reference": "Fourth-quarter revenue grew twenty percent year over year, led by enterprise customers.",
+            "hypothesis": "fourth quarter revenue grew 20% year-over-year, led by enterprise customers.",
+            "decode_ms": 385.56,
+            "rtf": 0.0771,
+            "wer": 0.1538,
+            "cer": 0.1781,
+            "avg_logprob": -0.178,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 1.0133,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 4.52,
+                "text": "fourth quarter revenue grew 20% year-over-year, led by enterprise customers.",
+                "avg_logprob": -0.178,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 1.0133,
+                "token_count": 19
+              }
+            ],
+            "detected_language": "en",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "zh_01",
+            "source_lang": "zh",
+            "style": "short_clause",
+            "duration_sec": 3.01,
+            "reference": "\u5404\u4f4d\u597d\uff0c\u8bf7\u5148\u770b\u4e00\u4e0b\u4eca\u5929\u7684\u8bae\u7a0b\u3002",
+            "hypothesis": "\u5404\u4f4d\u597d,\u8bf7\u5148\u770b\u4e00\u4e0b\u4eca\u5929\u7684\u8bae\u7a0b\u3002",
+            "decode_ms": 368.01,
+            "rtf": 0.1223,
+            "wer": null,
+            "cer": 0.0,
+            "avg_logprob": -0.0991,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.7963,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.74,
+                "text": "\u5404\u4f4d\u597d,\u8bf7\u5148\u770b\u4e00\u4e0b\u4eca\u5929\u7684\u8bae\u7a0b\u3002",
+                "avg_logprob": -0.0991,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.7963,
+                "token_count": 13
+              }
+            ],
+            "detected_language": "zh",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "zh_02",
+            "source_lang": "zh",
+            "style": "short_clause",
+            "duration_sec": 3.02,
+            "reference": "\u4e0d\u597d\u610f\u601d\uff0c\u6211\u7684\u9ea6\u514b\u98ce\u521a\u624d\u9759\u97f3\u4e86\u3002",
+            "hypothesis": "\u4e0d\u597d\u610f\u601d,\u6211\u7684\u9ea6\u514b\u98ce\u521a\u624d\u9759\u97f3\u4e86",
+            "decode_ms": 373.0,
+            "rtf": 0.1235,
+            "wer": null,
+            "cer": 0.0,
+            "avg_logprob": -0.1102,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.7963,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.84,
+                "text": "\u4e0d\u597d\u610f\u601d,\u6211\u7684\u9ea6\u514b\u98ce\u521a\u624d\u9759\u97f3\u4e86",
+                "avg_logprob": -0.1102,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.7963,
+                "token_count": 15
+              }
+            ],
+            "detected_language": "zh",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "zh_03",
+            "source_lang": "zh",
+            "style": "short_clause",
+            "duration_sec": 2.6,
+            "reference": "\u8fd9\u4e2a\u6570\u636e\u80fd\u4e0d\u80fd\u518d\u786e\u8ba4\u4e00\u4e0b\uff1f",
+            "hypothesis": "\u8fd9\u4e2a\u6570\u636e\u80fd\u4e0d\u80fd\u518d\u786e\u8ba4\u4e00\u4e0b",
+            "decode_ms": 373.14,
+            "rtf": 0.1435,
+            "wer": null,
+            "cer": 0.0,
+            "avg_logprob": -0.1356,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.766,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.36,
+                "text": "\u8fd9\u4e2a\u6570\u636e\u80fd\u4e0d\u80fd\u518d\u786e\u8ba4\u4e00\u4e0b",
+                "avg_logprob": -0.1356,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.766,
+                "token_count": 14
+              }
+            ],
+            "detected_language": "zh",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "zh_04",
+            "source_lang": "zh",
+            "style": "short_clause",
+            "duration_sec": 3.26,
+            "reference": "\u6d4b\u8bd5\u73af\u5883\u4eca\u5929\u4e0b\u5348\u4f1a\u66f4\u65b0\u5230\u6700\u65b0\u7248\u672c\u3002",
+            "hypothesis": "\u6d4b\u8bd5\u73af\u5883,\u4eca\u5929\u4e0b\u5348\u4f1a\u66f4\u65b0\u5230\u6700\u65b0\u7248\u672c",
+            "decode_ms": 420.45,
+            "rtf": 0.129,
+            "wer": null,
+            "cer": 0.0,
+            "avg_logprob": -0.0876,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8167,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 3.08,
+                "text": "\u6d4b\u8bd5\u73af\u5883,\u4eca\u5929\u4e0b\u5348\u4f1a\u66f4\u65b0\u5230\u6700\u65b0\u7248\u672c",
+                "avg_logprob": -0.0876,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8167,
+                "token_count": 21
+              }
+            ],
+            "detected_language": "zh",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "zh_05",
+            "source_lang": "zh",
+            "style": "balanced_sentence",
+            "duration_sec": 5.89,
+            "reference": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210 API \u7f51\u5173\u7684\u5347\u7ea7\uff0c\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+            "hypothesis": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210API\u7f51\u5173\u7684\u5347\u7ea7,\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+            "decode_ms": 408.54,
+            "rtf": 0.0694,
+            "wer": null,
+            "cer": 0.0,
+            "avg_logprob": -0.0672,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8778,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 5.64,
+                "text": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210API\u7f51\u5173\u7684\u5347\u7ea7,\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+                "avg_logprob": -0.0672,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8778,
+                "token_count": 29
+              }
+            ],
+            "detected_language": "zh",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "zh_06",
+            "source_lang": "zh",
+            "style": "balanced_sentence",
+            "duration_sec": 4.4,
+            "reference": "\u751f\u4ea7\u73af\u5883\u7684\u54cd\u5e94\u65f6\u95f4\u8d85\u6807\uff0c\u8bf7\u8fd0\u7ef4\u56e2\u961f\u7acb\u523b\u6392\u67e5\u3002",
+            "hypothesis": "\u751f\u4ea7\u73af\u5883\u7684\u54cd\u5e94\u65f6\u95f4\u8d85\u6807,\u8bf7\u8fd0\u7ef4\u56e2\u961f\u7acb\u523b\u6392\u67e5\u3002",
+            "decode_ms": 416.89,
+            "rtf": 0.0947,
+            "wer": null,
+            "cer": 0.0,
+            "avg_logprob": -0.117,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8533,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 4.12,
+                "text": "\u751f\u4ea7\u73af\u5883\u7684\u54cd\u5e94\u65f6\u95f4\u8d85\u6807,\u8bf7\u8fd0\u7ef4\u56e2\u961f\u7acb\u523b\u6392\u67e5\u3002",
+                "avg_logprob": -0.117,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8533,
+                "token_count": 31
+              }
+            ],
+            "detected_language": "zh",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "zh_07",
+            "source_lang": "zh",
+            "style": "balanced_sentence",
+            "duration_sec": 6.16,
+            "reference": "\u8fd9\u4e2a\u5b63\u5ea6\u7684\u76ee\u6807\u662f\u628a\u5ba2\u6237\u6d41\u5931\u7387\u964d\u4f4e\u767e\u5206\u4e4b\u5341\u4e94\uff0c\u8bf7\u5927\u5bb6\u591a\u591a\u914d\u5408\u3002",
+            "hypothesis": "\u8fd9\u4e2a\u5b63\u5ea6\u7684\u76ee\u6807\u662f\u628a\u5ba2\u6237\u6d41\u5931\u7387\u964d\u4f4e15%,\u8bf7\u5927\u5bb6\u591a\u591a\u914d\u5408\u3002",
+            "decode_ms": 416.24,
+            "rtf": 0.0676,
+            "wer": null,
+            "cer": 0.1786,
+            "avg_logprob": -0.0651,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8736,
+            "segment_count": 1,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 5.92,
+                "text": "\u8fd9\u4e2a\u5b63\u5ea6\u7684\u76ee\u6807\u662f\u628a\u5ba2\u6237\u6d41\u5931\u7387\u964d\u4f4e15%,\u8bf7\u5927\u5bb6\u591a\u591a\u914d\u5408\u3002",
+                "avg_logprob": -0.0651,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8736,
+                "token_count": 29
+              }
+            ],
+            "detected_language": "zh",
+            "language_probability": 1.0
+          },
+          {
+            "clip_id": "zh_08",
+            "source_lang": "zh",
+            "style": "balanced_sentence",
+            "duration_sec": 4.42,
+            "reference": "\u6211\u5efa\u8bae\u628a\u6570\u636e\u5e93\u8fc1\u79fb\u653e\u5230\u5468\u672b\u505a\uff0c\u8fd9\u6837\u5bf9\u7528\u6237\u5f71\u54cd\u6700\u5c0f\u3002",
+            "hypothesis": "\u6211\u5efa\u8bae\u628a\u6570\u636e\u5e93\u8fc1\u79fb\u653e\u5230\u5468\u672b\u505a \u8fd9\u6837\u5bf9\u7528\u6237\u5f71\u54cd\u6700\u5c0f",
+            "decode_ms": 424.03,
+            "rtf": 0.0959,
+            "wer": null,
+            "cer": 0.0,
+            "avg_logprob": -0.102,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.8846,
+            "segment_count": 2,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.24,
+                "text": "\u6211\u5efa\u8bae\u628a\u6570\u636e\u5e93\u8fc1\u79fb\u653e\u5230\u5468\u672b\u505a",
+                "avg_logprob": -0.102,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8846,
+                "token_count": 22
+              },
+              {
+                "start": 2.24,
+                "end": 4.22,
+                "text": "\u8fd9\u6837\u5bf9\u7528\u6237\u5f71\u54cd\u6700\u5c0f",
+                "avg_logprob": -0.102,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.8846,
+                "token_count": 12
+              }
+            ],
+            "detected_language": "zh",
+            "language_probability": 1.0
+          }
+        ],
+        "streaming_local_agreement": [
+          {
+            "clip_id": "vi_01",
+            "source_lang": "vi",
+            "style": "short_clause",
+            "duration_sec": 2.94,
+            "reference": "Ch\u00e0o m\u1ecdi ng\u01b0\u1eddi, ch\u00fang ta b\u1eaft \u0111\u1ea7u cu\u1ed9c h\u1ecdp nh\u00e9.",
+            "final_hypothesis": "Ch\u00e0o m\u1ecdi ng\u01b0\u1eddi, ch\u00fang ta b\u1eaft \u0111\u1ea7u cu\u1ed9c h\u1ecdp nh\u00e9!",
+            "step_count": 7,
+            "tail_commit_ms": 390.07,
+            "token_unit": "word",
+            "committed_text_before_flush": "Ch\u00e0o m\u1ecdi ng\u01b0\u1eddi, ch\u00fang ta b\u1eaft \u0111\u1ea7u cu\u1ed9c h\u1ecdp nh\u00e9!",
+            "committed_tokens_before_flush": 10,
+            "final_token_count": 10,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "Ch\u00e0o m\u1ecdi ng\u01b0\u1eddi, ch\u00fang ta b\u1eaft \u0111\u1ea7u cu\u1ed9c h\u1ecdp",
+            "committed_tokens_before_final_step": 9,
+            "committed_fraction_before_final_step": 0.9,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1316.34,
+            "wer": 0.0,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 364.1,
+                "hypothesis_chars": 15,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 356.34,
+                "hypothesis_chars": 15,
+                "committed_chars": 15,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 398.52,
+                "hypothesis_chars": 53,
+                "committed_chars": 15,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 373.01,
+                "hypothesis_chars": 33,
+                "committed_chars": 21,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 383.25,
+                "hypothesis_chars": 42,
+                "committed_chars": 32,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 383.93,
+                "hypothesis_chars": 46,
+                "committed_chars": 41,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 2940.0,
+                "decode_ms": 390.07,
+                "hypothesis_chars": 46,
+                "committed_chars": 46,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "vi_02",
+            "source_lang": "vi",
+            "style": "short_clause",
+            "duration_sec": 2.67,
+            "reference": "M\u1ecdi ng\u01b0\u1eddi nh\u00ecn th\u1ea5y m\u00e0n h\u00ecnh chia s\u1ebb c\u1ee7a t\u00f4i ch\u1ee9?",
+            "final_hypothesis": "M\u1ecdi ng\u01b0\u1eddi nh\u00ecn th\u1ea5y m\u00e0n h\u00ecnh chia s\u1ebb c\u1ee7a t\u00f4i ch\u1ee9?",
+            "step_count": 6,
+            "tail_commit_ms": 395.63,
+            "token_unit": "word",
+            "committed_text_before_flush": "M\u1ecdi ng\u01b0\u1eddi nh\u00ecn th\u1ea5y m\u00e0n h\u00ecnh chia s\u1ebb c\u1ee7a t\u00f4i ch\u1ee9?",
+            "committed_tokens_before_flush": 11,
+            "final_token_count": 11,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "M\u1ecdi ng\u01b0\u1eddi nh\u00ecn th\u1ea5y m\u00e0n h\u00ecnh chia s\u1ebb",
+            "committed_tokens_before_final_step": 8,
+            "committed_fraction_before_final_step": 0.7273,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1315.79,
+            "wer": 0.0,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 348.44,
+                "hypothesis_chars": 9,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 355.79,
+                "hypothesis_chars": 19,
+                "committed_chars": 9,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 364.38,
+                "hypothesis_chars": 29,
+                "committed_chars": 19,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 375.74,
+                "hypothesis_chars": 37,
+                "committed_chars": 28,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 395.62,
+                "hypothesis_chars": 49,
+                "committed_chars": 36,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2670.0,
+                "decode_ms": 395.63,
+                "hypothesis_chars": 49,
+                "committed_chars": 49,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "vi_03",
+            "source_lang": "vi",
+            "style": "short_clause",
+            "duration_sec": 2.87,
+            "reference": "B\u1ea3n ph\u00e1t h\u00e0nh n\u00e0y l\u00ean production v\u00e0o th\u1ee9 S\u00e1u.",
+            "final_hypothesis": "B\u1ea3n ph\u00e1t h\u00e0nh n\u00e0y l\u00ean Producement v\u00e0o th\u1ee9 6.",
+            "step_count": 6,
+            "tail_commit_ms": 383.08,
+            "token_unit": "word",
+            "committed_text_before_flush": "B\u1ea3n ph\u00e1t h\u00e0nh n\u00e0y l\u00ean Producement v\u00e0o th\u1ee9",
+            "committed_tokens_before_flush": 8,
+            "final_token_count": 9,
+            "committed_fraction_before_flush": 0.8889,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "B\u1ea3n ph\u00e1t h\u00e0nh n\u00e0y l\u00ean",
+            "committed_tokens_before_final_step": 5,
+            "committed_fraction_before_final_step": 0.5556,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1320.74,
+            "wer": 0.2222,
+            "cer": 0.1944,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 352.54,
+                "hypothesis_chars": 8,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 360.74,
+                "hypothesis_chars": 18,
+                "committed_chars": 3,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 371.03,
+                "hypothesis_chars": 29,
+                "committed_chars": 17,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 364.46,
+                "hypothesis_chars": 34,
+                "committed_chars": 21,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 378.49,
+                "hypothesis_chars": 47,
+                "committed_chars": 21,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2870.0,
+                "decode_ms": 383.08,
+                "hypothesis_chars": 44,
+                "committed_chars": 41,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "vi_04",
+            "source_lang": "vi",
+            "style": "short_clause",
+            "duration_sec": 2.9,
+            "reference": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99 ph\u1ea7n tr\u0103m.",
+            "final_hypothesis": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99%.",
+            "step_count": 7,
+            "tail_commit_ms": 364.48,
+            "token_unit": "word",
+            "committed_text_before_flush": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99%.",
+            "committed_tokens_before_flush": 6,
+            "final_token_count": 6,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99%.",
+            "committed_tokens_before_final_step": 6,
+            "committed_fraction_before_final_step": 1.0,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1800.83,
+            "wer": 0.25,
+            "cer": 0.2963,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 354.94,
+                "hypothesis_chars": 4,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 353.18,
+                "hypothesis_chars": 7,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 360.83,
+                "hypothesis_chars": 18,
+                "committed_chars": 7,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 373.97,
+                "hypothesis_chars": 26,
+                "committed_chars": 18,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 366.98,
+                "hypothesis_chars": 30,
+                "committed_chars": 21,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 372.42,
+                "hypothesis_chars": 26,
+                "committed_chars": 26,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 2900.0,
+                "decode_ms": 364.48,
+                "hypothesis_chars": 26,
+                "committed_chars": 26,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "vi_05",
+            "source_lang": "vi",
+            "style": "balanced_sentence",
+            "duration_sec": 5.31,
+            "reference": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API gateway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean production.",
+            "final_hypothesis": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API Getaway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean Productions.",
+            "step_count": 12,
+            "tail_commit_ms": 397.02,
+            "token_unit": "word",
+            "committed_text_before_flush": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API Getaway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean Productions.",
+            "committed_tokens_before_flush": 15,
+            "final_token_count": 15,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API Getaway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean",
+            "committed_tokens_before_final_step": 14,
+            "committed_fraction_before_final_step": 0.9333,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1323.07,
+            "wer": 0.1333,
+            "cer": 0.0405,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 350.33,
+                "hypothesis_chars": 11,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 363.07,
+                "hypothesis_chars": 22,
+                "committed_chars": 8,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 368.35,
+                "hypothesis_chars": 26,
+                "committed_chars": 21,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 371.43,
+                "hypothesis_chars": 30,
+                "committed_chars": 25,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 369.33,
+                "hypothesis_chars": 34,
+                "committed_chars": 25,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 390.03,
+                "hypothesis_chars": 50,
+                "committed_chars": 33,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 396.08,
+                "hypothesis_chars": 61,
+                "committed_chars": 49,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 390.2,
+                "hypothesis_chars": 74,
+                "committed_chars": 54,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 411.75,
+                "hypothesis_chars": 78,
+                "committed_chars": 73,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4800.0,
+                "decode_ms": 406.67,
+                "hypothesis_chars": 86,
+                "committed_chars": 77,
+                "final": false
+              },
+              {
+                "step": 11,
+                "audio_ms": 5280.0,
+                "decode_ms": 405.57,
+                "hypothesis_chars": 90,
+                "committed_chars": 77,
+                "final": false
+              },
+              {
+                "step": 12,
+                "audio_ms": 5310.0,
+                "decode_ms": 397.02,
+                "hypothesis_chars": 90,
+                "committed_chars": 90,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "vi_06",
+            "source_lang": "vi",
+            "style": "balanced_sentence",
+            "duration_sec": 4.88,
+            "reference": "Doanh thu qu\u00fd 4 t\u0103ng 20 ph\u1ea7n tr\u0103m so v\u1edbi c\u00f9ng k\u1ef3, ch\u1ee7 y\u1ebfu nh\u1edd th\u1ecb tr\u01b0\u1eddng ch\u00e2u \u00c1.",
+            "final_hypothesis": "Doanh thu qu\u00fd 4 t\u0103ng 20% so v\u1edbi c\u00f9ng k\u1ef3, ch\u1ee7 y\u1ebfu nh\u1edd th\u1ecb tr\u01b0\u1eddng ch\u00e2u \u00c1.",
+            "step_count": 11,
+            "tail_commit_ms": 420.55,
+            "token_unit": "word",
+            "committed_text_before_flush": "Doanh thu qu\u00fd 4 t\u0103ng 20% so v\u1edbi c\u00f9ng k\u1ef3, ch\u1ee7 y\u1ebfu nh\u1edd th\u1ecb tr\u01b0\u1eddng ch\u00e2u \u00c1.",
+            "committed_tokens_before_flush": 17,
+            "final_token_count": 17,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "Doanh thu qu\u00fd 4 t\u0103ng 20% so v\u1edbi c\u00f9ng k\u1ef3, ch\u1ee7 y\u1ebfu nh\u1edd th\u1ecb tr\u01b0\u1eddng ch\u00e2u",
+            "committed_tokens_before_final_step": 16,
+            "committed_fraction_before_final_step": 0.9412,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1805.61,
+            "wer": 0.1053,
+            "cer": 0.1333,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 348.54,
+                "hypothesis_chars": 8,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 366.2,
+                "hypothesis_chars": 15,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 365.61,
+                "hypothesis_chars": 22,
+                "committed_chars": 9,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 364.91,
+                "hypothesis_chars": 24,
+                "committed_chars": 9,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 376.11,
+                "hypothesis_chars": 34,
+                "committed_chars": 24,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 385.97,
+                "hypothesis_chars": 40,
+                "committed_chars": 31,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 393.14,
+                "hypothesis_chars": 40,
+                "committed_chars": 40,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 405.74,
+                "hypothesis_chars": 59,
+                "committed_chars": 40,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 421.48,
+                "hypothesis_chars": 69,
+                "committed_chars": 52,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4800.0,
+                "decode_ms": 417.2,
+                "hypothesis_chars": 71,
+                "committed_chars": 68,
+                "final": false
+              },
+              {
+                "step": 11,
+                "audio_ms": 4880.0,
+                "decode_ms": 420.55,
+                "hypothesis_chars": 71,
+                "committed_chars": 71,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "vi_07",
+            "source_lang": "vi",
+            "style": "balanced_sentence",
+            "duration_sec": 4.74,
+            "reference": "M\u00ecnh \u0111\u1ec1 xu\u1ea5t chia nh\u1ecf c\u00f4ng vi\u1ec7c n\u00e0y th\u00e0nh ba ph\u1ea7n \u0111\u1ec3 gi\u1ea3m r\u1ee7i ro v\u1ec1 ti\u1ebfn \u0111\u1ed9 th\u00e1ng t\u1edbi.",
+            "final_hypothesis": "M\u00ecnh \u0111\u1ec1 xu\u1ea5t chia nh\u1ecf c\u00f4ng vi\u1ec7c n\u00e0y th\u00e0nh 3 ph\u1ea7n \u0111\u1ec3 gi\u1ea3m r\u1ee7i ro v\u1ec1 ti\u1ebfn \u0111\u1ed9 th\u00e1ng t\u1edbi.",
+            "step_count": 10,
+            "tail_commit_ms": 429.42,
+            "token_unit": "word",
+            "committed_text_before_flush": "M\u00ecnh \u0111\u1ec1 xu\u1ea5t chia nh\u1ecf c\u00f4ng vi\u1ec7c n\u00e0y th\u00e0nh 3 ph\u1ea7n \u0111\u1ec3 gi\u1ea3m r\u1ee7i ro v\u1ec1 ti\u1ebfn \u0111\u1ed9 th\u00e1ng",
+            "committed_tokens_before_flush": 19,
+            "final_token_count": 20,
+            "committed_fraction_before_flush": 0.95,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "M\u00ecnh \u0111\u1ec1 xu\u1ea5t chia nh\u1ecf c\u00f4ng vi\u1ec7c n\u00e0y th\u00e0nh 3 ph\u1ea7n \u0111\u1ec3 gi\u1ea3m r\u1ee7i ro v\u1ec1",
+            "committed_tokens_before_final_step": 16,
+            "committed_fraction_before_final_step": 0.8,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1322.98,
+            "wer": 0.05,
+            "cer": 0.0303,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 353.63,
+                "hypothesis_chars": 7,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 362.98,
+                "hypothesis_chars": 20,
+                "committed_chars": 7,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 373.28,
+                "hypothesis_chars": 32,
+                "committed_chars": 12,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 375.73,
+                "hypothesis_chars": 41,
+                "committed_chars": 31,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 383.5,
+                "hypothesis_chars": 49,
+                "committed_chars": 41,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 406.36,
+                "hypothesis_chars": 62,
+                "committed_chars": 48,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 404.67,
+                "hypothesis_chars": 64,
+                "committed_chars": 56,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 418.26,
+                "hypothesis_chars": 76,
+                "committed_chars": 63,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 430.61,
+                "hypothesis_chars": 85,
+                "committed_chars": 66,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4740.0,
+                "decode_ms": 429.42,
+                "hypothesis_chars": 85,
+                "committed_chars": 80,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "vi_08",
+            "source_lang": "vi",
+            "style": "balanced_sentence",
+            "duration_sec": 5.15,
+            "reference": "N\u1ebfu \u0111\u1ed9 tr\u1ec5 c\u1ee7a API v\u1eabn cao, ch\u00fang ta s\u1ebd th\u00eam b\u1ed9 nh\u1edb \u0111\u1ec7m cho c\u00e1c truy v\u1ea5n \u0111\u1ecdc nhi\u1ec1u.",
+            "final_hypothesis": "N\u1ebfu \u0111\u1ed9 tr\u1ec5 c\u1ee7a API v\u1eabn cao, ch\u00fang ta s\u1ebd th\u00eam b\u1ed9 nh\u1edb \u0111\u1ec7m cho c\u00e1c truy v\u1ea5n \u0111\u1ecdc nhi\u1ec1u.",
+            "step_count": 11,
+            "tail_commit_ms": 426.37,
+            "token_unit": "word",
+            "committed_text_before_flush": "N\u1ebfu \u0111\u1ed9 tr\u1ec5 c\u1ee7a API v\u1eabn cao, ch\u00fang ta s\u1ebd th\u00eam b\u1ed9 nh\u1edb \u0111\u1ec7m cho c\u00e1c truy v\u1ea5n \u0111\u1ecdc nhi\u1ec1u.",
+            "committed_tokens_before_flush": 20,
+            "final_token_count": 20,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "N\u1ebfu \u0111\u1ed9 tr\u1ec5 c\u1ee7a API v\u1eabn cao, ch\u00fang ta s\u1ebd th\u00eam b\u1ed9 nh\u1edb \u0111\u1ec7m cho c\u00e1c",
+            "committed_tokens_before_final_step": 16,
+            "committed_fraction_before_final_step": 0.8,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1329.64,
+            "wer": 0.0,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 355.72,
+                "hypothesis_chars": 9,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 369.64,
+                "hypothesis_chars": 21,
+                "committed_chars": 6,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 362.75,
+                "hypothesis_chars": 18,
+                "committed_chars": 14,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 372.44,
+                "hypothesis_chars": 27,
+                "committed_chars": 18,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 367.66,
+                "hypothesis_chars": 27,
+                "committed_chars": 18,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 383.32,
+                "hypothesis_chars": 42,
+                "committed_chars": 27,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 402.69,
+                "hypothesis_chars": 53,
+                "committed_chars": 39,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 417.09,
+                "hypothesis_chars": 56,
+                "committed_chars": 47,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 418.09,
+                "hypothesis_chars": 75,
+                "committed_chars": 55,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4800.0,
+                "decode_ms": 430.68,
+                "hypothesis_chars": 83,
+                "committed_chars": 63,
+                "final": false
+              },
+              {
+                "step": 11,
+                "audio_ms": 5150.0,
+                "decode_ms": 426.37,
+                "hypothesis_chars": 83,
+                "committed_chars": 83,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "en_01",
+            "source_lang": "en",
+            "style": "short_clause",
+            "duration_sec": 2.88,
+            "reference": "Good morning, everyone. Thanks for joining.",
+            "final_hypothesis": "Good morning, everyone. Thanks for joining.",
+            "step_count": 6,
+            "tail_commit_ms": 373.16,
+            "token_unit": "word",
+            "committed_text_before_flush": "Good morning, everyone. Thanks for joining.",
+            "committed_tokens_before_flush": 6,
+            "final_token_count": 6,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "Good morning, everyone.",
+            "committed_tokens_before_final_step": 3,
+            "committed_fraction_before_final_step": 0.5,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1312.84,
+            "wer": 0.0,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 349.67,
+                "hypothesis_chars": 13,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 352.84,
+                "hypothesis_chars": 13,
+                "committed_chars": 13,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 356.42,
+                "hypothesis_chars": 23,
+                "committed_chars": 13,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 354.37,
+                "hypothesis_chars": 23,
+                "committed_chars": 23,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 378.28,
+                "hypothesis_chars": 46,
+                "committed_chars": 23,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 373.16,
+                "hypothesis_chars": 43,
+                "committed_chars": 43,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "en_02",
+            "source_lang": "en",
+            "style": "short_clause",
+            "duration_sec": 2.58,
+            "reference": "Sorry, your audio is breaking up a little.",
+            "final_hypothesis": "Sorry, your audio is breaking up a little.",
+            "step_count": 6,
+            "tail_commit_ms": 383.33,
+            "token_unit": "word",
+            "committed_text_before_flush": "Sorry, your audio is breaking up a little.",
+            "committed_tokens_before_flush": 8,
+            "final_token_count": 8,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "Sorry, your audio is breaking up",
+            "committed_tokens_before_final_step": 6,
+            "committed_fraction_before_final_step": 0.75,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1315.09,
+            "wer": 0.0,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 349.62,
+                "hypothesis_chars": 6,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 355.09,
+                "hypothesis_chars": 16,
+                "committed_chars": 6,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 356.64,
+                "hypothesis_chars": 23,
+                "committed_chars": 6,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 361.33,
+                "hypothesis_chars": 33,
+                "committed_chars": 20,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 376.91,
+                "hypothesis_chars": 42,
+                "committed_chars": 32,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2580.0,
+                "decode_ms": 383.33,
+                "hypothesis_chars": 42,
+                "committed_chars": 42,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "en_03",
+            "source_lang": "en",
+            "style": "short_clause",
+            "duration_sec": 2.57,
+            "reference": "Let's park that for now and take it offline.",
+            "final_hypothesis": "Let's park that for now and take it offline.",
+            "step_count": 6,
+            "tail_commit_ms": 375.7,
+            "token_unit": "word",
+            "committed_text_before_flush": "Let's park that for now and take it offline.",
+            "committed_tokens_before_flush": 9,
+            "final_token_count": 9,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "Let's park that for now and take it",
+            "committed_tokens_before_final_step": 8,
+            "committed_fraction_before_final_step": 0.8889,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1317.99,
+            "wer": 0.0,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 794.93,
+                "hypothesis_chars": 14,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 357.99,
+                "hypothesis_chars": 24,
+                "committed_chars": 10,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 360.73,
+                "hypothesis_chars": 24,
+                "committed_chars": 24,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 369.59,
+                "hypothesis_chars": 40,
+                "committed_chars": 24,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 369.36,
+                "hypothesis_chars": 44,
+                "committed_chars": 35,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2570.0,
+                "decode_ms": 375.7,
+                "hypothesis_chars": 44,
+                "committed_chars": 44,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "en_04",
+            "source_lang": "en",
+            "style": "short_clause",
+            "duration_sec": 2.59,
+            "reference": "Can you go back to the previous slide, please?",
+            "final_hypothesis": "Can you go back to the previous slide, please?",
+            "step_count": 6,
+            "tail_commit_ms": 388.01,
+            "token_unit": "word",
+            "committed_text_before_flush": "Can you go back to the previous slide, please?",
+            "committed_tokens_before_flush": 9,
+            "final_token_count": 9,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "Can you go back to the previous slide?",
+            "committed_tokens_before_final_step": 8,
+            "committed_fraction_before_final_step": 0.8889,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1319.29,
+            "wer": 0.0,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 359.12,
+                "hypothesis_chars": 10,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 359.29,
+                "hypothesis_chars": 22,
+                "committed_chars": 10,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 364.75,
+                "hypothesis_chars": 38,
+                "committed_chars": 22,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 364.03,
+                "hypothesis_chars": 38,
+                "committed_chars": 38,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 370.77,
+                "hypothesis_chars": 46,
+                "committed_chars": 38,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2590.0,
+                "decode_ms": 388.01,
+                "hypothesis_chars": 46,
+                "committed_chars": 46,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "en_05",
+            "source_lang": "en",
+            "style": "balanced_sentence",
+            "duration_sec": 4.78,
+            "reference": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+            "final_hypothesis": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+            "step_count": 10,
+            "tail_commit_ms": 380.28,
+            "token_unit": "word",
+            "committed_text_before_flush": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+            "committed_tokens_before_flush": 13,
+            "final_token_count": 13,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "Last night's production deployment failed because the Kubernetes cluster ran",
+            "committed_tokens_before_final_step": 10,
+            "committed_fraction_before_final_step": 0.7692,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1329.06,
+            "wer": 0.0,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 346.18,
+                "hypothesis_chars": 4,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 369.06,
+                "hypothesis_chars": 44,
+                "committed_chars": 4,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 358.41,
+                "hypothesis_chars": 33,
+                "committed_chars": 23,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 360.58,
+                "hypothesis_chars": 44,
+                "committed_chars": 23,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 370.5,
+                "hypothesis_chars": 52,
+                "committed_chars": 34,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 367.28,
+                "hypothesis_chars": 64,
+                "committed_chars": 49,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 391.82,
+                "hypothesis_chars": 71,
+                "committed_chars": 64,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 374.47,
+                "hypothesis_chars": 76,
+                "committed_chars": 64,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 381.72,
+                "hypothesis_chars": 91,
+                "committed_chars": 76,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4780.0,
+                "decode_ms": 380.28,
+                "hypothesis_chars": 91,
+                "committed_chars": 91,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "en_06",
+            "source_lang": "en",
+            "style": "balanced_sentence",
+            "duration_sec": 5.11,
+            "reference": "We are on track to hit the SLA, with latency under one second for most requests.",
+            "final_hypothesis": "We are on track to hit the SLA, with latency under 1 second for most requests.",
+            "step_count": 11,
+            "tail_commit_ms": 395.84,
+            "token_unit": "word",
+            "committed_text_before_flush": "We are on track to hit the SLA, with latency under 1 second for most requests.",
+            "committed_tokens_before_flush": 16,
+            "final_token_count": 16,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "We are on track to hit the SLA, with latency under 1 second for most",
+            "committed_tokens_before_final_step": 15,
+            "committed_fraction_before_final_step": 0.9375,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1310.86,
+            "wer": 0.0625,
+            "cer": 0.0476,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 352.99,
+                "hypothesis_chars": 10,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 350.86,
+                "hypothesis_chars": 15,
+                "committed_chars": 9,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 370.75,
+                "hypothesis_chars": 29,
+                "committed_chars": 15,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 366.14,
+                "hypothesis_chars": 31,
+                "committed_chars": 26,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 378.12,
+                "hypothesis_chars": 44,
+                "committed_chars": 31,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 377.45,
+                "hypothesis_chars": 44,
+                "committed_chars": 35,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 383.57,
+                "hypothesis_chars": 54,
+                "committed_chars": 43,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 384.61,
+                "hypothesis_chars": 60,
+                "committed_chars": 50,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 389.28,
+                "hypothesis_chars": 76,
+                "committed_chars": 59,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4800.0,
+                "decode_ms": 396.47,
+                "hypothesis_chars": 78,
+                "committed_chars": 68,
+                "final": false
+              },
+              {
+                "step": 11,
+                "audio_ms": 5110.0,
+                "decode_ms": 395.84,
+                "hypothesis_chars": 78,
+                "committed_chars": 78,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "en_07",
+            "source_lang": "en",
+            "style": "balanced_sentence",
+            "duration_sec": 4.72,
+            "reference": "I will share the updated API documentation with the QA team right after this call.",
+            "final_hypothesis": "I will share the updated API documentation with the QA team right after this call.",
+            "step_count": 10,
+            "tail_commit_ms": 425.42,
+            "token_unit": "word",
+            "committed_text_before_flush": "I will share the updated API documentation with the QA team right after this call.",
+            "committed_tokens_before_flush": 15,
+            "final_token_count": 15,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "I will share the updated API documentation with the QA team right after",
+            "committed_tokens_before_final_step": 13,
+            "committed_fraction_before_final_step": 0.8667,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1326.05,
+            "wer": 0.0,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 351.86,
+                "hypothesis_chars": 13,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 366.05,
+                "hypothesis_chars": 24,
+                "committed_chars": 12,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 365.54,
+                "hypothesis_chars": 28,
+                "committed_chars": 16,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 360.85,
+                "hypothesis_chars": 29,
+                "committed_chars": 24,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 361.53,
+                "hypothesis_chars": 43,
+                "committed_chars": 28,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 384.66,
+                "hypothesis_chars": 51,
+                "committed_chars": 42,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 376.88,
+                "hypothesis_chars": 60,
+                "committed_chars": 51,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 386.13,
+                "hypothesis_chars": 71,
+                "committed_chars": 59,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 392.06,
+                "hypothesis_chars": 82,
+                "committed_chars": 71,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4720.0,
+                "decode_ms": 425.42,
+                "hypothesis_chars": 82,
+                "committed_chars": 82,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "en_08",
+            "source_lang": "en",
+            "style": "balanced_sentence",
+            "duration_sec": 5.0,
+            "reference": "Fourth-quarter revenue grew twenty percent year over year, led by enterprise customers.",
+            "final_hypothesis": "fourth quarter revenue grew 20% year-over-year, led by enterprise customers.",
+            "step_count": 11,
+            "tail_commit_ms": 389.39,
+            "token_unit": "word",
+            "committed_text_before_flush": "Fourth quarter revenue grew 20% year-over-year, led by enterprise customers.",
+            "committed_tokens_before_flush": 10,
+            "final_token_count": 10,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": true,
+            "committed_text_before_final_step": "Fourth quarter revenue grew 20% year-over-year, led by enterprise customers.",
+            "committed_tokens_before_final_step": 10,
+            "committed_fraction_before_final_step": 1.0,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1313.24,
+            "wer": 0.1538,
+            "cer": 0.1781,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 368.74,
+                "hypothesis_chars": 15,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 353.24,
+                "hypothesis_chars": 23,
+                "committed_chars": 14,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 352.71,
+                "hypothesis_chars": 27,
+                "committed_chars": 22,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 357.03,
+                "hypothesis_chars": 32,
+                "committed_chars": 27,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 367.12,
+                "hypothesis_chars": 42,
+                "committed_chars": 31,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 370.46,
+                "hypothesis_chars": 47,
+                "committed_chars": 31,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 381.85,
+                "hypothesis_chars": 58,
+                "committed_chars": 47,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 379.81,
+                "hypothesis_chars": 65,
+                "committed_chars": 47,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 384.75,
+                "hypothesis_chars": 76,
+                "committed_chars": 65,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4800.0,
+                "decode_ms": 390.48,
+                "hypothesis_chars": 76,
+                "committed_chars": 76,
+                "final": false
+              },
+              {
+                "step": 11,
+                "audio_ms": 5000.0,
+                "decode_ms": 389.39,
+                "hypothesis_chars": 76,
+                "committed_chars": 76,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "zh_01",
+            "source_lang": "zh",
+            "style": "short_clause",
+            "duration_sec": 3.01,
+            "reference": "\u5404\u4f4d\u597d\uff0c\u8bf7\u5148\u770b\u4e00\u4e0b\u4eca\u5929\u7684\u8bae\u7a0b\u3002",
+            "final_hypothesis": "\u5404\u4f4d\u597d,\u8bf7\u5148\u770b\u4e00\u4e0b\u4eca\u5929\u7684\u8bae\u7a0b\u3002",
+            "step_count": 7,
+            "tail_commit_ms": 370.96,
+            "token_unit": "character",
+            "committed_text_before_flush": "\u5404\u4f4d\u597d,\u8bf7\u5148\u770b\u4e00\u4e0b\u4eca\u5929\u7684\u8bae\u7a0b",
+            "committed_tokens_before_flush": 14,
+            "final_token_count": 15,
+            "committed_fraction_before_flush": 0.9333,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "\u5404\u4f4d\u597d,\u8bf7\u5148\u770b\u4e00\u4e0b\u4eca\u5929\u7684",
+            "committed_tokens_before_final_step": 12,
+            "committed_fraction_before_final_step": 0.8,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1307.13,
+            "wer": null,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 346.76,
+                "hypothesis_chars": 3,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 347.13,
+                "hypothesis_chars": 3,
+                "committed_chars": 3,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 360.9,
+                "hypothesis_chars": 7,
+                "committed_chars": 3,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 356.61,
+                "hypothesis_chars": 9,
+                "committed_chars": 7,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 371.15,
+                "hypothesis_chars": 14,
+                "committed_chars": 9,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 380.14,
+                "hypothesis_chars": 14,
+                "committed_chars": 12,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3010.0,
+                "decode_ms": 370.96,
+                "hypothesis_chars": 15,
+                "committed_chars": 14,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "zh_02",
+            "source_lang": "zh",
+            "style": "short_clause",
+            "duration_sec": 3.02,
+            "reference": "\u4e0d\u597d\u610f\u601d\uff0c\u6211\u7684\u9ea6\u514b\u98ce\u521a\u624d\u9759\u97f3\u4e86\u3002",
+            "final_hypothesis": "\u4e0d\u597d\u610f\u601d,\u6211\u7684\u9ea6\u514b\u98ce\u521a\u624d\u9759\u97f3\u4e86",
+            "step_count": 7,
+            "tail_commit_ms": 383.3,
+            "token_unit": "character",
+            "committed_text_before_flush": "\u4e0d\u597d\u610f\u601d,\u6211\u7684\u9ea6\u514b\u98ce\u521a\u624d\u9759\u97f3\u4e86",
+            "committed_tokens_before_flush": 15,
+            "final_token_count": 15,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "\u4e0d\u597d\u610f\u601d,\u6211\u7684\u9ea6\u514b\u98ce\u521a\u624d",
+            "committed_tokens_before_final_step": 12,
+            "committed_fraction_before_final_step": 0.8,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1315.07,
+            "wer": null,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 343.6,
+                "hypothesis_chars": 4,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 355.07,
+                "hypothesis_chars": 5,
+                "committed_chars": 4,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 354.21,
+                "hypothesis_chars": 6,
+                "committed_chars": 4,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 362.67,
+                "hypothesis_chars": 10,
+                "committed_chars": 4,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 363.98,
+                "hypothesis_chars": 12,
+                "committed_chars": 10,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 375.19,
+                "hypothesis_chars": 15,
+                "committed_chars": 12,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3020.0,
+                "decode_ms": 383.3,
+                "hypothesis_chars": 15,
+                "committed_chars": 15,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "zh_03",
+            "source_lang": "zh",
+            "style": "short_clause",
+            "duration_sec": 2.6,
+            "reference": "\u8fd9\u4e2a\u6570\u636e\u80fd\u4e0d\u80fd\u518d\u786e\u8ba4\u4e00\u4e0b\uff1f",
+            "final_hypothesis": "\u8fd9\u4e2a\u6570\u636e\u80fd\u4e0d\u80fd\u518d\u786e\u8ba4\u4e00\u4e0b",
+            "step_count": 6,
+            "tail_commit_ms": 371.87,
+            "token_unit": "character",
+            "committed_text_before_flush": "\u8fd9\u4e2a\u6570\u636e\u80fd\u4e0d\u80fd\u518d\u786e\u8ba4\u4e00\u4e0b",
+            "committed_tokens_before_flush": 12,
+            "final_token_count": 12,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "\u8fd9\u4e2a\u6570\u636e\u80fd\u4e0d\u80fd\u518d\u786e\u8ba4",
+            "committed_tokens_before_final_step": 10,
+            "committed_fraction_before_final_step": 0.8333,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1316.09,
+            "wer": null,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 352.61,
+                "hypothesis_chars": 3,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 356.09,
+                "hypothesis_chars": 4,
+                "committed_chars": 2,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 364.29,
+                "hypothesis_chars": 7,
+                "committed_chars": 4,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 370.82,
+                "hypothesis_chars": 10,
+                "committed_chars": 7,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 383.4,
+                "hypothesis_chars": 13,
+                "committed_chars": 10,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2600.0,
+                "decode_ms": 371.87,
+                "hypothesis_chars": 12,
+                "committed_chars": 12,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "zh_04",
+            "source_lang": "zh",
+            "style": "short_clause",
+            "duration_sec": 3.26,
+            "reference": "\u6d4b\u8bd5\u73af\u5883\u4eca\u5929\u4e0b\u5348\u4f1a\u66f4\u65b0\u5230\u6700\u65b0\u7248\u672c\u3002",
+            "final_hypothesis": "\u6d4b\u8bd5\u73af\u5883,\u4eca\u5929\u4e0b\u5348\u4f1a\u66f4\u65b0\u5230\u6700\u65b0\u7248\u672c",
+            "step_count": 7,
+            "tail_commit_ms": 396.91,
+            "token_unit": "character",
+            "committed_text_before_flush": "\u6d4b\u8bd5\u73af\u5883,\u4eca\u5929\u4e0b\u5348\u4f1a\u66f4\u65b0\u5230\u6700\u65b0\u7248\u672c",
+            "committed_tokens_before_flush": 17,
+            "final_token_count": 17,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "\u6d4b\u8bd5\u73af\u5883,\u4eca\u5929\u4e0b\u5348\u4f1a\u66f4\u65b0\u5230",
+            "committed_tokens_before_final_step": 13,
+            "committed_fraction_before_final_step": 0.7647,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1319.54,
+            "wer": null,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 352.87,
+                "hypothesis_chars": 2,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 359.54,
+                "hypothesis_chars": 4,
+                "committed_chars": 2,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 366.58,
+                "hypothesis_chars": 4,
+                "committed_chars": 4,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 372.38,
+                "hypothesis_chars": 10,
+                "committed_chars": 4,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 379.65,
+                "hypothesis_chars": 13,
+                "committed_chars": 10,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 397.64,
+                "hypothesis_chars": 17,
+                "committed_chars": 13,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3260.0,
+                "decode_ms": 396.91,
+                "hypothesis_chars": 17,
+                "committed_chars": 17,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "zh_05",
+            "source_lang": "zh",
+            "style": "balanced_sentence",
+            "duration_sec": 5.89,
+            "reference": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210 API \u7f51\u5173\u7684\u5347\u7ea7\uff0c\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+            "final_hypothesis": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210API\u7f51\u5173\u7684\u5347\u7ea7,\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+            "step_count": 13,
+            "tail_commit_ms": 415.0,
+            "token_unit": "character",
+            "committed_text_before_flush": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210API\u7f51\u5173\u7684\u5347\u7ea7,\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+            "committed_tokens_before_flush": 29,
+            "final_token_count": 29,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210API\u7f51\u5173\u7684\u5347\u7ea7,\u5e76\u901a\u77e5\u6240\u6709",
+            "committed_tokens_before_final_step": 26,
+            "committed_fraction_before_final_step": 0.8966,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1323.09,
+            "wer": null,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 347.48,
+                "hypothesis_chars": 3,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 363.09,
+                "hypothesis_chars": 9,
+                "committed_chars": 2,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 363.77,
+                "hypothesis_chars": 9,
+                "committed_chars": 6,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 364.73,
+                "hypothesis_chars": 12,
+                "committed_chars": 8,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 364.95,
+                "hypothesis_chars": 13,
+                "committed_chars": 12,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 368.64,
+                "hypothesis_chars": 15,
+                "committed_chars": 12,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 397.16,
+                "hypothesis_chars": 18,
+                "committed_chars": 15,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 392.45,
+                "hypothesis_chars": 21,
+                "committed_chars": 18,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 475.91,
+                "hypothesis_chars": 59,
+                "committed_chars": 21,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4800.0,
+                "decode_ms": 397.33,
+                "hypothesis_chars": 24,
+                "committed_chars": 22,
+                "final": false
+              },
+              {
+                "step": 11,
+                "audio_ms": 5280.0,
+                "decode_ms": 418.31,
+                "hypothesis_chars": 29,
+                "committed_chars": 24,
+                "final": false
+              },
+              {
+                "step": 12,
+                "audio_ms": 5760.0,
+                "decode_ms": 410.06,
+                "hypothesis_chars": 29,
+                "committed_chars": 26,
+                "final": false
+              },
+              {
+                "step": 13,
+                "audio_ms": 5890.0,
+                "decode_ms": 415.0,
+                "hypothesis_chars": 29,
+                "committed_chars": 29,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "zh_06",
+            "source_lang": "zh",
+            "style": "balanced_sentence",
+            "duration_sec": 4.4,
+            "reference": "\u751f\u4ea7\u73af\u5883\u7684\u54cd\u5e94\u65f6\u95f4\u8d85\u6807\uff0c\u8bf7\u8fd0\u7ef4\u56e2\u961f\u7acb\u523b\u6392\u67e5\u3002",
+            "final_hypothesis": "\u751f\u4ea7\u73af\u5883\u7684\u54cd\u5e94\u65f6\u95f4\u8d85\u6807,\u8bf7\u8fd0\u7ef4\u56e2\u961f\u7acb\u523b\u6392\u67e5\u3002",
+            "step_count": 10,
+            "tail_commit_ms": 445.4,
+            "token_unit": "character",
+            "committed_text_before_flush": "\u751f\u4ea7\u73af\u5883\u7684\u54cd\u5e94\u65f6\u95f4\u8d85\u6807,\u8bf7\u8fd0\u7ef4\u56e2\u961f\u7acb\u523b\u6392\u67e5\u3002",
+            "committed_tokens_before_flush": 22,
+            "final_token_count": 22,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "\u751f\u4ea7\u73af\u5883\u7684\u54cd\u5e94\u65f6\u95f4\u8d85\u6807,\u8bf7\u8fd0",
+            "committed_tokens_before_final_step": 14,
+            "committed_fraction_before_final_step": 0.6364,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1321.95,
+            "wer": null,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 348.79,
+                "hypothesis_chars": 2,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 361.95,
+                "hypothesis_chars": 5,
+                "committed_chars": 1,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 372.53,
+                "hypothesis_chars": 8,
+                "committed_chars": 5,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 377.78,
+                "hypothesis_chars": 11,
+                "committed_chars": 7,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 390.82,
+                "hypothesis_chars": 11,
+                "committed_chars": 10,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 404.92,
+                "hypothesis_chars": 15,
+                "committed_chars": 11,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 404.68,
+                "hypothesis_chars": 17,
+                "committed_chars": 13,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 415.93,
+                "hypothesis_chars": 22,
+                "committed_chars": 13,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 414.29,
+                "hypothesis_chars": 22,
+                "committed_chars": 14,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4400.0,
+                "decode_ms": 445.4,
+                "hypothesis_chars": 22,
+                "committed_chars": 22,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "zh_07",
+            "source_lang": "zh",
+            "style": "balanced_sentence",
+            "duration_sec": 6.16,
+            "reference": "\u8fd9\u4e2a\u5b63\u5ea6\u7684\u76ee\u6807\u662f\u628a\u5ba2\u6237\u6d41\u5931\u7387\u964d\u4f4e\u767e\u5206\u4e4b\u5341\u4e94\uff0c\u8bf7\u5927\u5bb6\u591a\u591a\u914d\u5408\u3002",
+            "final_hypothesis": "\u8fd9\u4e2a\u5b63\u5ea6\u7684\u76ee\u6807\u662f\u628a\u5ba2\u6237\u6d41\u5931\u7387\u964d\u4f4e15%,\u8bf7\u5927\u5bb6\u591a\u591a\u914d\u5408\u3002",
+            "step_count": 13,
+            "tail_commit_ms": 408.73,
+            "token_unit": "character",
+            "committed_text_before_flush": "\u8fd9\u4e2a\u5b63\u5ea6\u7684\u76ee\u6807\u662f\u628a\u5ba2\u6237\u6d41\u5931\u7387\u964d\u4f4e15%,\u8bf7\u5927\u5bb6\u591a\u591a\u914d\u5408\u3002",
+            "committed_tokens_before_flush": 28,
+            "final_token_count": 28,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "\u8fd9\u4e2a\u5b63\u5ea6\u7684\u76ee\u6807\u662f\u628a\u5ba2\u6237\u6d41\u5931\u7387\u964d\u4f4e15%,\u8bf7\u5927\u5bb6\u591a\u591a",
+            "committed_tokens_before_final_step": 25,
+            "committed_fraction_before_final_step": 0.8929,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1320.96,
+            "wer": null,
+            "cer": 0.1786,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 350.93,
+                "hypothesis_chars": 2,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 360.96,
+                "hypothesis_chars": 7,
+                "committed_chars": 2,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 366.87,
+                "hypothesis_chars": 8,
+                "committed_chars": 6,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 374.77,
+                "hypothesis_chars": 11,
+                "committed_chars": 8,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 384.51,
+                "hypothesis_chars": 13,
+                "committed_chars": 11,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 384.31,
+                "hypothesis_chars": 14,
+                "committed_chars": 13,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 399.15,
+                "hypothesis_chars": 20,
+                "committed_chars": 14,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 394.2,
+                "hypothesis_chars": 19,
+                "committed_chars": 16,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 393.19,
+                "hypothesis_chars": 19,
+                "committed_chars": 17,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4800.0,
+                "decode_ms": 399.88,
+                "hypothesis_chars": 24,
+                "committed_chars": 19,
+                "final": false
+              },
+              {
+                "step": 11,
+                "audio_ms": 5280.0,
+                "decode_ms": 410.85,
+                "hypothesis_chars": 28,
+                "committed_chars": 23,
+                "final": false
+              },
+              {
+                "step": 12,
+                "audio_ms": 5760.0,
+                "decode_ms": 414.01,
+                "hypothesis_chars": 28,
+                "committed_chars": 25,
+                "final": false
+              },
+              {
+                "step": 13,
+                "audio_ms": 6160.0,
+                "decode_ms": 408.73,
+                "hypothesis_chars": 28,
+                "committed_chars": 28,
+                "final": true
+              }
+            ]
+          },
+          {
+            "clip_id": "zh_08",
+            "source_lang": "zh",
+            "style": "balanced_sentence",
+            "duration_sec": 4.42,
+            "reference": "\u6211\u5efa\u8bae\u628a\u6570\u636e\u5e93\u8fc1\u79fb\u653e\u5230\u5468\u672b\u505a\uff0c\u8fd9\u6837\u5bf9\u7528\u6237\u5f71\u54cd\u6700\u5c0f\u3002",
+            "final_hypothesis": "\u6211\u5efa\u8bae\u628a\u6570\u636e\u5e93\u8fc1\u79fb\u653e\u5230\u5468\u672b\u505a\u8fd9\u6837\u5bf9\u7528\u6237\u5f71\u54cd\u6700\u5c0f",
+            "step_count": 10,
+            "tail_commit_ms": 426.56,
+            "token_unit": "character",
+            "committed_text_before_flush": "\u6211\u5efa\u8bae\u628a\u6570\u636e\u5e93\u8fc1\u79fb\u653e\u5230\u5468\u672b\u505a\u8fd9\u6837\u5bf9\u7528\u6237\u5f71\u54cd\u6700\u5c0f",
+            "committed_tokens_before_flush": 23,
+            "final_token_count": 23,
+            "committed_fraction_before_flush": 1.0,
+            "flush_revised_commit": false,
+            "committed_text_before_final_step": "\u6211\u5efa\u8bae\u628a\u6570\u636e\u5e93\u8fc1\u79fb\u653e\u5230\u5468\u672b\u505a\u8fd9\u6837\u5bf9\u7528\u6237\u5f71\u54cd",
+            "committed_tokens_before_final_step": 21,
+            "committed_fraction_before_final_step": 0.913,
+            "first_nonempty_step": 1,
+            "first_commit_latency_ms": 1326.1,
+            "wer": null,
+            "cer": 0.0,
+            "step_trace": [
+              {
+                "step": 1,
+                "audio_ms": 480.0,
+                "decode_ms": 353.18,
+                "hypothesis_chars": 3,
+                "committed_chars": 0,
+                "final": false
+              },
+              {
+                "step": 2,
+                "audio_ms": 960.0,
+                "decode_ms": 366.1,
+                "hypothesis_chars": 7,
+                "committed_chars": 3,
+                "final": false
+              },
+              {
+                "step": 3,
+                "audio_ms": 1440.0,
+                "decode_ms": 377.49,
+                "hypothesis_chars": 9,
+                "committed_chars": 6,
+                "final": false
+              },
+              {
+                "step": 4,
+                "audio_ms": 1920.0,
+                "decode_ms": 385.06,
+                "hypothesis_chars": 12,
+                "committed_chars": 9,
+                "final": false
+              },
+              {
+                "step": 5,
+                "audio_ms": 2400.0,
+                "decode_ms": 398.56,
+                "hypothesis_chars": 14,
+                "committed_chars": 11,
+                "final": false
+              },
+              {
+                "step": 6,
+                "audio_ms": 2880.0,
+                "decode_ms": 398.72,
+                "hypothesis_chars": 14,
+                "committed_chars": 14,
+                "final": false
+              },
+              {
+                "step": 7,
+                "audio_ms": 3360.0,
+                "decode_ms": 410.27,
+                "hypothesis_chars": 20,
+                "committed_chars": 14,
+                "final": false
+              },
+              {
+                "step": 8,
+                "audio_ms": 3840.0,
+                "decode_ms": 424.31,
+                "hypothesis_chars": 22,
+                "committed_chars": 18,
+                "final": false
+              },
+              {
+                "step": 9,
+                "audio_ms": 4320.0,
+                "decode_ms": 435.43,
+                "hypothesis_chars": 24,
+                "committed_chars": 21,
+                "final": false
+              },
+              {
+                "step": 10,
+                "audio_ms": 4420.0,
+                "decode_ms": 426.56,
+                "hypothesis_chars": 24,
+                "committed_chars": 23,
+                "final": true
+              }
+            ]
+          }
+        ],
+        "stress_clips": [
+          {
+            "clip_id": "stress_01_silence",
+            "duration_sec": 3.0,
+            "decode_ms": 714.55,
+            "emitted_text": "Thank you.",
+            "phantom_output": true,
+            "avg_logprob": -0.2493,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.5556,
+            "detected_language": "en",
+            "language_probability": 0.374,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 29.98,
+                "text": "Thank you.",
+                "avg_logprob": -0.2493,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.5556,
+                "token_count": 5
+              }
+            ],
+            "unguarded_text": "Thank you.",
+            "unguarded": {
+              "phantom_output": true,
+              "decode_ms": 692.39,
+              "avg_logprob": -0.2493,
+              "no_speech_prob": 0.0,
+              "compression_ratio": 0.5556,
+              "segments": [
+                {
+                  "start": 0.0,
+                  "end": 29.98,
+                  "text": "Thank you.",
+                  "avg_logprob": -0.2493,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 0.5556,
+                  "token_count": 5
+                }
+              ]
+            }
+          },
+          {
+            "clip_id": "stress_02_hvac_hum",
+            "duration_sec": 5.0,
+            "decode_ms": 739.55,
+            "emitted_text": "Thank you.",
+            "phantom_output": true,
+            "avg_logprob": -0.5281,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.5556,
+            "detected_language": "en",
+            "language_probability": 0.4321,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 29.98,
+                "text": "Thank you.",
+                "avg_logprob": -0.5281,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.5556,
+                "token_count": 5
+              }
+            ],
+            "unguarded_text": "you",
+            "unguarded": {
+              "phantom_output": true,
+              "decode_ms": 689.71,
+              "avg_logprob": -1.1131,
+              "no_speech_prob": 0.0,
+              "compression_ratio": 0.2727,
+              "segments": [
+                {
+                  "start": 0.0,
+                  "end": 2.0,
+                  "text": "you",
+                  "avg_logprob": -1.1131,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 0.2727,
+                  "token_count": 3
+                }
+              ]
+            }
+          },
+          {
+            "clip_id": "stress_03_keyboard_clicks",
+            "duration_sec": 5.0,
+            "decode_ms": 2781.75,
+            "emitted_text": "Thank you.",
+            "phantom_output": true,
+            "avg_logprob": -1.1427,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.5556,
+            "detected_language": "en",
+            "language_probability": 0.5806,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 1.0,
+                "text": "Thank you.",
+                "avg_logprob": -1.1427,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.5556,
+                "token_count": 5
+              }
+            ],
+            "unguarded_text": "I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you when you're here. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I'm just a little bit. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you. I can't tell you.",
+            "unguarded": {
+              "phantom_output": true,
+              "decode_ms": 3216.32,
+              "avg_logprob": -0.3701,
+              "no_speech_prob": 0.0,
+              "compression_ratio": 6.7917,
+              "segments": [
+                {
+                  "start": 0.0,
+                  "end": 1.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 1.0,
+                  "end": 2.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 2.0,
+                  "end": 3.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 3.0,
+                  "end": 4.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 4.0,
+                  "end": 5.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 5.0,
+                  "end": 6.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 6.0,
+                  "end": 7.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 7.0,
+                  "end": 8.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 8.0,
+                  "end": 9.0,
+                  "text": "I can't tell you when you're here.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 12
+                },
+                {
+                  "start": 9.0,
+                  "end": 10.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 10.0,
+                  "end": 11.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 11.0,
+                  "end": 12.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 12.0,
+                  "end": 13.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 13.0,
+                  "end": 14.0,
+                  "text": "I'm just a little bit.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 9
+                },
+                {
+                  "start": 14.0,
+                  "end": 15.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 15.0,
+                  "end": 16.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 16.0,
+                  "end": 17.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 17.0,
+                  "end": 18.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 18.0,
+                  "end": 19.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 19.0,
+                  "end": 20.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 20.0,
+                  "end": 21.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 21.0,
+                  "end": 22.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 22.0,
+                  "end": 23.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 23.0,
+                  "end": 24.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 24.0,
+                  "end": 25.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                },
+                {
+                  "start": 25.0,
+                  "end": 26.0,
+                  "text": "I can't tell you.",
+                  "avg_logprob": -0.3701,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 6.7917,
+                  "token_count": 8
+                }
+              ]
+            }
+          },
+          {
+            "clip_id": "stress_04_hold_chime",
+            "duration_sec": 4.0,
+            "decode_ms": 969.66,
+            "emitted_text": "Thank you.",
+            "phantom_output": true,
+            "avg_logprob": -1.0652,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.5556,
+            "detected_language": "en",
+            "language_probability": 0.6694,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 29.98,
+                "text": "Thank you.",
+                "avg_logprob": -1.0652,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.5556,
+                "token_count": 5
+              }
+            ],
+            "unguarded_text": "Thank you.",
+            "unguarded": {
+              "phantom_output": true,
+              "decode_ms": 687.84,
+              "avg_logprob": -1.0652,
+              "no_speech_prob": 0.0,
+              "compression_ratio": 0.5556,
+              "segments": [
+                {
+                  "start": 0.0,
+                  "end": 29.98,
+                  "text": "Thank you.",
+                  "avg_logprob": -1.0652,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 0.5556,
+                  "token_count": 5
+                }
+              ]
+            }
+          },
+          {
+            "clip_id": "stress_05_short_transient",
+            "duration_sec": 2.5,
+            "decode_ms": 684.89,
+            "emitted_text": "Thank you.",
+            "phantom_output": true,
+            "avg_logprob": -0.3572,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 0.5556,
+            "detected_language": "en",
+            "language_probability": 0.876,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 29.98,
+                "text": "Thank you.",
+                "avg_logprob": -0.3572,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 0.5556,
+                "token_count": 5
+              }
+            ],
+            "unguarded_text": "Thank you.",
+            "unguarded": {
+              "phantom_output": true,
+              "decode_ms": 703.4,
+              "avg_logprob": -0.3572,
+              "no_speech_prob": 0.0,
+              "compression_ratio": 0.5556,
+              "segments": [
+                {
+                  "start": 0.0,
+                  "end": 29.98,
+                  "text": "Thank you.",
+                  "avg_logprob": -0.3572,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 0.5556,
+                  "token_count": 5
+                }
+              ]
+            }
+          },
+          {
+            "clip_id": "stress_06_speech_pause_gap",
+            "duration_sec": 6.01,
+            "decode_ms": 746.04,
+            "emitted_text": "Let's park that for now and take it offline. Can you go back to the previous slide, please?",
+            "phantom_output": true,
+            "avg_logprob": -0.1831,
+            "no_speech_prob": 0.0,
+            "compression_ratio": 1.0581,
+            "detected_language": "en",
+            "language_probability": 1.0,
+            "segments": [
+              {
+                "start": 0.0,
+                "end": 2.28,
+                "text": "Let's park that for now and take it offline.",
+                "avg_logprob": -0.1831,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 1.0581,
+                "token_count": 13
+              },
+              {
+                "start": 3.18,
+                "end": 5.7,
+                "text": "Can you go back to the previous slide, please?",
+                "avg_logprob": -0.1831,
+                "no_speech_prob": 0.0,
+                "compression_ratio": 1.0581,
+                "token_count": 13
+              }
+            ],
+            "unguarded_text": "Let's park that for now and take it offline. Can you go back to the previous slide, please?",
+            "unguarded": {
+              "phantom_output": true,
+              "decode_ms": 740.69,
+              "avg_logprob": -0.1831,
+              "no_speech_prob": 0.0,
+              "compression_ratio": 1.0581,
+              "segments": [
+                {
+                  "start": 0.0,
+                  "end": 2.28,
+                  "text": "Let's park that for now and take it offline.",
+                  "avg_logprob": -0.1831,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 1.0581,
+                  "token_count": 13
+                },
+                {
+                  "start": 3.18,
+                  "end": 5.7,
+                  "text": "Can you go back to the previous slide, please?",
+                  "avg_logprob": -0.1831,
+                  "no_speech_prob": 0.0,
+                  "compression_ratio": 1.0581,
+                  "token_count": 13
+                }
+              ]
+            }
+          }
+        ],
+        "glossary_probe": [
+          {
+            "clip_id": "vi_04",
+            "source_lang": "vi",
+            "reference": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99 ph\u1ea7n tr\u0103m.",
+            "terms_expected": {
+              "Kubernetes": false,
+              "API gateway": false,
+              "SLA": true
+            },
+            "baseline": {
+              "hypothesis": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99%.",
+              "decode_ms": 368.04,
+              "wer": 0.25,
+              "cer": 0.2963,
+              "term_hits": {
+                "Kubernetes": false,
+                "API gateway": false,
+                "SLA": true
+              }
+            },
+            "prompted": {
+              "hypothesis": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99%.",
+              "decode_ms": 370.27,
+              "wer": 0.25,
+              "cer": 0.2963,
+              "term_hits": {
+                "Kubernetes": false,
+                "API gateway": false,
+                "SLA": true
+              }
+            }
+          },
+          {
+            "clip_id": "vi_05",
+            "source_lang": "vi",
+            "reference": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API gateway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean production.",
+            "terms_expected": {
+              "Kubernetes": true,
+              "API gateway": true,
+              "SLA": false
+            },
+            "baseline": {
+              "hypothesis": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API Getaway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean Productions.",
+              "decode_ms": 391.32,
+              "wer": 0.1333,
+              "cer": 0.0405,
+              "term_hits": {
+                "Kubernetes": true,
+                "API gateway": false,
+                "SLA": false
+              }
+            },
+            "prompted": {
+              "hypothesis": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API gateway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean Productions.",
+              "decode_ms": 404.75,
+              "wer": 0.0667,
+              "cer": 0.0135,
+              "term_hits": {
+                "Kubernetes": true,
+                "API gateway": true,
+                "SLA": false
+              }
+            }
+          },
+          {
+            "clip_id": "en_05",
+            "source_lang": "en",
+            "reference": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+            "terms_expected": {
+              "Kubernetes": true,
+              "API gateway": false,
+              "SLA": false
+            },
+            "baseline": {
+              "hypothesis": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+              "decode_ms": 380.88,
+              "wer": 0.0,
+              "cer": 0.0,
+              "term_hits": {
+                "Kubernetes": true,
+                "API gateway": false,
+                "SLA": false
+              }
+            },
+            "prompted": {
+              "hypothesis": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+              "decode_ms": 388.3,
+              "wer": 0.0,
+              "cer": 0.0,
+              "term_hits": {
+                "Kubernetes": true,
+                "API gateway": false,
+                "SLA": false
+              }
+            }
+          },
+          {
+            "clip_id": "en_06",
+            "source_lang": "en",
+            "reference": "We are on track to hit the SLA, with latency under one second for most requests.",
+            "terms_expected": {
+              "Kubernetes": false,
+              "API gateway": false,
+              "SLA": true
+            },
+            "baseline": {
+              "hypothesis": "We are on track to hit the SLA, with latency under 1 second for most requests.",
+              "decode_ms": 393.09,
+              "wer": 0.0625,
+              "cer": 0.0476,
+              "term_hits": {
+                "Kubernetes": false,
+                "API gateway": false,
+                "SLA": true
+              }
+            },
+            "prompted": {
+              "hypothesis": "We are on track to hit the SLA, with latency under 1 second for most requests.",
+              "decode_ms": 396.17,
+              "wer": 0.0625,
+              "cer": 0.0476,
+              "term_hits": {
+                "Kubernetes": false,
+                "API gateway": false,
+                "SLA": true
+              }
+            }
+          },
+          {
+            "clip_id": "zh_05",
+            "source_lang": "zh",
+            "reference": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210 API \u7f51\u5173\u7684\u5347\u7ea7\uff0c\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+            "terms_expected": {
+              "Kubernetes": false,
+              "API gateway": true,
+              "SLA": false
+            },
+            "baseline": {
+              "hypothesis": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210API\u7f51\u5173\u7684\u5347\u7ea7,\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+              "decode_ms": 408.54,
+              "wer": null,
+              "cer": 0.0,
+              "term_hits": {
+                "Kubernetes": false,
+                "API gateway": true,
+                "SLA": false
+              }
+            },
+            "prompted": {
+              "hypothesis": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210API\u7f51\u5173\u7684\u5347\u7ea7,\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237",
+              "decode_ms": 410.21,
+              "wer": null,
+              "cer": 0.0,
+              "term_hits": {
+                "Kubernetes": false,
+                "API gateway": true,
+                "SLA": false
+              }
+            }
+          }
+        ]
+      },
+      "process_isolation": {
+        "isolated_subprocess": true,
+        "exit_code": 0,
+        "timed_out": false,
+        "wall_ms": 112203.8,
+        "log_lines": 65,
+        "parent_baseline_vram_mb": 143.0,
+        "settled_vram_mb": 143.0,
+        "returned_to_baseline": true
+      }
+    },
+    "qwen3_asr_0_6b": {
+      "status": "skipped_incompatible",
+      "model_repo": "Qwen/Qwen3-ASR-0.6B",
+      "model_revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+      "model_files": [
+        {
+          "name": ".gitattributes",
+          "size_bytes": 1519
+        },
+        {
+          "name": "README.md",
+          "size_bytes": 57456
+        },
+        {
+          "name": "chat_template.json",
+          "size_bytes": 1161
+        },
+        {
+          "name": "config.json",
+          "size_bytes": 6193
+        },
+        {
+          "name": "generation_config.json",
+          "size_bytes": 142
+        },
+        {
+          "name": "merges.txt",
+          "size_bytes": 1671853
+        },
+        {
+          "name": "model.safetensors",
+          "size_bytes": 1876091704
+        },
+        {
+          "name": "preprocessor_config.json",
+          "size_bytes": 330
+        },
+        {
+          "name": "tokenizer_config.json",
+          "size_bytes": 12487
+        },
+        {
+          "name": "vocab.json",
+          "size_bytes": 2776833
+        }
+      ],
+      "runtime_package": "qwen-asr==0.0.6",
+      "reason": "streaming inference needs the vLLM backend (model card: \"Currently, streaming inference is only available with the vLLM backend.\"), but the optional extra `vllm==0.14.0; extra == \"vllm\"` resolves to 3 PyPI file(s) and none is a Windows wheel | the only torch-2.15.0-cp312-cp312-win_amd64.whl wheel pip can choose is CPU-only: its CUDA requirements are declared for platform_system == 'Linux' only, so no real-GPU NVML measurement is possible from a wheel-only install | installing qwen-asr==0.0.6 into the shared project .venv is not a clean add-on: pip plans 63 packages and would downgrade 2 already-installed package(s) (huggingface-hub 2.7.0 -> 0.36.2 (downgrade), tokenizers 0.23.3 -> 0.22.2 (downgrade)); huggingface-hub (`huggingface-hub>=0.26.0`) is declared in backend/requirements.txt; the downgrade comes from transformers==4.57.6 requiring huggingface-hub<1.0,>=0.34.0 while this environment runs huggingface-hub 2.7.0",
+      "probe_evidence": "[1] HF Qwen/Qwen3-ASR-0.6B @ 5eb144179a02acc5e5ba31e748d22b0cf3e303b0: .gitattributes 0.00 MB, README.md 0.06 MB, chat_template.json 0.00 MB, config.json 0.01 MB, generation_config.json 0.00 MB, merges.txt 1.67 MB, model.safetensors 1876.09 MB, preprocessor_config.json 0.00 MB, tokenizer_config.json 0.01 MB, vocab.json 2.78 MB\n[2] PyPI qwen-asr 0.0.6 requires: transformers==4.57.6, nagisa==0.2.11, soynlp==0.0.493, accelerate==1.12.0, qwen-omni-utils, librosa, soundfile, sox, gradio, flask, pytz\n[3] transformers==4.57.6 requires huggingface-hub<1.0,>=0.34.0 (installed huggingface-hub: 2.7.0)\n[4] `D:\\BTL\\.venv\\Scripts\\python.exe -m pip install --dry-run --only-binary=:all: qwen-asr` -> exit 0; Would install Cython-3.3.2 Flask-3.1.3 Jinja2-3.1.6 MarkupSafe-3.0.4 Werkzeug-3.1.9 accelerate-1.12.0 blinker-1.9.0 brotli-1.2.1 charset-normalizer-3.5.3 cloudpickle-3.1.3 decorator-5.3.2 dyNET38-2.2 gradio-6.17.3 gradio_client-2.5.0 groovy-0.1.2 hf-gradio-0.4.1 huggingface_hub-0.36.2 itsdangerous-2.2.0 joblib-1.6.0 lazy-loader-0.6 librosa-1.0.1 llvmlite-0.50.0 markdown-it-py-4.3.0 mdurl-0.1.2 mpmath-1.3.0 msgpack-1.2.4 nagisa-0.2.11 narwhals-2.31.0 networkx-3.7 numba-0.68.1 orjson-3.13.0 pandas-3.1.2 pillow-12.3.0 platformdirs-4.14.10 pooch-1.9.0 pydub-0.25.1 python-dateutil-4.0.0 python-multipart-0.0.34 pytz-2026.6 qwen-asr-0.0.6 qwen-omni-utils-0.0.9 regex-2026.12.10 requests-2.34.2 rich-15.0.0 safehttpx-0.1.7 safetensors-0.8.0 scikit-learn-1.10.0 semantic-version-2.10.0 setuptools-84.2.1 shellingham-1.5.4 six-1.17.0 sox-1.4.1 soxr-1.2.0 soynlp-0.0.493 sympy-1.14.0 threadpoolctl-3.8.0 tokenizers-0.22.2 tomlkit-0.14.0 torch-2.15.0 transformers-4.57.6 typer-0.29.3 tzdata-2026.6 urllib3-2.8.0\n[5] torch torch-2.15.0-cp312-cp312-win_amd64.whl (126738207 bytes); CUDA requirements: cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == \"Linux\"; cuda-bindings<14,>=13.0.3; platform_system == \"Linux\" and python_version < \"3.15\"; nvidia-cudnn-cu13==9.26.0.51; platform_system == \"Linux\"; nvidia-cusparselt-cu13==0.8.1; platform_system == \"Linux\"; nvidia-nccl-cu13==2.30.7; platform_system == \"Linux\"; nvidia-nvshmem-cu13==3.7.2; platform_system == \"Linux\"; triton~=3.9.0; platform_system == \"Linux\" and python_version < \"3.16\"\n[6] PyPI vllm 0.14.0: 3 file(s) ['vllm-0.14.0-cp38-abi3-manylinux_2_31_aarch64.whl', 'vllm-0.14.0-cp38-abi3-manylinux_2_31_x86_64.whl', 'vllm-0.14.0.tar.gz']; Windows wheels: none\n[7] Model card: Currently, streaming inference is only available with the vLLM backend.\n[8] backend/requirements.txt declares: huggingface-hub (`huggingface-hub>=0.26.0`)",
+      "probe": {
+        "pip_dry_run": {
+          "command": "D:\\BTL\\.venv\\Scripts\\python.exe -m pip install --dry-run --only-binary=:all: qwen-asr",
+          "exit_code": 0,
+          "would_install_line": "Would install Cython-3.3.2 Flask-3.1.3 Jinja2-3.1.6 MarkupSafe-3.0.4 Werkzeug-3.1.9 accelerate-1.12.0 blinker-1.9.0 brotli-1.2.1 charset-normalizer-3.5.3 cloudpickle-3.1.3 decorator-5.3.2 dyNET38-2.2 gradio-6.17.3 gradio_client-2.5.0 groovy-0.1.2 hf-gradio-0.4.1 huggingface_hub-0.36.2 itsdangerous-2.2.0 joblib-1.6.0 lazy-loader-0.6 librosa-1.0.1 llvmlite-0.50.0 markdown-it-py-4.3.0 mdurl-0.1.2 mpmath-1.3.0 msgpack-1.2.4 nagisa-0.2.11 narwhals-2.31.0 networkx-3.7 numba-0.68.1 orjson-3.13.0 pandas-3.1.2 pillow-12.3.0 platformdirs-4.14.10 pooch-1.9.0 pydub-0.25.1 python-dateutil-4.0.0 python-multipart-0.0.34 pytz-2026.6 qwen-asr-0.0.6 qwen-omni-utils-0.0.9 regex-2026.12.10 requests-2.34.2 rich-15.0.0 safehttpx-0.1.7 safetensors-0.8.0 scikit-learn-1.10.0 semantic-version-2.10.0 setuptools-84.2.1 shellingham-1.5.4 six-1.17.0 sox-1.4.1 soxr-1.2.0 soynlp-0.0.493 sympy-1.14.0 threadpoolctl-3.8.0 tokenizers-0.22.2 tomlkit-0.14.0 torch-2.15.0 transformers-4.57.6 typer-0.29.3 tzdata-2026.6 urllib3-2.8.0",
+          "output_tail": [
+            "Requirement already satisfied: pycparser in .\\.venv\\Lib\\site-packages (from cffi>=1.0->soundfile->qwen-asr) (3.12)",
+            "Requirement already satisfied: av in .\\.venv\\Lib\\site-packages (from qwen-omni-utils->qwen-asr) (19.0.2)",
+            "Would install Cython-3.3.2 Flask-3.1.3 Jinja2-3.1.6 MarkupSafe-3.0.4 Werkzeug-3.1.9 accelerate-1.12.0 blinker-1.9.0 brotli-1.2.1 charset-normalizer-3.5.3 cloudpickle-3.1.3 decorator-5.3.2 dyNET38-2.2 gradio-6.17.3 gradio_client-2.5.0 groovy-0.1.2 hf-gradio-0.4.1 huggingface_hub-0.36.2 itsdangerous-2.2.0 joblib-1.6.0 lazy-loader-0.6 librosa-1.0.1 llvmlite-0.50.0 markdown-it-py-4.3.0 mdurl-0.1.2 mpmath-1.3.0 msgpack-1.2.4 nagisa-0.2.11 narwhals-2.31.0 networkx-3.7 numba-0.68.1 orjson-3.13.0 pandas-3.1.2 pillow-12.3.0 platformdirs-4.14.10 pooch-1.9.0 pydub-0.25.1 python-dateutil-4.0.0 python-multipart-0.0.34 pytz-2026.6 qwen-asr-0.0.6 qwen-omni-utils-0.0.9 regex-2026.12.10 requests-2.34.2 rich-15.0.0 safehttpx-0.1.7 safetensors-0.8.0 scikit-learn-1.10.0 semantic-version-2.10.0 setuptools-84.2.1 shellingham-1.5.4 six-1.17.0 sox-1.4.1 soxr-1.2.0 soynlp-0.0.493 sympy-1.14.0 threadpoolctl-3.8.0 tokenizers-0.22.2 tomlkit-0.14.0 torch-2.15.0 transformers-4.57.6 typer-0.29.3 tzdata-2026.6 urllib3-2.8.0"
+          ]
+        },
+        "planned_packages": 63,
+        "would_replace": [
+          {
+            "name": "huggingface-hub",
+            "installed": "2.7.0",
+            "planned": "0.36.2",
+            "direction": "downgrade"
+          },
+          {
+            "name": "tokenizers",
+            "installed": "0.23.3",
+            "planned": "0.22.2",
+            "direction": "downgrade"
+          }
+        ],
+        "torch": {
+          "wheel": "torch-2.15.0-cp312-cp312-win_amd64.whl",
+          "size_bytes": 126738207,
+          "cuda_requirements": [
+            "cuda-toolkit[cublas,cudart,cufft,cufile,cupti,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.2.2; platform_system == \"Linux\"",
+            "cuda-bindings<14,>=13.0.3; platform_system == \"Linux\" and python_version < \"3.15\"",
+            "nvidia-cudnn-cu13==9.26.0.51; platform_system == \"Linux\"",
+            "nvidia-cusparselt-cu13==0.8.1; platform_system == \"Linux\"",
+            "nvidia-nccl-cu13==2.30.7; platform_system == \"Linux\"",
+            "nvidia-nvshmem-cu13==3.7.2; platform_system == \"Linux\"",
+            "triton~=3.9.0; platform_system == \"Linux\" and python_version < \"3.16\""
+          ],
+          "cuda_requirements_on_this_platform": [],
+          "cuda_enabled": false
+        },
+        "vllm_requirement": "vllm==0.14.0; extra == \"vllm\"",
+        "vllm_files": [
+          "vllm-0.14.0-cp38-abi3-manylinux_2_31_aarch64.whl",
+          "vllm-0.14.0-cp38-abi3-manylinux_2_31_x86_64.whl",
+          "vllm-0.14.0.tar.gz"
+        ],
+        "vllm_windows_wheels": [],
+        "requirements": [
+          "transformers==4.57.6",
+          "nagisa==0.2.11",
+          "soynlp==0.0.493",
+          "accelerate==1.12.0",
+          "qwen-omni-utils",
+          "librosa",
+          "soundfile",
+          "sox",
+          "gradio",
+          "flask",
+          "pytz"
+        ],
+        "huggingface_hub_requirement": "huggingface-hub<1.0,>=0.34.0",
+        "downgraded_packages_declared_in_backend": [
+          "huggingface-hub (`huggingface-hub>=0.26.0`)"
+        ]
+      },
+      "process_isolation": {
+        "isolated_subprocess": true,
+        "exit_code": 0,
+        "timed_out": false,
+        "wall_ms": 14553.1,
+        "log_lines": 11,
+        "parent_baseline_vram_mb": 143.0,
+        "settled_vram_mb": 143.0,
+        "returned_to_baseline": true
+      }
+    }
+  },
+  "comparison_summary": {
+    "recommended_candidate": "faster_whisper_large_v3_turbo_int8",
+    "rationale": "Candidate A (faster-whisper large-v3-turbo INT8, CUDA) is the only candidate measured on this GPU: VI WER 0.0951, EN WER 0.0270, ZH CER 0.0223; clause-commit p50/p95 373/408 ms (short clauses) and 412/423 ms (balanced sentences), mean RTF 0.108; VRAM delta 1339 MB (within the 1700 MB ASR ceiling). Streaming (LocalAgreement-2, 480 ms steps): tail-commit p50/p95 393/429 ms, above the 300 ms ASR stage SLA at p95; 82.5% of the final tokens are already committed before the final (end-of-audio) decode, first stable partial after 1320 ms p50 on the simulated clock. Stress: 5/5 no-speech clips still emit text with the engine's own guards, so a VAD gate in front of ASR is mandatory. Glossary biasing (initial_prompt + hotwords): term hit rate 0.8333 -> 1.0000 on 6 expected terms. The measured tail-commit cost must be reconciled with the latency budget before the model lock-in. Candidate B (Qwen3-ASR-0.6B): skipped_incompatible - streaming inference needs the vLLM backend (model card: \"Currently, streaming inference is only available with the vLLM backend.\"), but the optional extra `vllm==0.14.0; extra == \"vllm\"` resolves to 3 PyPI file(s) and none is a Windows wheel | the only torch-2.15.0-cp312-cp312-win_amd64.whl wheel pip can choose is CPU-only: its CUDA requirements are declared for platform_system == 'Linux' only, so no real-GPU NVML measurement is possible from a wheel-only install | installing qwen-asr==0.0.6 into the shared project .venv is not a clean add-on: pip plans 63 packages and would downgrade 2 already-installed package(s) (huggingface-hub 2.7.0 -> 0.36.2 (downgrade), tokenizers 0.23.3 -> 0.22.2 (downgrade)); huggingface-hub (`huggingface-hub>=0.26.0`) is declared in backend/requirements.txt; the downgrade comes from transformers==4.57.6 requiring huggingface-hub<1.0,>=0.34.0 while this environment runs huggingface-hub 2.7.0. Every figure comes from benchmarks/asr_benchmark.json; the model lock-in is Gemini Neon's decision."
+  }
+}
