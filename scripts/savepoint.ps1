@@ -82,14 +82,14 @@ function Try-PushOrigin {
             $ErrorActionPreference = $prev
         }
         if ($pushCode -eq 0) {
-            Write-Output "[GitHub] Synced main & tags to origin successfully."
+            Write-Host "[GitHub] Synced main & tags to origin successfully."
             return $true
         } else {
             Write-Warning "[GitHub] Push failed (check network/auth). Local savepoint is intact."
             return $false
         }
     } else {
-        Write-Output "[GitHub] Remote 'origin' not configured yet. Local savepoint created safely."
+        Write-Host "[GitHub] Remote 'origin' not configured yet. Local savepoint created safely."
         return $false
     }
 }
@@ -116,33 +116,38 @@ switch ($Action) {
         $tagName = "savepoint/$TaskId"
         $commitMsg = if ($Message) { "feat($TaskId): $Message" } else { "feat($TaskId): approved savepoint" }
 
+        Update-StateFile -NewStatus "" -NewTag $tagName -CommitSha "" -Synced $false
         Invoke-Git @("add", "-A") | Out-Null
-        $staged = & $GitExe -C $RepoRoot diff --cached --name-only
+        $staged = Invoke-Git @("diff", "--cached", "--name-only")
         if ($staged) {
             Invoke-Git @("commit", "-m", $commitMsg) | Out-Null
         } else {
-            Write-Output "[Save] No file changes to commit; tagging current HEAD."
+            Write-Host "[Save] No file changes to commit; tagging current HEAD."
         }
 
         $sha = ((Invoke-Git @("rev-parse", "--short", "HEAD")) -join "").Trim()
-        & $GitExe -C $RepoRoot tag -f -a $tagName -m "Savepoint $TaskId - $commitMsg" | Out-Null
+        Invoke-Git @("tag", "-f", "-a", $tagName, "-m", "Savepoint $TaskId - $commitMsg") | Out-Null
         if ($Milestone) {
             $msTag = "milestone/$Milestone"
-            & $GitExe -C $RepoRoot tag -f -a $msTag -m "Milestone $Milestone at $TaskId" | Out-Null
-            Write-Output "[Save] Created milestone tag: $msTag"
+            Invoke-Git @("tag", "-f", "-a", $msTag, "-m", "Milestone $Milestone at $TaskId") | Out-Null
+            Write-Host "[Save] Created milestone tag: $msTag"
         }
 
         $synced = Try-PushOrigin
         Update-StateFile -NewStatus "" -NewTag $tagName -CommitSha $sha -Synced $synced
         Invoke-Git @("add", ".ai-ops/STATE.json") | Out-Null
-        $stateChanged = & $GitExe -C $RepoRoot diff --cached --name-only
+        $stateChanged = Invoke-Git @("diff", "--cached", "--name-only")
         if ($stateChanged) {
-            Invoke-Git @("commit", "--amend", "--no-edit") | Out-Null
-            $sha = ((Invoke-Git @("rev-parse", "--short", "HEAD")) -join "").Trim()
-            & $GitExe -C $RepoRoot tag -f -a $tagName -m "Savepoint $TaskId - $commitMsg" | Out-Null
-            if ($synced) { & $GitExe -C $RepoRoot push --force-with-lease origin main --tags 2>&1 | Out-Null }
+            Invoke-Git @("commit", "-m", "chore($TaskId): record savepoint metadata $sha") | Out-Null
+            $finalSha = ((Invoke-Git @("rev-parse", "--short", "HEAD")) -join "").Trim()
+            Invoke-Git @("tag", "-f", "-a", $tagName, "-m", "Savepoint $TaskId - $commitMsg") | Out-Null
+            if ($Milestone) {
+                Invoke-Git @("tag", "-f", "-a", "milestone/$Milestone", "-m", "Milestone $Milestone at $TaskId") | Out-Null
+            }
+            if ($synced) { Try-PushOrigin | Out-Null }
+            $sha = $finalSha
         }
-        Write-Output "[Save] SUCCESS: Tag '$tagName' created at commit $sha (GitHub synced: $synced)."
+        Write-Host "[Save] SUCCESS: Tag '$tagName' created at commit $sha (GitHub synced: $synced)."
     }
 
     "Pause" {
