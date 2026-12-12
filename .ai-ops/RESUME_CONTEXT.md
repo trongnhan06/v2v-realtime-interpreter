@@ -1,13 +1,14 @@
 # RESUME CONTEXT — Realtime V2V Interpreter (`D:\BTL`)
 
-- **Trạng thái hiện tại:** `READY_TO_START` (Vừa khởi tạo Git Repo + Hệ thống Save Point)
-- **Save Point gần nhất:** `savepoint/P0-T00-bootstrap`
-- **Phase / Task hiện hành:** `P0` / `P0-T01` (Chưa phát hành Work Order)
-- **Ai thực thi tiếp theo (`next_actor`):** `NEON` (Gemini Neon trên Google Antigravity)
-- **Kiến trúc đã chốt:**
-  - Personal Localhost Interpreter Companion (01 người dùng, độc lập cạnh Zoom/Teams/Meet/Mic).
-  - Hybrid RTX 3050 6GB + Intel i7-13620H: **Peak VRAM ≤ 4.8 GB**, **Processing TTFA < 1.0s** (chạy gối đầu Overlapped Streaming), **VAD & TTS 100% CPU (0 MB VRAM)**.
-  - Capture không vọng âm: Windows WASAPI Per-Process Loopback (`capture-system-or-process-audio`) + Browser Tab + Mic + `pycaw` Auto-Ducking.
-- **Thông số đo gần nhất:** Chưa có (sẽ đo ở Phase 1).
+- **Trạng thái hiện tại:** `RUNNING` (`P0-T01` APPROVED — chuẩn bị Save Point & chuyển sang `P0-T02`)
+- **Save Point gần nhất:** `savepoint/P0-T01`
+- **Phase / Task hiện hành:** `P0` / `P0-T01` (`DONE`) → kế tiếp `P0-T02`
+- **Chế độ điều phối (`automation_mode`):** `GUI_RELAY` (1 từ khóa `next` giữa Antigravity & ZCode)
+- **Phần cứng & môi trường đã xác thực (`benchmarks/env_audit.json`):**
+  - Windows 11 Build `26200` (WASAPI Per-Process Loopback SUPPORTED), i7-13620H (16 cores), `15.71 GB` RAM, `663.08 GB` trống trên `D:\`.
+  - RTX 3050 6GB Laptop GPU (`6144 MiB`), Driver `610.78`, CUDA `13.3`.
+  - Node `v26.15.0`, Git `2.56.1`, `winget` `v1.30.320`; thiếu `uv`/`ffmpeg`/`cmake`/MSVC C++ build tools.
+  - **Quyết định bắt buộc:** Tạo `D:\BTL\.venv` bằng **Python 3.12** (`py -3.12`) + chỉ cài binary wheels + tải bản binary Windows CUDA dựng sẵn của `llama-server.exe` vào `D:\BTL\models\llama-bin\`.
+- **Tiến độ:** `1 / 26` tasks (`3.8%`) — Chưa có chỉ số benchmark (Phase 1).
 - **Bước kế tiếp ngay khi `RESUME` / `next`:**
-  - Gemini Neon khởi tạo đầy đủ `CONSTITUTION.md`, `ARCHITECTURE.md`, `TASK_BOARD.md`, `MEMORY.md` và xuất Work Order `D:\BTL\.ai-ops\tasks\P0_T01.md`, rồi đổi `STATE.json -> next_actor: "GLM"`.
+  - GLM-5.4 thực thi `P0-T02` (khởi tạo `.venv` Python 3.12, cài dependencies, tải `llama-server.exe` CUDA dựng sẵn và dựng khung thư mục `backend/`).

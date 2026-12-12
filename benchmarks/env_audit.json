@@ -1,0 +1,135 @@
+{
+  "timestamp": "2026-12-12T11:16:18+07:00",
+  "os": {
+    "system": "Windows",
+    "release": "11",
+    "version": "10.0.26200",
+    "build_number": 26200,
+    "supports_wasapi_process_loopback": true
+  },
+  "cpu_memory": {
+    "processor": "13th Gen Intel(R) Core(TM) i7-13620H",
+    "logical_cores": 16,
+    "ram_total_gb": 15.71,
+    "disk_d_free_gb": 663.08
+  },
+  "gpu": {
+    "nvidia_smi_found": true,
+    "cuda_version": "13.3",
+    "devices": [
+      {
+        "name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+        "vram_total_mb": 6144,
+        "vram_used_mb": 0,
+        "vram_free_mb": 6001,
+        "driver_version": "610.78"
+      }
+    ],
+    "vram_headroom_ok": true
+  },
+  "toolchains": {
+    "python": {
+      "found": true,
+      "path": "C:\\Users\\Admin\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe",
+      "version": "Python 3.14.6"
+    },
+    "pip": {
+      "found": true,
+      "path": "C:\\Users\\Admin\\AppData\\Local\\Python\\bin\\pip.exe",
+      "version": "pip 26.1.2 from C:\\Users\\Admin\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\site-packages\\pip (python 3.14)"
+    },
+    "uv": {
+      "found": false,
+      "path": null,
+      "version": null
+    },
+    "node": {
+      "found": true,
+      "path": "C:\\Program Files\\nodejs\\node.exe",
+      "version": "v26.15.0"
+    },
+    "npm": {
+      "found": true,
+      "path": "C:\\Program Files\\nodejs\\npm.cmd",
+      "version": "11.21.3"
+    },
+    "git": {
+      "found": true,
+      "path": "C:\\Program Files\\Git\\cmd\\git.exe",
+      "version": "git version 2.56.1.windows.2"
+    },
+    "ffmpeg": {
+      "found": false,
+      "path": null,
+      "version": null
+    },
+    "cmake": {
+      "found": false,
+      "path": null,
+      "version": null
+    },
+    "msvc": {
+      "found": false,
+      "path": null,
+      "version": null
+    },
+    "winget": {
+      "found": true,
+      "path": "C:\\Users\\Admin\\AppData\\Local\\Microsoft\\WindowsApps\\winget.exe",
+      "version": "v1.30.320"
+    }
+  },
+  "audio_devices": [
+    {
+      "name": "NVIDIA High Definition Audio",
+      "status": "OK",
+      "manufacturer": "NVIDIA"
+    },
+    {
+      "name": "Intel\u00ae Smart Sound Technology for Bluetooth\u00ae Audio",
+      "status": "OK",
+      "manufacturer": "Intel(R) Corporation"
+    },
+    {
+      "name": "Intel\u00ae Smart Sound Technology for USB Audio",
+      "status": "OK",
+      "manufacturer": "Intel(R) Corporation"
+    },
+    {
+      "name": "Nahimic Easy Surround device",
+      "status": "OK",
+      "manufacturer": "Nahimic"
+    },
+    {
+      "name": "Realtek High Definition Audio",
+      "status": "OK",
+      "manufacturer": "Realtek"
+    },
+    {
+      "name": "NVIDIA Virtual Audio Device (Wave Extensible) (WDM)",
+      "status": "OK",
+      "manufacturer": "NVIDIA"
+    },
+    {
+      "name": "Intel\u00ae Smart Sound Technology for Digital Microphones",
+      "status": "OK",
+      "manufacturer": "Intel(R) Corporation"
+    },
+    {
+      "name": "Nahimic mirroring device",
+      "status": "OK",
+      "manufacturer": "Nahimic"
+    },
+    {
+      "name": "ScreenShareAudio",
+      "status": "OK",
+      "manufacturer": "ScreenShare Technology Co.,Ltd."
+    }
+  ],
+  "zcode_automation": {
+    "cli_available": false,
+    "executable": null,
+    "recommended_automation_mode": "GUI_RELAY",
+    "details": "No 'zcode' / 'zcode-cli' executable answered --help on PATH or in the common install locations. GUI desktop shell present but not launched (Windows GUI subsystem): C:\\Users\\Admin\\AppData\\Local\\Programs\\ZCode\\ZCode.exe"
+  }
+}

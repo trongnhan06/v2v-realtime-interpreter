@@ -24,12 +24,17 @@ function Resolve-GitExe {
 
 $GitExe = Resolve-GitExe
 
+# Canonical Git base arguments. EVERY Git invocation MUST be splatted through
+# this array so the Windows ownership mismatch on the repo root can never abort
+# the script with "fatal: detected dubious ownership in repository".
+$GitBaseArgs = @("-c", "safe.directory=D:/BTL", "-C", $RepoRoot)
+
 function Invoke-Git {
     param([string[]]$GitArgs)
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $out = & $GitExe -C $RepoRoot @GitArgs 2>&1
+        $out = & $GitExe @GitBaseArgs @GitArgs 2>&1
         $code = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $prev
@@ -42,7 +47,7 @@ function Invoke-Git {
 
 function Test-NoOversizedFiles {
     $maxBytes = 50MB
-    $candidates = & $GitExe -C $RepoRoot status --porcelain
+    $candidates = & $GitExe @GitBaseArgs status --porcelain
     foreach ($line in $candidates) {
         if ([string]::IsNullOrWhiteSpace($line)) { continue }
         $relPath = $line.Substring(3).Trim().Trim('"')
@@ -76,7 +81,7 @@ function Try-PushOrigin {
         $prev = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
-            & $GitExe -C $RepoRoot push origin main --tags 2>&1 | Out-Null
+            & $GitExe @GitBaseArgs push origin main --tags 2>&1 | Out-Null
             $pushCode = $LASTEXITCODE
         } finally {
             $ErrorActionPreference = $prev
@@ -98,8 +103,8 @@ switch ($Action) {
     "Status" {
         $branch = (Invoke-Git @("branch", "--show-current")) -join ""
         $head = (Invoke-Git @("rev-parse", "--short", "HEAD")) -join ""
-        $tags = & $GitExe -C $RepoRoot tag -l "savepoint/*" "milestone/*" "pause/*" --sort=-creatordate | Select-Object -First 10
-        $remotes = & $GitExe -C $RepoRoot remote -v
+        $tags = & $GitExe @GitBaseArgs tag -l "savepoint/*" "milestone/*" "pause/*" --sort=-creatordate | Select-Object -First 10
+        $remotes = & $GitExe @GitBaseArgs remote -v
         Write-Output "=== SAVE POINT STATUS (D:\BTL) ==="
         Write-Output "Branch : $branch"
         Write-Output "HEAD   : $head"
@@ -107,7 +112,7 @@ switch ($Action) {
         Write-Output "Recent Save Points:"
         if ($tags) { $tags | ForEach-Object { Write-Output "  - $_" } } else { Write-Output "  (none yet)" }
         Write-Output "Working Tree:"
-        & $GitExe -C $RepoRoot status -s
+        & $GitExe @GitBaseArgs status -s
     }
 
     "Save" {
@@ -158,19 +163,19 @@ switch ($Action) {
 
         Update-StateFile -NewStatus "PAUSED" -NewTag $tagName -CommitSha "" -Synced $false
         Invoke-Git @("add", "-A") | Out-Null
-        $staged = & $GitExe -C $RepoRoot diff --cached --name-only
+        $staged = & $GitExe @GitBaseArgs diff --cached --name-only
         if ($staged) {
             Invoke-Git @("commit", "-m", $commitMsg) | Out-Null
         }
         $sha = ((Invoke-Git @("rev-parse", "--short", "HEAD")) -join "").Trim()
-        & $GitExe -C $RepoRoot tag -f -a $tagName -m "Graceful pause savepoint $stamp" | Out-Null
+        & $GitExe @GitBaseArgs tag -f -a $tagName -m "Graceful pause savepoint $stamp" | Out-Null
         $synced = Try-PushOrigin
         Write-Output "[Pause] SUCCESS: Safe pause tag '$tagName' created at $sha (GitHub synced: $synced). Safe to shut down."
     }
 
     "Rollback" {
         if (-not $Tag) { throw "-Tag is required for -Action Rollback (e.g. savepoint/P0-T00-bootstrap)" }
-        $exists = & $GitExe -C $RepoRoot tag -l $Tag
+        $exists = & $GitExe @GitBaseArgs tag -l $Tag
         if (-not $exists) { throw "Tag '$Tag' does not exist!" }
         $stamp = (Get-Date).ToString("yyyyMMdd-HHmm")
         $backupBranch = "archive/before-rollback-$stamp"

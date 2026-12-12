@@ -1,14 +1,14 @@
 ﻿{
     "project":  "v2v-realtime-interpreter",
     "repo_root":  "D:\\BTL",
-    "status":  "READY_TO_START",
-    "automation_mode":  "PENDING_CLI_CHECK",
+    "status":  "RUNNING",
+    "automation_mode":  "GUI_RELAY",
     "current_phase":  "P0",
     "current_task":  "P0-T01",
     "next_actor":  "NEON",
-    "attempt":  0,
-    "last_savepoint_tag":  "savepoint/P0-T00-bootstrap",
-    "last_commit_sha":  "00c9ac9",
+    "attempt":  1,
+    "last_savepoint_tag":  "savepoint/P0-T01",
+    "last_commit_sha":  "3fe92f1",
     "github_synced":  false,
     "active_work_order":  "D:\\BTL\\.ai-ops\\tasks\\P0_T01.md",
     "active_report":  "D:\\BTL\\.ai-ops\\reports\\P0_T01_REPORT.md",
@@ -18,5 +18,5 @@
                     "ttfa_p50_ms":  null,
                     "ttfa_p95_ms":  null
                 },
-    "updated_at":  "2026-12-12T10:28:07+07:00"
+    "updated_at":  "2026-12-12T11:38:37+07:00"
 }
