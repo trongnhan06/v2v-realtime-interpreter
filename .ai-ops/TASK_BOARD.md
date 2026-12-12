@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001` + GLM-5.4 Effort Tier Routing).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `3 / 26` tasks completed (`11.5%`) — **Phase 0 COMPLETE (`milestone/phase-0`)**
+> **Progress:** `4 / 26` tasks completed (`15.4%`) — Phase 0 DONE (`milestone/phase-0`), Phase 1 in progress
 
 ---
 
@@ -20,7 +20,7 @@
 
 | Task ID | Title | Effort | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
-| `P1-T01` | Golden Benchmark Audio Dataset (VI/EN/ZH + Silence/Noise) & Evaluation Harness | `Low` | `TODO` | 0 | — | Standardized 16kHz test corpus + automated WER/CER/Latency/VRAM profiler |
+| `P1-T01` | Golden Benchmark Audio Dataset (VI/EN/ZH + Silence/Noise) & Evaluation Harness | `Low` | `DONE` | 1 | `savepoint/P1-T01` | Approved; 30 WAV 16kHz PCM16 (3.66 MB), 151 harness tests PASS (264 total), `ruff` 0 err |
 | `P1-T02` | ASR Benchmark: `faster-whisper large-v3-turbo INT8` (AlignAtt/Streaming) vs `Qwen3-ASR-0.6B` | `High` | `TODO` | 0 | — | Measures VRAM (≤ 1.7GB), VI/EN/ZH accuracy, streaming chunk TTFT |
 | `P1-T03` | MT Benchmark: `HY-MT1.5-1.8B GGUF` vs `TranslateGemma-4B GGUF` (`llama-server` KV Cache) | `High` | `TODO` | 0 | — | Measures VRAM (≤ 1.8GB), TTFT, tok/s, VI↔EN↔ZH translation fidelity |
 | `P1-T04` | CPU TTS Benchmark: `VieNeu-TTS` (VI) + `sherpa-onnx` Kokoro-82M / Piper (EN/ZH) | `High` | `TODO` | 0 | — | Enforces 0 MB VRAM, measures CPU load, TTFA, RTF, intelligibility |

@@ -1,0 +1,483 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-12T06:52:14+00:00",
+  "generator": "benchmarks/build_golden_dataset.py",
+  "speech_synthesizer": "edge-tts 7.4.2 (Microsoft Edge neural voices); build-time tool, not a runtime dependency of the app",
+  "stress_seed": 42,
+  "audio_format": {
+    "format": "WAV",
+    "samplerate_hz": 16000,
+    "channels": 1,
+    "subtype": "PCM_16"
+  },
+  "clips": [
+    {
+      "clip_id": "vi_01",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "vi",
+      "text": "Chào mọi người, chúng ta bắt đầu cuộc họp nhé.",
+      "references": {
+        "en": "Hello everyone, let's get started with the meeting.",
+        "zh": "大家好，我们现在开始开会吧。"
+      },
+      "wav_path": "golden_audio/vi_01.wav",
+      "duration_sec": 2.94,
+      "rms_dbfs": -18.37,
+      "voice": "vi-VN-HoaiMyNeural",
+      "source_hash": "f93a0ee627fc48cb"
+    },
+    {
+      "clip_id": "vi_02",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "vi",
+      "text": "Mọi người nhìn thấy màn hình chia sẻ của tôi chứ?",
+      "references": {
+        "en": "Can everyone see my shared screen?",
+        "zh": "大家能看到我共享的屏幕吗？"
+      },
+      "wav_path": "golden_audio/vi_02.wav",
+      "duration_sec": 2.67,
+      "rms_dbfs": -19.12,
+      "voice": "vi-VN-NamMinhNeural",
+      "source_hash": "ea6844c8d8791620"
+    },
+    {
+      "clip_id": "vi_03",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "vi",
+      "text": "Bản phát hành này lên production vào thứ Sáu.",
+      "references": {
+        "en": "This release goes to production on Friday.",
+        "zh": "这个版本周五上线生产环境。"
+      },
+      "wav_path": "golden_audio/vi_03.wav",
+      "duration_sec": 2.87,
+      "rms_dbfs": -18.76,
+      "voice": "vi-VN-HoaiMyNeural",
+      "source_hash": "fb9314d8953cbfac"
+    },
+    {
+      "clip_id": "vi_04",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "vi",
+      "text": "SLA của khách hàng là 99 phần trăm.",
+      "references": {
+        "en": "Our SLA with the customer is 99 percent.",
+        "zh": "我们对客户的服务等级协议是 99%。"
+      },
+      "wav_path": "golden_audio/vi_04.wav",
+      "duration_sec": 2.9,
+      "rms_dbfs": -19.65,
+      "voice": "vi-VN-NamMinhNeural",
+      "source_hash": "789e6074060bc19d"
+    },
+    {
+      "clip_id": "vi_05",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "vi",
+      "text": "Chúng ta cần cập nhật API gateway trước khi triển khai cluster Kubernetes lên production.",
+      "references": {
+        "en": "We need to update the API gateway before deploying the Kubernetes cluster to production.",
+        "zh": "在把 Kubernetes 集群部署到生产环境之前，我们需要先更新 API 网关。"
+      },
+      "wav_path": "golden_audio/vi_05.wav",
+      "duration_sec": 5.31,
+      "rms_dbfs": -18.6,
+      "voice": "vi-VN-HoaiMyNeural",
+      "source_hash": "e2780b30ec3a019b"
+    },
+    {
+      "clip_id": "vi_06",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "vi",
+      "text": "Doanh thu quý 4 tăng 20 phần trăm so với cùng kỳ, chủ yếu nhờ thị trường châu Á.",
+      "references": {
+        "en": "Fourth-quarter revenue rose 20 percent year over year, driven mainly by the Asian market.",
+        "zh": "第四季度营收同比增长 20%，主要得益于亚洲市场。"
+      },
+      "wav_path": "golden_audio/vi_06.wav",
+      "duration_sec": 4.88,
+      "rms_dbfs": -18.9,
+      "voice": "vi-VN-NamMinhNeural",
+      "source_hash": "6080a040a972b499"
+    },
+    {
+      "clip_id": "vi_07",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "vi",
+      "text": "Mình đề xuất chia nhỏ công việc này thành ba phần để giảm rủi ro về tiến độ tháng tới.",
+      "references": {
+        "en": "I suggest splitting this work into three parts to reduce schedule risk next month.",
+        "zh": "我建议把这项工作拆分成三个部分，以降低下个月的进度风险。"
+      },
+      "wav_path": "golden_audio/vi_07.wav",
+      "duration_sec": 4.74,
+      "rms_dbfs": -17.98,
+      "voice": "vi-VN-HoaiMyNeural",
+      "source_hash": "e33940ddb82cf7f5"
+    },
+    {
+      "clip_id": "vi_08",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "vi",
+      "text": "Nếu độ trễ của API vẫn cao, chúng ta sẽ thêm bộ nhớ đệm cho các truy vấn đọc nhiều.",
+      "references": {
+        "en": "If API response times stay high, we will add a cache for the most frequent read queries.",
+        "zh": "如果 API 的响应时间仍然很高，我们会为高频读取查询添加缓存。"
+      },
+      "wav_path": "golden_audio/vi_08.wav",
+      "duration_sec": 5.15,
+      "rms_dbfs": -19.14,
+      "voice": "vi-VN-NamMinhNeural",
+      "source_hash": "b428c7cef4786326"
+    },
+    {
+      "clip_id": "en_01",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "en",
+      "text": "Good morning, everyone. Thanks for joining.",
+      "references": {
+        "vi": "Chào buổi sáng mọi người. Cảm ơn mọi người đã tham gia.",
+        "zh": "大家早上好，感谢各位参加。"
+      },
+      "wav_path": "golden_audio/en_01.wav",
+      "duration_sec": 2.88,
+      "rms_dbfs": -20.44,
+      "voice": "en-US-AndrewNeural",
+      "source_hash": "743dc2dd2f1d518a"
+    },
+    {
+      "clip_id": "en_02",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "en",
+      "text": "Sorry, your audio is breaking up a little.",
+      "references": {
+        "vi": "Xin lỗi, âm thanh của bạn đang bị đứt quãng một chút.",
+        "zh": "不好意思，你的声音有点断断续续。"
+      },
+      "wav_path": "golden_audio/en_02.wav",
+      "duration_sec": 2.58,
+      "rms_dbfs": -20.49,
+      "voice": "en-US-JennyNeural",
+      "source_hash": "440aa1adec3d9488"
+    },
+    {
+      "clip_id": "en_03",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "en",
+      "text": "Let's park that for now and take it offline.",
+      "references": {
+        "vi": "Chúng ta hãy tạm gác vấn đề đó lại và bàn riêng sau.",
+        "zh": "这个问题我们先放一放，会后单独讨论。"
+      },
+      "wav_path": "golden_audio/en_03.wav",
+      "duration_sec": 2.57,
+      "rms_dbfs": -19.77,
+      "voice": "en-US-AndrewNeural",
+      "source_hash": "a3d0a206dbbb1f20"
+    },
+    {
+      "clip_id": "en_04",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "en",
+      "text": "Can you go back to the previous slide, please?",
+      "references": {
+        "vi": "Bạn có thể quay lại slide trước được không?",
+        "zh": "能请你回到上一张幻灯片吗？"
+      },
+      "wav_path": "golden_audio/en_04.wav",
+      "duration_sec": 2.59,
+      "rms_dbfs": -21.0,
+      "voice": "en-US-JennyNeural",
+      "source_hash": "245e496d260d4600"
+    },
+    {
+      "clip_id": "en_05",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "en",
+      "text": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+      "references": {
+        "vi": "Buổi tối qua bản triển khai lên production đã thất bại vì cụm Kubernetes bị hết bộ nhớ.",
+        "zh": "昨晚的生产环境部署失败，因为 Kubernetes 集群的内存用完了。"
+      },
+      "wav_path": "golden_audio/en_05.wav",
+      "duration_sec": 4.78,
+      "rms_dbfs": -20.22,
+      "voice": "en-US-AndrewNeural",
+      "source_hash": "bf71447488efcda9"
+    },
+    {
+      "clip_id": "en_06",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "en",
+      "text": "We are on track to hit the SLA, with latency under one second for most requests.",
+      "references": {
+        "vi": "Chúng ta đang đúng tiến độ để đạt SLA, độ trễ dưới một giây cho hầu hết các yêu cầu.",
+        "zh": "我们有望达成服务等级协议，大多数请求的延迟都在一秒以内。"
+      },
+      "wav_path": "golden_audio/en_06.wav",
+      "duration_sec": 5.11,
+      "rms_dbfs": -21.1,
+      "voice": "en-US-JennyNeural",
+      "source_hash": "00154943d5003179"
+    },
+    {
+      "clip_id": "en_07",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "en",
+      "text": "I will share the updated API documentation with the QA team right after this call.",
+      "references": {
+        "vi": "Ngay sau cuộc gọi này, tôi sẽ gửi tài liệu API đã cập nhật cho đội QA.",
+        "zh": "这次会议结束后，我会把更新后的 API 文档发给测试团队。"
+      },
+      "wav_path": "golden_audio/en_07.wav",
+      "duration_sec": 4.72,
+      "rms_dbfs": -19.85,
+      "voice": "en-US-AndrewNeural",
+      "source_hash": "5d3517f55e39ad5d"
+    },
+    {
+      "clip_id": "en_08",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "en",
+      "text": "Fourth-quarter revenue grew twenty percent year over year, led by enterprise customers.",
+      "references": {
+        "vi": "Doanh thu quý bốn tăng hai mươi phần trăm so với cùng kỳ, chủ yếu nhờ khách hàng doanh nghiệp.",
+        "zh": "第四季度营收同比增长 20%，主要来自企业客户的推动。"
+      },
+      "wav_path": "golden_audio/en_08.wav",
+      "duration_sec": 5.0,
+      "rms_dbfs": -20.94,
+      "voice": "en-US-JennyNeural",
+      "source_hash": "81284025c8793c60"
+    },
+    {
+      "clip_id": "zh_01",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "zh",
+      "text": "各位好，请先看一下今天的议程。",
+      "references": {
+        "vi": "Chào mọi người, mời mọi người xem chương trình hôm nay trước.",
+        "en": "Hi everyone, please take a look at today's agenda first."
+      },
+      "wav_path": "golden_audio/zh_01.wav",
+      "duration_sec": 3.01,
+      "rms_dbfs": -18.95,
+      "voice": "zh-CN-XiaoxiaoNeural",
+      "source_hash": "81003426d77a76a7"
+    },
+    {
+      "clip_id": "zh_02",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "zh",
+      "text": "不好意思，我的麦克风刚才静音了。",
+      "references": {
+        "vi": "Xin lỗi, micro của tôi vừa bị tắt tiếng.",
+        "en": "Sorry, my microphone was muted just now."
+      },
+      "wav_path": "golden_audio/zh_02.wav",
+      "duration_sec": 3.02,
+      "rms_dbfs": -25.71,
+      "voice": "zh-CN-YunxiNeural",
+      "source_hash": "618c01f2c49fef66"
+    },
+    {
+      "clip_id": "zh_03",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "zh",
+      "text": "这个数据能不能再确认一下？",
+      "references": {
+        "vi": "Dữ liệu này có thể xác nhận lại một lần nữa không?",
+        "en": "Could we double-check this data one more time?"
+      },
+      "wav_path": "golden_audio/zh_03.wav",
+      "duration_sec": 2.6,
+      "rms_dbfs": -18.64,
+      "voice": "zh-CN-XiaoxiaoNeural",
+      "source_hash": "42ce69384b4c6d52"
+    },
+    {
+      "clip_id": "zh_04",
+      "category": "speech",
+      "style": "short_clause",
+      "source_lang": "zh",
+      "text": "测试环境今天下午会更新到最新版本。",
+      "references": {
+        "vi": "Môi trường thử nghiệm sẽ được cập nhật lên phiên bản mới nhất vào chiều nay.",
+        "en": "The test environment will be updated to the latest version this afternoon."
+      },
+      "wav_path": "golden_audio/zh_04.wav",
+      "duration_sec": 3.26,
+      "rms_dbfs": -23.61,
+      "voice": "zh-CN-YunxiNeural",
+      "source_hash": "16f56b64c97eb9ec"
+    },
+    {
+      "clip_id": "zh_05",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "zh",
+      "text": "我们需要在本周五之前完成 API 网关的升级，并通知所有客户。",
+      "references": {
+        "vi": "Cần hoàn tất nâng cấp API gateway trước thứ Sáu và thông báo cho tất cả khách hàng.",
+        "en": "We need to finish the API gateway upgrade before Friday and notify all customers."
+      },
+      "wav_path": "golden_audio/zh_05.wav",
+      "duration_sec": 5.89,
+      "rms_dbfs": -18.77,
+      "voice": "zh-CN-XiaoxiaoNeural",
+      "source_hash": "ace59826fb31cc16"
+    },
+    {
+      "clip_id": "zh_06",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "zh",
+      "text": "生产环境的响应时间超标，请运维团队立刻排查。",
+      "references": {
+        "vi": "Độ trễ của môi trường production đang vượt ngưỡng, đề nghị đội vận hành kiểm tra ngay.",
+        "en": "Response times in production exceed the limit; the ops team must investigate right away."
+      },
+      "wav_path": "golden_audio/zh_06.wav",
+      "duration_sec": 4.4,
+      "rms_dbfs": -25.12,
+      "voice": "zh-CN-YunxiNeural",
+      "source_hash": "425e9b2751a1106d"
+    },
+    {
+      "clip_id": "zh_07",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "zh",
+      "text": "这个季度的目标是把客户流失率降低百分之十五，请大家多多配合。",
+      "references": {
+        "vi": "Mục tiêu quý này là giảm 15% tỷ lệ khách hàng rời bỏ, mong mọi người cùng phối hợp.",
+        "en": "Our goal this quarter is to cut customer churn by fifteen percent, so please support it."
+      },
+      "wav_path": "golden_audio/zh_07.wav",
+      "duration_sec": 6.16,
+      "rms_dbfs": -19.35,
+      "voice": "zh-CN-XiaoxiaoNeural",
+      "source_hash": "c8b10d42536211b8"
+    },
+    {
+      "clip_id": "zh_08",
+      "category": "speech",
+      "style": "balanced_sentence",
+      "source_lang": "zh",
+      "text": "我建议把数据库迁移放到周末做，这样对用户影响最小。",
+      "references": {
+        "vi": "Đề nghị di chuyển cơ sở dữ liệu vào cuối tuần để ảnh hưởng tới người dùng là nhỏ nhất.",
+        "en": "I suggest doing the database migration on the weekend to minimize impact on users."
+      },
+      "wav_path": "golden_audio/zh_08.wav",
+      "duration_sec": 4.42,
+      "rms_dbfs": -23.93,
+      "voice": "zh-CN-YunxiNeural",
+      "source_hash": "5775cfe65bcb885b"
+    },
+    {
+      "clip_id": "stress_01_silence",
+      "category": "stress",
+      "style": "stress",
+      "source_lang": "none",
+      "text": "",
+      "references": {},
+      "wav_path": "golden_audio/stress_01_silence.wav",
+      "duration_sec": 3.0,
+      "rms_dbfs": -120.0,
+      "voice": null,
+      "description": "Pure digital silence: every sample is exactly zero.",
+      "source_hash": "e939901e26ff1080"
+    },
+    {
+      "clip_id": "stress_02_hvac_hum",
+      "category": "stress",
+      "style": "stress",
+      "source_lang": "none",
+      "text": "",
+      "references": {},
+      "wav_path": "golden_audio/stress_02_hvac_hum.wav",
+      "duration_sec": 5.0,
+      "rms_dbfs": -38.01,
+      "voice": null,
+      "description": "Low HVAC hum at about -38 dBFS: 50 Hz mains fundamental, harmonics, slow fan beat and airflow noise.",
+      "source_hash": "bfdf5e421389e1a5"
+    },
+    {
+      "clip_id": "stress_03_keyboard_clicks",
+      "category": "stress",
+      "style": "stress",
+      "source_lang": "none",
+      "text": "",
+      "references": {},
+      "wav_path": "golden_audio/stress_03_keyboard_clicks.wav",
+      "duration_sec": 5.0,
+      "rms_dbfs": -43.51,
+      "voice": null,
+      "description": "Mechanical keyboard impulses in typing bursts (log-normal inter-key timing), no speech.",
+      "source_hash": "d7a89949c828652e"
+    },
+    {
+      "clip_id": "stress_04_hold_chime",
+      "category": "stress",
+      "style": "stress",
+      "source_lang": "none",
+      "text": "",
+      "references": {},
+      "wav_path": "golden_audio/stress_04_hold_chime.wav",
+      "duration_sec": 4.0,
+      "rms_dbfs": -19.16,
+      "voice": null,
+      "description": "Three ascending C6-E6-G6 'please hold' chimes with decaying partials.",
+      "source_hash": "980629e7c03694a4"
+    },
+    {
+      "clip_id": "stress_05_short_transient",
+      "category": "stress",
+      "style": "stress",
+      "source_lang": "none",
+      "text": "",
+      "references": {},
+      "wav_path": "golden_audio/stress_05_short_transient.wav",
+      "duration_sec": 2.5,
+      "rms_dbfs": -42.73,
+      "voice": null,
+      "description": "A single 260 ms breath transient at 1.0 s inside otherwise empty audio.",
+      "source_hash": "510d7a03b2fca946"
+    },
+    {
+      "clip_id": "stress_06_speech_pause_gap",
+      "category": "stress",
+      "style": "stress",
+      "source_lang": "none",
+      "text": "",
+      "references": {},
+      "wav_path": "golden_audio/stress_06_speech_pause_gap.wav",
+      "duration_sec": 6.01,
+      "rms_dbfs": -21.01,
+      "voice": null,
+      "description": "en_03 speech + 1.2 s digital silence + en_04 speech: two speakers with a pause in between, for VAD offset/onset tests.",
+      "source_hash": "2265769d1ef1ad96"
+    }
+  ]
+}

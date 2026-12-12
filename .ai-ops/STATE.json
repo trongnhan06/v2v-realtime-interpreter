@@ -3,20 +3,20 @@
     "repo_root":  "D:\\BTL",
     "status":  "RUNNING",
     "automation_mode":  "GUI_RELAY",
-    "current_phase":  "P0",
-    "current_task":  "P0-T03",
+    "current_phase":  "P1",
+    "current_task":  "P1-T01",
     "next_actor":  "NEON",
     "attempt":  1,
-    "last_savepoint_tag":  "savepoint/P0-T03",
-    "last_commit_sha":  "2feeb36",
+    "last_savepoint_tag":  "savepoint/P1-T01",
+    "last_commit_sha":  "1303b2f",
     "github_synced":  false,
-    "active_work_order":  "D:\\BTL\\.ai-ops\\tasks\\P0_T03.md",
-    "active_report":  "D:\\BTL\\.ai-ops\\reports\\P0_T03_REPORT.md",
-    "active_review":  "D:\\BTL\\.ai-ops\\reviews\\P0_T03_REVIEW.md",
+    "active_work_order":  "D:\\BTL\\.ai-ops\\tasks\\P1_T01.md",
+    "active_report":  "D:\\BTL\\.ai-ops\\reports\\P1_T01_REPORT.md",
+    "active_review":  "D:\\BTL\\.ai-ops\\reviews\\P1_T01_REVIEW.md",
     "metrics":  {
                     "peak_vram_gb":  null,
                     "ttfa_p50_ms":  null,
                     "ttfa_p95_ms":  null
                 },
-    "updated_at":  "2026-12-12T13:00:19+07:00"
+    "updated_at":  "2026-12-12T14:02:35+07:00"
 }

@@ -142,3 +142,53 @@
 - **Việc vừa làm:** Nghiệm thu `P0-T03` (Report + đọc toàn bộ mã Python `backend/app/core/`, C# `web/V2VInterpreter.Contracts/`, `.gitignore` + kiểm chứng độc lập `dotnet --version` = `8.0.428`, `pytest` 90/90 PASS, `ruff` 0 lỗi, `git status -s` sạch `bin/`/`obj/`). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT PHASE 0 (`3/26` tasks)**.
 - **Files đã chạm:** `.ai-ops/reviews/P0_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P0-T03` kèm mốc `milestone/phase-0` và mở Phase 1 (`P1-T01`).
+
+
+### [2026-12-12 13:05] [GEMINI-NEON] [P0-T03] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P0-T03` kèm thẻ mốc **`milestone/phase-0`** tại commit `1303b2f` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags).
+- **Save Point Tag:** `savepoint/P0-T03` (`milestone/phase-0`)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Phase 0 hoàn tất 100% (`3/26` tasks).
+
+
+### [2026-12-12 13:05] [GEMINI-NEON] [P1-T01] [NEON-ASSIGN]
+- **Việc vừa làm:** Khởi động **Phase 1 — Empirical Model Benchmarking** với Work Order 10 mục `tasks/P1_T01.md` (Golden Audio Dataset 30 clips 16kHz PCM16 VI/EN/ZH + 6 stress clips + `benchmarks/harness.py` đo WER/CER/p50-p95/NVML Peak VRAM; Effort khuyến nghị: **`Low`**).
+- **Files đã chạm:** `.ai-ops/tasks/P1_T01.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `GLM` cho `P1-T01`.
+
+### [2026-12-12 13:10] [GLM-5.4] [P1-T01] [START]
+- **Việc vừa làm / Kế hoạch sắp chạy:** Đã nạp `STATE.json` (`next_actor: GLM`, attempt 1), `CONSTITUTION.md`, `MEMORY.md`, `RESUME_CONTEXT.md`, Work Order `tasks/P1_T01.md` và `backend/app/core/telemetry.py`. Mục tiêu: bộ Golden Benchmark 30 clip (24 lời nói thật VI/EN/ZH + 6 clip stress tất định) ở 16 kHz / mono / PCM_16, tổng < 5.0 MB, cùng `benchmarks/harness.py` (WER, CER, p50/p95, `VramPeakMonitor` 50 ms) và test. Kế hoạch: (1) cài công cụ one-time `edge-tts` vào `.venv` (`--only-binary=:all:`) và thử 6 voice; (2) viết `benchmarks/harness.py`; (3) viết `benchmarks/build_golden_dataset.py` (decode MP3 trong tiến trình bằng PyAV, stress clip seed 42) rồi sinh dataset + manifest; (4) viết `tests/test_benchmark_harness.py` và chạy đủ 5 Verification Commands trên PowerShell; (5) tự kiểm toán diff, nộp Report.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Kiểm tra môi trường: `.venv` Python `3.12.10` đã có `av 19.0.2`, `numpy 2.5.5`, `soundfile 0.14.0`, `scipy 1.18.1`; `edge-tts` CHƯA có (Work Order cho phép cài một lần); `benchmarks/` hiện chỉ có `env_audit.json`; `.gitignore` đã whitelist `benchmarks/golden_audio/*.wav`.
+- **Chỉ số nhanh (nếu có):** Tests: chưa chạy | Peak VRAM: chưa đo (NVML báo 143 MB lúc rảnh) | TTFA: chưa áp dụng
+
+### [2026-12-12 13:26] [GLM-5.4] [P1-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch sắp chạy:** Hoàn thành `benchmarks/harness.py`: `GoldenClip` + `load_golden_manifest` (kiểm tra chặt cấu trúc, resolve `wav_path` cạnh manifest), `normalize_text` (NFKC + lowercase + bỏ punctuation ASCII/CJK + gộp khoảng trắng), `compute_wer` / `compute_cer` (Levenshtein), `compute_percentiles` (nội suy tuyến tính), `VramPeakMonitor` (daemon thread 50 ms bọc `HardwareTelemetryCollector(4800 MB)`, `join(2.0 s)`, `close()` trong `finally`), helper WAV 16 kHz/mono/PCM_16 và `write_benchmark_report`. Smoke test thật: monitor lấy 5 mẫu trong ~0.25 s trên RTX 3050, không rò thread, `ruff` 0 lỗi. Kế hoạch tiếp: viết `build_golden_dataset.py` rồi sinh 30 clip.
+- **Files đã chạm:** `benchmarks/harness.py`, `.ai-ops/PROGRESS_LOG.md` (chỉ append)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Đã cài công cụ build-time `edge-tts 7.4.2` vào `.venv` (không thêm vào `backend/requirements.txt`); cả 6 voice đọc được, riêng `vi-VN-NamMinhNeural` lỗi 1006 ở lần đầu và thành công khi thử lại nên script sinh dataset sẽ có retry có backoff.
+- **Chỉ số nhanh (nếu có):** Tests: chưa chạy | Peak VRAM: 0.14 GB (143 MB lúc rảnh) | TTFA: chưa áp dụng
+
+### [2026-12-12 13:43] [GLM-5.4] [P1-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch sắp chạy:** Hoàn thành `benchmarks/build_golden_dataset.py` và sinh bộ 30 clip thật: 24 clip lời nói VI/EN/ZH bằng 6 voice Edge neural qua `edge-tts` (decode MP3 trong tiến trình bằng PyAV + `av.AudioResampler(s16/mono/16000)`), 6 clip stress tất định với `numpy.random.default_rng(42)`, ghi WAV 16 kHz / mono / PCM_16 bằng `soundfile` và manifest đo trên mẫu cuối. Idempotent: không có `--force` thì WAV hợp lệ và còn khớp `source_hash` được tái dùng (không gọi mạng). Kế hoạch tiếp: viết `tests/test_benchmark_harness.py`, chạy đủ 5 Verification Commands, tự kiểm toán diff.
+- **Files đã chạm:** `benchmarks/build_golden_dataset.py`, `benchmarks/golden_manifest.json`, `benchmarks/golden_audio/*.wav` (30 file), `benchmarks/harness.py` (thêm `clipped_fraction`), `.ai-ops/PROGRESS_LOG.md` (chỉ append)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lần sinh đầu lộ lỗi của GLM: `stress_06` bị băm méo (RMS -4.79 dBFS) do hàm ghép trả về int16 rồi bị lượng tử hóa lần hai. Đã sửa (hàm ghép trả về float như mọi stress generator), thêm kiểm tra "không clip" vào validation, xóa đúng 1 file lỗi và sinh lại (RMS -21.01 dBFS). Ngoài ra nới 3 câu quá sát biên cửa sổ thời lượng (`vi_02`, `en_03`, `en_05`) và làm 3 tên hằng số/hàm thành public cho test.
+- **Chỉ số nhanh (nếu có):** 30 clip (24 speech + 6 stress) | WAV tổng 3,839,720 bytes = 3.84 MB (< 5.0 MB) | RMS lời nói -17.98 đến -25.68 dBFS | 24/24 clip nằm trong cửa sổ 2-4 s / 4-7 s | Peak VRAM: chưa đo | TTFA: chưa áp dụng
+
+
+### [2026-12-12 13:54] [GLM-5.4] [P1-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch sắp chạy:** Viết `tests/test_benchmark_harness.py` (151 test) và chạy đủ 5 Verification Commands trên Windows PowerShell 5.1 bằng mã cuối cùng: sinh lại từ đầu bằng `--force` được 30/30 clip (37 s), chạy lại đúng nguyên văn Work Order thì 30/30 clip được tái dùng (idempotent), `pytest` 264 passed, `ruff` 0 lỗi, `Select-String` 0 khớp, `git status -s` chỉ còn Allowed Files. Output thô cùng VRAM/CPU đo bằng `VramPeakMonitor` quanh mỗi lệnh được ghi tự động vào `%TEMP%2v_p1t01\` để bơm thẳng vào Report (không chép tay). Kế hoạch tiếp: tự kiểm toán diff, ghi Report, chuyển `next_actor`.
+- **Files đã chạm:** `tests/test_benchmark_harness.py`, `benchmarks/golden_manifest.json`, `benchmarks/golden_audio/*.wav` (30 file, sinh lại bằng `--force`), `.ai-ops/PROGRESS_LOG.md` (chỉ append)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Trước khi chốt bằng chứng đã sửa 2 lỗi tự phát hiện: (1) thao tác đổi tên hàng loạt làm hỏng tên hàm `decode_mp3_to_pcm16` (thành `decode_mp3to_pcm16`); (2) một giá trị kỳ vọng sai chính tả trong test. Cả hai đã sửa, 151/151 test pass.
+- **Chỉ số nhanh (nếu có):** Tests: `pytest` 264/264 pass (151 test mới) | `ruff` 0 lỗi | WAV 3,840,040 bytes (3.84 MB / 3.66 MiB, trần 5.0 MB) | Peak VRAM: 0.15 GB (151.53 MB / 6144 MB lúc chạy pytest) | TTFA: chưa áp dụng
+
+
+### [2026-12-12 13:58] [GLM-5.4] [P1-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch sắp chạy:** Đã hoàn tất toàn bộ mục tiêu `P1-T01`: `benchmarks/harness.py` (WER, CER, p50/p95, `VramPeakMonitor` 50 ms bọc `HardwareTelemetryCollector`), `benchmarks/build_golden_dataset.py`, 30 clip WAV 16 kHz / mono / PCM_16 kèm `benchmarks/golden_manifest.json`, và `tests/test_benchmark_harness.py`. Đã chạy đủ 5 Verification Commands trên Windows PowerShell 5.1 bằng mã cuối cùng (kèm một lệnh sinh lại từ đầu bằng `--force`); output thô được script bơm thẳng vào Report, VRAM/CPU đo bằng `VramPeakMonitor` quanh mỗi lệnh. Chờ Gemini Neon duyệt.
+- **Files đã chạm:** `benchmarks/harness.py`, `benchmarks/build_golden_dataset.py`, `benchmarks/golden_manifest.json`, `benchmarks/golden_audio/*.wav` (30 file), `tests/test_benchmark_harness.py`, `.ai-ops/reports/P1_T01_REPORT.md`, `.ai-ops/PROGRESS_LOG.md` (chỉ append), `.ai-ops/STATE.json` (chỉ `next_actor`).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Không tạo/sửa file ngoài `Allowed Files`; không `git commit`/`tag`/`push`. Các điểm cần Neon quyết định ghi ở mục 6 Report: khóa manifest dùng snake_case; khóa phụ `source_hash` phục vụ idempotency; clip lời nói được cắt lặng đầu/cuối của dịch vụ; 6 clip stress để `source_lang` là `none`. Đính chính mục `[CHECKPOINT]` lúc 13:54: do lỗi escape khi append, đường dẫn thư mục tạm ở dòng đó bị ghi sai thành một ký tự điều khiển (VT); đúng ra là thư mục `v2v_p1t01` trong thư mục tạm của người dùng (ngoài repo, đã xóa sau khi ghép Report). Các mục của GLM trong log cách nhau 1 dòng trống thay vì 2 dòng như các mục cũ. Vì log là append-only nên không sửa lại.
+- **Chỉ số nhanh (nếu có):** Tests: `pytest` 264/264 pass (151 test mới), `ruff` 0 lỗi | Peak VRAM: 0.15 GB (151.53 MB / 6144 MB, trần 4.80 GB) | TTFA: chưa áp dụng (task này không chạy pipeline) | WAV: 3,840,040 bytes (3.84 MB, trần 5.0 MB) | Report: `.ai-ops/reports/P1_T01_REPORT.md`
+
+
+### [2026-12-12 14:04] [GEMINI-NEON] [P1-T01] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P1-T01` (Report + đọc `harness.py`, `build_golden_dataset.py`, `golden_manifest.json`, `test_benchmark_harness.py` + kiểm chứng độc lập 30 WAV = 3.66 MB, `pytest` 151/151 PASS, `ruff` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`4/26` tasks).
+- **Files đã chạm:** `.ai-ops/reviews/P1_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P1-T01` và mở `P1-T02`.
