@@ -1,0 +1,45 @@
+# Realtime V2V Interpreter - backend dependencies.
+#
+# The workstation has no MSVC C++ build tools, so every dependency below must
+# resolve to a prebuilt binary wheel. Install with:
+#
+#   D:\BTL\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r backend\requirements.txt
+#
+# Environment: D:\BTL\.venv (Python 3.12, see MEMORY.md rule 2).
+
+# --- API & Streaming ---
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.32,<1.0
+websockets>=13.0
+pydantic>=2.9,<3.0
+pydantic-settings>=2.6,<3.0
+httpx>=0.27,<1.0
+
+# --- Audio & Windows OS ---
+# capture-system-or-process-audio ships a prebuilt abi3 Windows x64 wheel (probed
+# on cp312 in P0-T02), so no MSVC toolchain is needed for WASAPI loopback capture.
+capture-system-or-process-audio>=1.4.1,<2.0
+numpy>=1.26,<3.0
+scipy>=1.14,<2.0
+sounddevice>=0.5.0
+soundfile>=0.12.1
+pycaw>=20240210
+comtypes>=1.4.8
+psutil>=6.0.0
+nvidia-ml-py>=12.560.0
+
+# --- ASR & CPU ONNX foundation ---
+# onnxruntime is the CPU-only build on purpose (VAD and TTS must use 0 MB VRAM);
+# never replace it with onnxruntime-gpu. The two nvidia-* wheels carry the CUDA 12
+# runtime DLLs that ctranslate2 links against (loaded via app.register_cuda_dll_dirs).
+faster-whisper>=1.1.0
+ctranslate2>=4.5.0
+onnxruntime>=1.20.0
+huggingface-hub>=0.26.0
+nvidia-cublas-cu12>=12.4,<13.0
+nvidia-cudnn-cu12>=9.0,<10.0
+
+# --- Quality & Testing ---
+pytest>=8.3.0
+pytest-asyncio>=0.24.0
+ruff>=0.8.0

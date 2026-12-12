@@ -1,0 +1,21 @@
+[project]
+name = "v2v-realtime-interpreter"
+version = "0.1.0"
+description = "Personal localhost realtime voice-to-voice meeting interpreter (VI/EN/ZH) - backend"
+requires-python = ">=3.12,<3.13"
+# Runtime dependencies are version-bounded in requirements.txt and installed as
+# prebuilt binary wheels only; this table intentionally stays metadata-only.
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["../tests"]
+asyncio_mode = "auto"
+# Explicit, so pytest-asyncio does not warn about an unset loop scope.
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]

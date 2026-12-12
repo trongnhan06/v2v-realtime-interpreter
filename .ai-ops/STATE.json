@@ -4,19 +4,19 @@
     "status":  "RUNNING",
     "automation_mode":  "GUI_RELAY",
     "current_phase":  "P0",
-    "current_task":  "P0-T01",
+    "current_task":  "P0-T02",
     "next_actor":  "NEON",
     "attempt":  1,
-    "last_savepoint_tag":  "savepoint/P0-T01",
-    "last_commit_sha":  "c5d9d5a",
+    "last_savepoint_tag":  "savepoint/P0-T02",
+    "last_commit_sha":  "5253eaf",
     "github_synced":  false,
-    "active_work_order":  "D:\\BTL\\.ai-ops\\tasks\\P0_T01.md",
-    "active_report":  "D:\\BTL\\.ai-ops\\reports\\P0_T01_REPORT.md",
-    "active_review":  "D:\\BTL\\.ai-ops\\reviews\\P0_T01_REVIEW.md",
+    "active_work_order":  "D:\\BTL\\.ai-ops\\tasks\\P0_T02.md",
+    "active_report":  "D:\\BTL\\.ai-ops\\reports\\P0_T02_REPORT.md",
+    "active_review":  "D:\\BTL\\.ai-ops\\reviews\\P0_T02_REVIEW.md",
     "metrics":  {
                     "peak_vram_gb":  null,
                     "ttfa_p50_ms":  null,
                     "ttfa_p95_ms":  null
                 },
-    "updated_at":  "2026-12-12T11:38:37+07:00"
+    "updated_at":  "2026-12-12T12:20:23+07:00"
 }
