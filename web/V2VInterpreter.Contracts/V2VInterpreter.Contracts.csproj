@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <RootNamespace>V2VInterpreter.Contracts</RootNamespace>
+    <AssemblyName>V2VInterpreter.Contracts</AssemblyName>
+  </PropertyGroup>
+
+</Project>

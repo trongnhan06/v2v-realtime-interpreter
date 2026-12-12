@@ -14,8 +14,11 @@
    - **Automation Mode:** Locked to `GUI_RELAY`.
 2. **CRITICAL — .NET 8.0 SDK Pinning (`ADR-002`):**
    - Because `.NET 9.0.316` and `11.0.100` SDKs are also installed on this machine, `web/global.json` MUST pin `"sdk": { "version": "8.0.428", "rollForward": "latestFeature" }` and all `.csproj` files MUST target `<TargetFramework>net8.0</TargetFramework>` with `<Nullable>enable</Nullable>` and `<ImplicitUsings>enable</ImplicitUsings>`.
+   - **Workstation locale uses decimal comma (`vi-VN`):** Always use `CultureInfo.InvariantCulture` in C# when formatting floats/doubles for logs, messages, or serialization.
+   - **Note for Phase 4 (`SidecarEventDto`):** Extend `contracts/sidecar_contract.md` with optional `sessionState: SessionState | null` before implementing `/ws/events` in `P4-T03`.
    - Zero Node.js / npm / React / Vite / TypeScript anywhere in the project.
 3. **CRITICAL — Python 3.12 `.venv` & Explicit CUDA DLL Registration (`P0-T02`):**
+   - `pynvml` is supplied by the `nvidia-ml-py` distribution (`13.620.70`, not `pynvml` in `pip list`).
    - Default `python` on `PATH` is **3.14.6** and MSVC C++ Build Tools are **NOT installed**.
    - ALL Python commands MUST use `D:\BTL\.venv\Scripts\python.exe` (**Python `3.12.10`**) and prebuilt wheels (`--only-binary=:all:`).
    - Always pass `-c D:\BTL\backend\pyproject.toml` when running `pytest` so `asyncio_mode = "auto"` and `asyncio_default_fixture_loop_scope = "function"` load with zero warnings.

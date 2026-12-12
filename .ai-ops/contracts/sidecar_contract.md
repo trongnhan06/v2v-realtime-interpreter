@@ -1,0 +1,149 @@
+# FROZEN SIDECAR ↔ BLAZOR CONTRACT (`D:\BTL\.ai-ops\contracts\sidecar_contract.md`)
+
+> **Version:** `1.0` (`ADR-002` — Authoritative JSON Schema between Python AI Engine Sidecar `127.0.0.1:8001` and C# .NET 8.0 Blazor Web App `http://localhost:5000`)
+> **JSON Convention:** Strictly **`camelCase`** property names and **`camelCase`** string enum values. UTC/offset ISO-8601 timestamps.
+
+---
+
+## 1. Endpoints & Ports
+
+- **Blazor Interactive Server Web App:** `http://localhost:5000`
+- **Python AI Engine Sidecar:** `http://127.0.0.1:8001` (CORS allows `http://localhost:5000`, `http://127.0.0.1:5000`)
+- **Isolated `llama-server.exe` MT Engine:** `http://127.0.0.1:8081` (internal to Python Sidecar)
+- **WebSocket Event Stream:** `ws://127.0.0.1:8001/ws/events` (JSON text frames)
+- **WebSocket Browser Tab Audio Ingress:** `ws://127.0.0.1:8001/ws/audio-in` (Binary `16kHz mono Int16` PCM frames, `512 samples = 1024 bytes` per `32 ms` chunk)
+
+---
+
+## 2. Shared Enumerations (Exact Wire Strings)
+
+| Enum Name | Allowed Wire Strings |
+|---|---|
+| `LanguageCode` | `"vi"`, `"en"`, `"zh"`, `"auto"` *(source only; target must be `"vi" | "en" | "zh"`)* |
+| `AudioSourceMode` | `"processLoopback"`, `"browserTab"`, `"microphone"` |
+| `SpeedMode` | `"ultraFast"`, `"balanced"` |
+| `SessionState` | `"idle"`, `"starting"`, `"running"`, `"stopping"`, `"error"` |
+| `SidecarEventType` | `"partialAsr"`, `"finalAsr"`, `"partialMt"`, `"finalMt"`, `"ttsStatus"`, `"telemetry"`, `"duckingState"`, `"sessionState"`, `"error"` |
+| `TranscriptExportFormat` | `"txt"`, `"md"`, `"srt"` |
+
+---
+
+## 3. REST DTOs (`camelCase`)
+
+### 3.1 `HealthResponse` (`GET /api/health`)
+```json
+{
+  "status": "ok",
+  "sidecarVersion": "0.1.0",
+  "sessionState": "idle",
+  "llamaServerReady": false,
+  "loadedModels": {
+    "asr": null,
+    "mt": null,
+    "ttsVi": null,
+    "ttsEnZh": null
+  },
+  "telemetry": {
+    "timestamp": "2026-12-12T12:30:00+07:00",
+    "gpuName": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+    "vramUsedMb": 143.0,
+    "vramTotalMb": 6144.0,
+    "vramBudgetMb": 4800.0,
+    "cpuPercent": 12.5,
+    "ramUsedGb": 7.4,
+    "ramTotalGb": 15.71
+  }
+}
+```
+
+### 3.2 `AudioDeviceDto` & `AudioDevicesResponse` (`GET /api/audio/devices`)
+```json
+{
+  "inputs": [
+    {"id": 1, "name": "Microphone Array", "hostApi": "Windows WASAPI", "channels": 2, "defaultSampleRate": 48000, "isDefault": true}
+  ],
+  "outputs": [
+    {"id": 4, "name": "Headphones (Realtek)", "hostApi": "Windows WASAPI", "channels": 2, "defaultSampleRate": 48000, "isDefault": true}
+  ]
+}
+```
+
+### 3.3 `AudioProcessDto` & `AudioProcessesResponse` (`GET /api/audio/processes`)
+```json
+{
+  "processes": [
+    {"pid": 12345, "name": "Zoom.exe", "displayName": "Zoom Workplace", "isAudioActive": true}
+  ]
+}
+```
+
+### 3.4 `SessionConfigDto` (`POST /api/session/start`, `PATCH /api/session/config`)
+```json
+{
+  "sourceMode": "processLoopback",
+  "targetProcessPid": 12345,
+  "inputDeviceId": null,
+  "outputDeviceId": 4,
+  "sourceLang": "en",
+  "targetLang": "vi",
+  "speedMode": "ultraFast",
+  "autoDuckingEnabled": true,
+  "duckingLevel": 0.30,
+  "adaptiveSpeedEnabled": true
+}
+```
+Validation rules:
+- `targetLang` MUST NOT be `"auto"` and MUST NOT equal `sourceLang` (when `sourceLang != "auto"`).
+- `duckingLevel` MUST be in `[0.05, 1.0]`.
+
+### 3.5 `SessionStatusResponse` (`POST /api/session/start`, `POST /api/session/stop`, `PATCH /api/session/config`)
+```json
+{
+  "state": "running",
+  "sessionId": "sess-20261212-123000",
+  "config": { "...": "SessionConfigDto" },
+  "startedAt": "2026-12-12T12:30:00+07:00",
+  "errorMessage": null
+}
+```
+
+### 3.6 `GlossaryEntryDto` & `GlossaryPayload` (`GET /api/glossary`, `PUT /api/glossary`)
+```json
+{
+  "entries": [
+    {"sourceTerm": "Kubernetes", "targetTerm": "Kubernetes", "sourceLang": "en", "targetLang": "vi", "notes": "Keep technical term"}
+  ]
+}
+```
+
+---
+
+## 4. WebSocket Event Envelope (`WS /ws/events`)
+
+Every message on `/ws/events` uses a single uniform envelope `SidecarEventDto`:
+```json
+{
+  "eventType": "finalMt",
+  "timestamp": "2026-12-12T12:30:01+07:00",
+  "utteranceId": "utt-0001",
+  "sequence": 42,
+  "sourceLang": "en",
+  "targetLang": "vi",
+  "sourceText": "Let's review the deployment timeline.",
+  "translatedText": "Hãy cùng xem lại lịch trình triển khai.",
+  "isFinal": true,
+  "latency": {
+    "captureMs": 45.0,
+    "asrMs": 220.0,
+    "mtTtftMs": 195.0,
+    "ttsTtfaMs": 170.0,
+    "totalTtfaMs": 630.0
+  },
+  "ttsSpeedMultiplier": 1.0,
+  "ttsQueueSeconds": 0.4,
+  "duckingActive": true,
+  "telemetry": null,
+  "errorMessage": null
+}
+```
+*(Fields not applicable to a given `eventType` serialize as `null`, e.g., `telemetry` events populate `telemetry` and leave `sourceText`/`translatedText` as `null`.)*

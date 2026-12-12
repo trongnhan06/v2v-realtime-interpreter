@@ -96,3 +96,49 @@
   4. Áp dụng quy tắc tiết kiệm quỹ 100M token GLM-5.4 (Effort Tier `Low|High|Max` + nhắc mở tab chat ZCode mới mỗi 2 tasks).
 - **Files đã chạm:** `.ai-ops/ADR/ADR-002-WEB-STACK-DOTNET8-BLAZOR.md`, `.ai-ops/CONSTITUTION.md`, `.ai-ops/ARCHITECTURE.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
 - **Tình trạng so với Plan:** REPLAN THÀNH CÔNG — Chuẩn bị lưu Save Point `savepoint/P0-T02` rồi mở Work Order `P0-T03`.
+
+
+### [2026-12-12 12:25] [GEMINI-NEON] [P0-T02] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P0-T02` tại commit `a060e35` (lưu trọn vẹn thành quả `P0-T02` + toàn bộ hồ sơ Dynamic Re-Planning `ADR-002`) và đồng bộ lên GitHub (`origin/main` + tags).
+- **Save Point Tag:** `savepoint/P0-T02`
+- **Tình trạng so với Plan:** ĐÚNG PLAN (`2/26` tasks hoàn tất).
+
+
+### [2026-12-12 12:25] [GEMINI-NEON] [P0-T03] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành hợp đồng giao tiếp đóng băng `contracts/sidecar_contract.md` (`camelCase` JSON giữa Sidecar `:8001` và Blazor `:5000`) và Work Order 10 mục `tasks/P0_T03.md` (Effort khuyến nghị: **`High`**; nhắc mở tab chat ZCode mới vì đạt mốc 2 tasks).
+- **Files đã chạm:** `.ai-ops/contracts/sidecar_contract.md`, `.ai-ops/tasks/P0_T03.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `GLM` cho `P0-T03`.
+
+
+### [2026-12-12 12:30] [GLM-5.4] [P0-T03] [START]
+- **Việc vừa làm / Kế hoạch sắp chạy:** Đã nạp `STATE.json` (`P0-T03`, Attempt 1, `next_actor=GLM`), `RESUME_CONTEXT.md`, `CONSTITUTION.md`, `MEMORY.md`, `ADR-002`, `contracts/sidecar_contract.md` và 15 dòng cuối `PROGRESS_LOG.md`. Mục tiêu task: (1) `.gitignore` thêm mục `.NET 8.0`; (2) Python Sidecar core `backend/app/core/` (`config.py`, `schemas.py`, `logging_utils.py`, `telemetry.py`) + `tests/test_core_contracts.py`; (3) solution C# `web/` (`global.json` pin `8.0.428`, `V2VInterpreter.sln`, `V2VInterpreter.Contracts` records/enums `camelCase`, `V2VInterpreter.Tests` xUnit); (4) chứng minh parity JSON Python ↔ C#. Kế hoạch: ① `.gitignore` → ② Python core + `pytest` → ③ C# Contracts + xUnit → ④ chạy đủ 4 Verification Commands (`dotnet build`/`test`, `pytest`, `ruff`, `Select-String` + `git status -s`) → ⑤ Report + chuyển `next_actor: NEON`.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Kiểm tra môi trường: `.venv` Python `3.12.10` có `pydantic 2.14.4`, `pydantic-settings 2.16.4`, `pynvml` (dist `nvidia-ml-py 13.620.70`, đã khai báo trong `backend/requirements.txt`), `psutil 7.2.2`, `ruff 0.17.7`, `pytest 9.2.0`; NVML đọc thật GPU `NVIDIA GeForce RTX 3050 6GB Laptop GPU` / `6144 MiB`; `dotnet --list-sdks` = `8.0.428`, `9.0.316`, `11.0.100` (mặc định ngoài `web/` là `11.0.100` → bắt buộc pin `web/global.json`); xUnit chưa có trong cache NuGet, `nuget.org` phản hồi `HTTP 200`.
+- **Chỉ số nhanh (nếu có):** Chưa có (chưa chạy test).
+
+
+### [2026-12-12 12:48] [GLM-5.4] [P0-T03] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch sắp chạy:** ① `.gitignore` thêm mục `# === C# / .NET 8.0 ===` (`bin/`, `obj/`, `.vs/`, `*.user`, `*.suo`, `TestResults/`). ② Python core `backend/app/core/`: `config.py` (`AppSettings`, prefix `V2V_`, validator port / VRAM / 16 kHz-512, path suy dẫn theo `repo_root`), `schemas.py` (`CamelModel` alias `to_camel`, 6 enum + 15 DTO + `dump_camel_json`), `logging_utils.py` (human / JSON 1 dòng, không nhân đôi handler, an toàn code page Windows), `telemetry.py` (`HardwareTelemetryCollector` đọc NVML thật + psutil, `close()` idempotent, degrade `Unavailable`). ③ `tests/test_core_contracts.py`. Kế hoạch tiếp: hoàn tất solution C# rồi chạy đủ Verification Commands.
+- **Files đã chạm:** `.gitignore`, `backend/app/core/__init__.py`, `backend/app/core/config.py`, `backend/app/core/schemas.py`, `backend/app/core/logging_utils.py`, `backend/app/core/telemetry.py`, `tests/test_core_contracts.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Ghi chú kỹ thuật (không lệch plan): `pynvml` do dist `nvidia-ml-py 13.620.70` cung cấp (đã có trong `requirements.txt`); ruff `UP042` khuyến nghị `StrEnum` nhưng spec đóng băng `(str, Enum)` → giữ đúng spec bằng `# noqa: UP042`.
+- **Chỉ số nhanh (nếu có):** Tests: `pytest tests/test_core_contracts.py` 90/90 pass | `ruff check` 0 lỗi | Peak VRAM: 0.14 GB (chỉ đọc NVML, chưa nạp model) | TTFA: chưa áp dụng
+
+
+### [2026-12-12 12:48] [GLM-5.4] [P0-T03] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch sắp chạy:** Solution C# `web/`: `global.json` pin `8.0.428` (`dotnet --version` trong `web/` in `8.0.428`), `V2VInterpreter.sln` (tạo bằng CLI), `V2VInterpreter.Contracts` (`SidecarJson.Options`, 6 enum, 15 `sealed record` dùng `required` cho trường bắt buộc, `SessionConfigDto.Validate()`), `V2VInterpreter.Tests` (xUnit `2.9.3`, runner `3.1.5`, `Microsoft.NET.Test.Sdk` `17.14.2`, restore từ `nuget.org`). 3 fixture canonical (`HealthResponse`, `SessionConfigDto`, `SidecarEventDto`) trùng byte giữa Python và C# (có test kiểm tra). Kế hoạch tiếp: chạy đủ 4 Verification Commands trên PowerShell, tự kiểm toán diff, nộp report.
+- **Files đã chạm:** `web/global.json`, `web/V2VInterpreter.sln`, `web/V2VInterpreter.Contracts/V2VInterpreter.Contracts.csproj`, `web/V2VInterpreter.Contracts/SidecarContracts.cs`, `web/V2VInterpreter.Tests/V2VInterpreter.Tests.csproj`, `web/V2VInterpreter.Tests/SidecarContractsTests.cs`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu ý parity ngữ nghĩa (không lệch hợp đồng, đã có test hai chiều): (a) số thực nguyên: Python ghi `143.0`, C# ghi `143` — cùng một giá trị JSON; (b) giờ UTC: Python ghi `Z`, .NET 8 ghi `+00:00`; (c) giây lẻ: Python đủ 6 chữ số, C# dạng ngắn nhất; (d) record C# so sánh thuộc tính collection theo tham chiếu (test so sánh phần tử + JSON).
+- **Chỉ số nhanh (nếu có):** Tests: `dotnet test` 67/67 pass | `dotnet build` 0 Warning / 0 Error | Peak VRAM: 0.14 GB | TTFA: chưa áp dụng
+
+
+### [2026-12-12 12:57] [GLM-5.4] [P0-T03] [SUBMIT]
+- **Việc vừa làm / Kế hoạch sắp chạy:** Đã hoàn tất toàn bộ mục tiêu `P0-T03`: `.gitignore` (mục `.NET 8.0`), Python core `backend/app/core/` (`config.py`, `schemas.py`, `logging_utils.py`, `telemetry.py`), `tests/test_core_contracts.py`, solution C# `web/` (`global.json` pin `8.0.428`, `V2VInterpreter.sln`, `V2VInterpreter.Contracts`, `V2VInterpreter.Tests` xUnit). Đã chạy đủ 4 Verification Commands trên Windows PowerShell; output thật được script bơm thẳng vào Report (không chép tay), kèm đo VRAM/CPU bằng NVML/psutil ngay trong lượt chạy đó. Chờ Gemini Neon duyệt.
+- **Files đã chạm:** `.gitignore`, `backend/app/core/__init__.py`, `backend/app/core/config.py`, `backend/app/core/schemas.py`, `backend/app/core/logging_utils.py`, `backend/app/core/telemetry.py`, `tests/test_core_contracts.py`, `web/global.json`, `web/V2VInterpreter.sln`, `web/V2VInterpreter.Contracts/V2VInterpreter.Contracts.csproj`, `web/V2VInterpreter.Contracts/SidecarContracts.cs`, `web/V2VInterpreter.Tests/V2VInterpreter.Tests.csproj`, `web/V2VInterpreter.Tests/SidecarContractsTests.cs`, `.ai-ops/reports/P0_T03_REPORT.md`, `.ai-ops/PROGRESS_LOG.md` (chỉ append), `.ai-ops/STATE.json` (chỉ `next_actor`).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Không tạo/sửa file ngoài `Allowed Files`; không `git commit`/`tag`/`push`. Các điểm cần Neon quyết định ghi ở mục 6 Report: `noqa: UP042` vì spec đóng băng `(str, Enum)`; parity ngữ nghĩa (không phải từng ký tự) của số thực / giờ UTC / giây lẻ; nullability của `SidecarEventDto`; hợp đồng chưa có trường mang `SessionState` cho sự kiện `sessionState`.
+- **Chỉ số nhanh (nếu có):** Tests: `dotnet test` 67/67 pass, `pytest` 175 passed (90 thuộc `test_core_contracts.py`), `ruff` 0 lỗi | `dotnet build` 0 Warning / 0 Error | Peak VRAM: 0.21 GB (216 MB / 6144 MB, trần 4.80 GB) | TTFA: chưa áp dụng | Report: `.ai-ops/reports/P0_T03_REPORT.md`
+
+
+### [2026-12-12 13:02] [GEMINI-NEON] [P0-T03] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P0-T03` (Report + đọc toàn bộ mã Python `backend/app/core/`, C# `web/V2VInterpreter.Contracts/`, `.gitignore` + kiểm chứng độc lập `dotnet --version` = `8.0.428`, `pytest` 90/90 PASS, `ruff` 0 lỗi, `git status -s` sạch `bin/`/`obj/`). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT PHASE 0 (`3/26` tasks)**.
+- **Files đã chạm:** `.ai-ops/reviews/P0_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P0-T03` kèm mốc `milestone/phase-0` và mở Phase 1 (`P1-T01`).

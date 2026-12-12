@@ -59,3 +59,11 @@ temp/
 Thumbs.db
 .vscode/
 .idea/
+
+# === C# / .NET 8.0 ===
+bin/
+obj/
+.vs/
+*.user
+*.suo
+TestResults/

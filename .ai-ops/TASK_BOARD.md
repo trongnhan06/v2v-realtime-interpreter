@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001` + GLM-5.4 Effort Tier Routing).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `2 / 26` tasks completed (`7.7%`)
+> **Progress:** `3 / 26` tasks completed (`11.5%`) — **Phase 0 COMPLETE (`milestone/phase-0`)**
 
 ---
 
@@ -12,7 +12,7 @@
 |---|---|---|---|---|---|---|
 | `P0-T01` | Workstation Hardware/CUDA/Audio/ZCode-CLI Audit & `savepoint.ps1` Hardening | `Low` | `DONE` | 1 | `savepoint/P0-T01` | Approved; Win11 26200, RTX 3050 6GB CUDA 13.3, Python 3.12 pinned, `GUI_RELAY` |
 | `P0-T02` | Python 3.12 `.venv`, Core Dependencies & Prebuilt CUDA `llama-server.exe` Setup | `Low` | `DONE` | 1 | `savepoint/P0-T02` | Approved; 58 binary wheels incl. `capture-system-or-process-audio`, `llama-server b13171` CUDA OK, 85 tests PASS |
-| `P0-T03` | Core Config, Frozen Python & C# .NET 8.0 Shared DTO Contracts (`camelCase`), Telemetry & `.gitignore` | `High` | `TODO` | 0 | — | Updated per `ADR-002`: Python core config/schemas/pynvml telemetry + `web/V2VInterpreter.sln` & `V2VInterpreter.Contracts` (`net8.0`) + `.gitignore` (`bin/`, `obj/`, `.vs/`, `*.user`) |
+| `P0-T03` | Core Config, Frozen Python & C# .NET 8.0 Shared DTO Contracts (`camelCase`), Telemetry & `.gitignore` | `High` | `DONE` | 1 | `savepoint/P0-T03` | Approved (`milestone/phase-0`); `dotnet build` 0 err/warn, 67 xUnit + 175 pytest PASS, `ruff` 0 err |
 
 ---
 
