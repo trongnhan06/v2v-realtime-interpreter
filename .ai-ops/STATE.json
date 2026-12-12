@@ -8,7 +8,7 @@
     "next_actor":  "NEON",
     "attempt":  0,
     "last_savepoint_tag":  "savepoint/P0-T00-bootstrap",
-    "last_commit_sha":  "",
+    "last_commit_sha":  "00c9ac9",
     "github_synced":  false,
     "active_work_order":  "D:\\BTL\\.ai-ops\\tasks\\P0_T01.md",
     "active_report":  "D:\\BTL\\.ai-ops\\reports\\P0_T01_REPORT.md",
