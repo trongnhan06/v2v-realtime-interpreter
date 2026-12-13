@@ -1,0 +1,1252 @@
+{
+  "schema_version": "p6-t02-soak-v1",
+  "generated_at": "2026-12-13T09:48:25.622147+00:00",
+  "status": "ok",
+  "base_url": "http://127.0.0.1:8001",
+  "engines": {
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "faster_whisper": "1.2.1",
+    "ctranslate2": "4.9.2",
+    "sherpa_onnx": "1.13.4",
+    "onnxruntime": "1.32.0",
+    "fastapi": "0.168.0",
+    "uvicorn": "0.56.0"
+  },
+  "config": {
+    "duration_minutes": 4.0,
+    "min_utterances": 36,
+    "stream_pace_s": 0.032,
+    "barge_in_target": 3,
+    "ws_churn_connections": 20,
+    "bad_audio_frames": 10,
+    "min_stress_clips": 9
+  },
+  "warm_start": {
+    "vram_mb": 2608.05,
+    "rss_mb": 1149.4,
+    "threads": 74,
+    "elapsed_s": 0.0
+  },
+  "end": {
+    "vram_mb": 2610.05,
+    "rss_mb": 1373.46,
+    "threads": 72,
+    "elapsed_s": 354.1
+  },
+  "drift": {
+    "vram": {
+      "count": 45,
+      "start": 2608.05,
+      "end": 2612.05,
+      "drift": 4.0,
+      "min": 2608.05,
+      "max": 2612.05
+    },
+    "rss": {
+      "count": 45,
+      "start": 1165.61,
+      "end": 1370.59,
+      "drift": 204.98,
+      "min": 1165.61,
+      "max": 1371.96
+    },
+    "threads": {
+      "count": 45,
+      "start": 76.0,
+      "end": 71.0,
+      "drift": -5.0,
+      "min": 70.0,
+      "max": 76.0
+    }
+  },
+  "samples": [
+    {
+      "vram_mb": 2608.05,
+      "rss_mb": 1165.61,
+      "threads": 76,
+      "turn": 0,
+      "elapsed_s": 5.06,
+      "ttfa_ms": 600.64,
+      "direction": "vi->en",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1197.6,
+      "threads": 76,
+      "turn": 1,
+      "elapsed_s": 10.09,
+      "ttfa_ms": 562.14,
+      "direction": "vi->zh",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1211.38,
+      "threads": 76,
+      "turn": 2,
+      "elapsed_s": 15.0,
+      "ttfa_ms": 583.58,
+      "direction": "en->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1214.09,
+      "threads": 76,
+      "turn": 3,
+      "elapsed_s": 19.89,
+      "ttfa_ms": 563.29,
+      "direction": "en->zh",
+      "speed_mode": "balanced",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1214.34,
+      "threads": 76,
+      "turn": 4,
+      "elapsed_s": 27.62,
+      "ttfa_ms": null,
+      "direction": "stress",
+      "speed_mode": "balanced",
+      "kind": "stress"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1217.33,
+      "threads": 76,
+      "turn": 4,
+      "elapsed_s": 37.11,
+      "ttfa_ms": 570.23,
+      "direction": "zh->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1242.34,
+      "threads": 73,
+      "turn": 5,
+      "elapsed_s": 44.67,
+      "ttfa_ms": 533.62,
+      "direction": "zh->en",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1243.26,
+      "threads": 73,
+      "turn": 6,
+      "elapsed_s": 49.73,
+      "ttfa_ms": 596.79,
+      "direction": "vi->en",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1249.58,
+      "threads": 73,
+      "turn": 7,
+      "elapsed_s": 54.56,
+      "ttfa_ms": 572.05,
+      "direction": "vi->zh",
+      "speed_mode": "balanced",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1249.58,
+      "threads": 73,
+      "turn": 8,
+      "elapsed_s": 64.67,
+      "ttfa_ms": null,
+      "direction": "stress",
+      "speed_mode": "balanced",
+      "kind": "stress"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1248.09,
+      "threads": 73,
+      "turn": 8,
+      "elapsed_s": 69.45,
+      "ttfa_ms": 582.04,
+      "direction": "en->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1265.01,
+      "threads": 73,
+      "turn": 10,
+      "elapsed_s": 88.84,
+      "ttfa_ms": 598.5,
+      "direction": "zh->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1291.76,
+      "threads": 73,
+      "turn": 11,
+      "elapsed_s": 96.5,
+      "ttfa_ms": 665.17,
+      "direction": "zh->en",
+      "speed_mode": "balanced",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1291.76,
+      "threads": 73,
+      "turn": 12,
+      "elapsed_s": 101.86,
+      "ttfa_ms": 625.25,
+      "direction": "vi->en",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1291.75,
+      "threads": 72,
+      "turn": 13,
+      "elapsed_s": 112.48,
+      "ttfa_ms": null,
+      "direction": "stress",
+      "speed_mode": "ultraFast",
+      "kind": "stress"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1293.36,
+      "threads": 71,
+      "turn": 13,
+      "elapsed_s": 117.78,
+      "ttfa_ms": 552.38,
+      "direction": "vi->zh",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1312.86,
+      "threads": 71,
+      "turn": 14,
+      "elapsed_s": 122.42,
+      "ttfa_ms": 591.13,
+      "direction": "en->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1314.36,
+      "threads": 71,
+      "turn": 15,
+      "elapsed_s": 127.34,
+      "ttfa_ms": 600.41,
+      "direction": "en->zh",
+      "speed_mode": "balanced",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1312.93,
+      "threads": 71,
+      "turn": 16,
+      "elapsed_s": 136.5,
+      "ttfa_ms": 592.32,
+      "direction": "zh->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1312.93,
+      "threads": 71,
+      "turn": 17,
+      "elapsed_s": 144.36,
+      "ttfa_ms": null,
+      "direction": "stress",
+      "speed_mode": "ultraFast",
+      "kind": "stress"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1313.12,
+      "threads": 71,
+      "turn": 17,
+      "elapsed_s": 152.08,
+      "ttfa_ms": 561.66,
+      "direction": "zh->en",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1313.12,
+      "threads": 71,
+      "turn": 18,
+      "elapsed_s": 157.58,
+      "ttfa_ms": 593.24,
+      "direction": "vi->en",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1320.77,
+      "threads": 71,
+      "turn": 20,
+      "elapsed_s": 172.67,
+      "ttfa_ms": 587.92,
+      "direction": "en->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1322.27,
+      "threads": 71,
+      "turn": 21,
+      "elapsed_s": 177.41,
+      "ttfa_ms": 561.72,
+      "direction": "en->zh",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1322.25,
+      "threads": 70,
+      "turn": 22,
+      "elapsed_s": 187.78,
+      "ttfa_ms": null,
+      "direction": "stress",
+      "speed_mode": "ultraFast",
+      "kind": "stress"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1320.77,
+      "threads": 70,
+      "turn": 22,
+      "elapsed_s": 196.44,
+      "ttfa_ms": 555.79,
+      "direction": "zh->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1343.85,
+      "threads": 70,
+      "turn": 23,
+      "elapsed_s": 203.58,
+      "ttfa_ms": 671.58,
+      "direction": "zh->en",
+      "speed_mode": "balanced",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1344.77,
+      "threads": 71,
+      "turn": 24,
+      "elapsed_s": 208.95,
+      "ttfa_ms": 582.86,
+      "direction": "vi->en",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1346.66,
+      "threads": 71,
+      "turn": 25,
+      "elapsed_s": 213.7,
+      "ttfa_ms": 584.23,
+      "direction": "vi->zh",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1346.66,
+      "threads": 71,
+      "turn": 26,
+      "elapsed_s": 224.31,
+      "ttfa_ms": null,
+      "direction": "stress",
+      "speed_mode": "ultraFast",
+      "kind": "stress"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1366.91,
+      "threads": 71,
+      "turn": 26,
+      "elapsed_s": 229.14,
+      "ttfa_ms": 599.11,
+      "direction": "en->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1368.4,
+      "threads": 71,
+      "turn": 27,
+      "elapsed_s": 233.92,
+      "ttfa_ms": 555.64,
+      "direction": "en->zh",
+      "speed_mode": "balanced",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1368.97,
+      "threads": 71,
+      "turn": 28,
+      "elapsed_s": 243.14,
+      "ttfa_ms": 567.56,
+      "direction": "zh->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1368.98,
+      "threads": 71,
+      "turn": 30,
+      "elapsed_s": 263.33,
+      "ttfa_ms": 587.05,
+      "direction": "vi->en",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1368.98,
+      "threads": 71,
+      "turn": 31,
+      "elapsed_s": 271.09,
+      "ttfa_ms": null,
+      "direction": "stress",
+      "speed_mode": "ultraFast",
+      "kind": "stress"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1370.56,
+      "threads": 71,
+      "turn": 31,
+      "elapsed_s": 276.12,
+      "ttfa_ms": 570.35,
+      "direction": "vi->zh",
+      "speed_mode": "balanced",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1369.06,
+      "threads": 71,
+      "turn": 32,
+      "elapsed_s": 280.77,
+      "ttfa_ms": 607.17,
+      "direction": "en->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1370.71,
+      "threads": 71,
+      "turn": 33,
+      "elapsed_s": 285.69,
+      "ttfa_ms": 548.05,
+      "direction": "en->zh",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1369.39,
+      "threads": 71,
+      "turn": 34,
+      "elapsed_s": 294.98,
+      "ttfa_ms": 558.86,
+      "direction": "zh->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1369.39,
+      "threads": 71,
+      "turn": 35,
+      "elapsed_s": 305.09,
+      "ttfa_ms": null,
+      "direction": "stress",
+      "speed_mode": "ultraFast",
+      "kind": "stress"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1370.43,
+      "threads": 71,
+      "turn": 35,
+      "elapsed_s": 312.66,
+      "ttfa_ms": 724.61,
+      "direction": "zh->en",
+      "speed_mode": "balanced",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1370.43,
+      "threads": 71,
+      "turn": 36,
+      "elapsed_s": 318.09,
+      "ttfa_ms": 582.02,
+      "direction": "vi->en",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1371.96,
+      "threads": 71,
+      "turn": 37,
+      "elapsed_s": 323.03,
+      "ttfa_ms": 599.72,
+      "direction": "vi->zh",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1370.59,
+      "threads": 71,
+      "turn": 38,
+      "elapsed_s": 327.84,
+      "ttfa_ms": 613.21,
+      "direction": "en->vi",
+      "speed_mode": "ultraFast",
+      "kind": "speech"
+    },
+    {
+      "vram_mb": 2612.05,
+      "rss_mb": 1370.59,
+      "threads": 71,
+      "turn": 39,
+      "elapsed_s": 337.97,
+      "ttfa_ms": null,
+      "direction": "stress",
+      "speed_mode": "ultraFast",
+      "kind": "stress"
+    }
+  ],
+  "utterances_completed": 36,
+  "directions": [
+    "en->vi",
+    "en->zh",
+    "vi->en",
+    "vi->zh",
+    "zh->en",
+    "zh->vi"
+  ],
+  "hot_switch_count": 39,
+  "audio_valid_rate": 1.0,
+  "ultra_fast": {
+    "turns": [
+      {
+        "direction": "vi->en",
+        "source_lang": "vi",
+        "target_lang": "en",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hello everyone. Let’s get started with this meeting!",
+        "capture_ms": 32.0,
+        "asr_ms": 390.09,
+        "mt_ttft_ms": 33.69,
+        "tts_ttfa_ms": 45.82,
+        "total_ttfa_ms": 600.64,
+        "tts_samples": 71737,
+        "audio_valid": true,
+        "turn": 0
+      },
+      {
+        "direction": "vi->zh",
+        "source_lang": "vi",
+        "target_lang": "zh",
+        "speed_mode": "ultraFast",
+        "translated_text": "大家能看到我的共享屏幕吗？",
+        "capture_ms": 32.0,
+        "asr_ms": 393.1,
+        "mt_ttft_ms": 39.29,
+        "tts_ttfa_ms": 88.74,
+        "total_ttfa_ms": 562.14,
+        "tts_samples": 58880,
+        "audio_valid": true,
+        "turn": 1
+      },
+      {
+        "direction": "en->vi",
+        "source_lang": "en",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hãy tạm gác lại việc đó lại, và bắt đầu cuộc họp này đi.",
+        "capture_ms": 32.0,
+        "asr_ms": 377.58,
+        "mt_ttft_ms": 36.74,
+        "tts_ttfa_ms": 66.42,
+        "total_ttfa_ms": 583.58,
+        "tts_samples": 66560,
+        "audio_valid": true,
+        "turn": 2
+      },
+      {
+        "direction": "zh->vi",
+        "source_lang": "zh",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Chúng ta cần hoàn thành việc nâng cấp API gateway trước thứ Sáu này.",
+        "capture_ms": 32.0,
+        "asr_ms": 391.35,
+        "mt_ttft_ms": 43.35,
+        "tts_ttfa_ms": 58.98,
+        "total_ttfa_ms": 570.23,
+        "tts_samples": 105728,
+        "audio_valid": true,
+        "turn": 4
+      },
+      {
+        "direction": "zh->en",
+        "source_lang": "zh",
+        "target_lang": "en",
+        "speed_mode": "ultraFast",
+        "translated_text": "The response time in the production environment exceeds the standard.",
+        "capture_ms": 32.0,
+        "asr_ms": 370.16,
+        "mt_ttft_ms": 37.55,
+        "tts_ttfa_ms": 66.35,
+        "total_ttfa_ms": 533.62,
+        "tts_samples": 143872,
+        "audio_valid": true,
+        "turn": 5
+      },
+      {
+        "direction": "vi->en",
+        "source_lang": "vi",
+        "target_lang": "en",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hello everyone, let’s start our meeting now!",
+        "capture_ms": 32.0,
+        "asr_ms": 387.39,
+        "mt_ttft_ms": 34.87,
+        "tts_ttfa_ms": 87.9,
+        "total_ttfa_ms": 596.79,
+        "tts_samples": 62807,
+        "audio_valid": true,
+        "turn": 6
+      },
+      {
+        "direction": "en->vi",
+        "source_lang": "en",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hãy tạm gác lại vấn đề này cho đến lúc khác.",
+        "capture_ms": 32.0,
+        "asr_ms": 376.62,
+        "mt_ttft_ms": 46.23,
+        "tts_ttfa_ms": 47.83,
+        "total_ttfa_ms": 582.04,
+        "tts_samples": 47104,
+        "audio_valid": true,
+        "turn": 8
+      },
+      {
+        "direction": "zh->vi",
+        "source_lang": "zh",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Chúng ta cần hoàn thành việc nâng cấp API gateway trước thứ Sáu này.",
+        "capture_ms": 32.0,
+        "asr_ms": 395.26,
+        "mt_ttft_ms": 34.53,
+        "tts_ttfa_ms": 92.24,
+        "total_ttfa_ms": 598.5,
+        "tts_samples": 107008,
+        "audio_valid": true,
+        "turn": 10
+      },
+      {
+        "direction": "vi->en",
+        "source_lang": "vi",
+        "target_lang": "en",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hello everyone, let’s start the meeting now!",
+        "capture_ms": 32.0,
+        "asr_ms": 388.58,
+        "mt_ttft_ms": 31.63,
+        "tts_ttfa_ms": 119.54,
+        "total_ttfa_ms": 625.25,
+        "tts_samples": 56657,
+        "audio_valid": true,
+        "turn": 12
+      },
+      {
+        "direction": "vi->zh",
+        "source_lang": "vi",
+        "target_lang": "zh",
+        "speed_mode": "ultraFast",
+        "translated_text": "大家能看到我的共享屏幕吗？",
+        "capture_ms": 32.0,
+        "asr_ms": 391.18,
+        "mt_ttft_ms": 42.53,
+        "tts_ttfa_ms": 76.43,
+        "total_ttfa_ms": 552.38,
+        "tts_samples": 60416,
+        "audio_valid": true,
+        "turn": 13
+      },
+      {
+        "direction": "en->vi",
+        "source_lang": "en",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hãy tạm gác lại vấn đề đó lại, và hãy chuyển sang chế độ offline thôi.",
+        "capture_ms": 32.0,
+        "asr_ms": 383.2,
+        "mt_ttft_ms": 41.78,
+        "tts_ttfa_ms": 53.73,
+        "total_ttfa_ms": 591.13,
+        "tts_samples": 96768,
+        "audio_valid": true,
+        "turn": 14
+      },
+      {
+        "direction": "zh->vi",
+        "source_lang": "zh",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Chúng ta cần hoàn thành việc nâng cấp API gateway trước thứ Sáu này.",
+        "capture_ms": 32.0,
+        "asr_ms": 388.58,
+        "mt_ttft_ms": 42.35,
+        "tts_ttfa_ms": 84.03,
+        "total_ttfa_ms": 592.32,
+        "tts_samples": 108288,
+        "audio_valid": true,
+        "turn": 16
+      },
+      {
+        "direction": "zh->en",
+        "source_lang": "zh",
+        "target_lang": "en",
+        "speed_mode": "ultraFast",
+        "translated_text": "Response time in the production environment exceeds the limit.",
+        "capture_ms": 32.0,
+        "asr_ms": 379.25,
+        "mt_ttft_ms": 20.01,
+        "tts_ttfa_ms": 105.73,
+        "total_ttfa_ms": 561.66,
+        "tts_samples": 144128,
+        "audio_valid": true,
+        "turn": 17
+      },
+      {
+        "direction": "vi->en",
+        "source_lang": "vi",
+        "target_lang": "en",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hello everyone, let’s start our meeting now!",
+        "capture_ms": 32.0,
+        "asr_ms": 378.11,
+        "mt_ttft_ms": 31.41,
+        "tts_ttfa_ms": 98.17,
+        "total_ttfa_ms": 593.24,
+        "tts_samples": 64148,
+        "audio_valid": true,
+        "turn": 18
+      },
+      {
+        "direction": "en->vi",
+        "source_lang": "en",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hãy tạm gác lại vấn đề đó lại, và chúng ta hãy bắt đầu cuộc họp này offline thôi.",
+        "capture_ms": 32.0,
+        "asr_ms": 376.38,
+        "mt_ttft_ms": 39.13,
+        "tts_ttfa_ms": 58.78,
+        "total_ttfa_ms": 587.92,
+        "tts_samples": 111360,
+        "audio_valid": true,
+        "turn": 20
+      },
+      {
+        "direction": "en->zh",
+        "source_lang": "en",
+        "target_lang": "zh",
+        "speed_mode": "ultraFast",
+        "translated_text": "请回到上一张幻灯片吧。",
+        "capture_ms": 32.0,
+        "asr_ms": 374.39,
+        "mt_ttft_ms": 38.98,
+        "tts_ttfa_ms": 95.94,
+        "total_ttfa_ms": 561.72,
+        "tts_samples": 47104,
+        "audio_valid": true,
+        "turn": 21
+      },
+      {
+        "direction": "zh->vi",
+        "source_lang": "zh",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Chúng ta cần hoàn thành việc nâng cấp API gateway trước thứ Sáu này.",
+        "capture_ms": 32.0,
+        "asr_ms": 390.56,
+        "mt_ttft_ms": 32.17,
+        "tts_ttfa_ms": 55.93,
+        "total_ttfa_ms": 555.79,
+        "tts_samples": 105984,
+        "audio_valid": true,
+        "turn": 22
+      },
+      {
+        "direction": "vi->en",
+        "source_lang": "vi",
+        "target_lang": "en",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hello everyone, let’s start our meeting now!",
+        "capture_ms": 32.0,
+        "asr_ms": 383.92,
+        "mt_ttft_ms": 29.93,
+        "tts_ttfa_ms": 83.12,
+        "total_ttfa_ms": 582.86,
+        "tts_samples": 58781,
+        "audio_valid": true,
+        "turn": 24
+      },
+      {
+        "direction": "vi->zh",
+        "source_lang": "vi",
+        "target_lang": "zh",
+        "speed_mode": "ultraFast",
+        "translated_text": "大家能看到我的共享屏幕吗？",
+        "capture_ms": 32.0,
+        "asr_ms": 393.93,
+        "mt_ttft_ms": 40.59,
+        "tts_ttfa_ms": 105.91,
+        "total_ttfa_ms": 584.23,
+        "tts_samples": 60928,
+        "audio_valid": true,
+        "turn": 25
+      },
+      {
+        "direction": "en->vi",
+        "source_lang": "en",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hãy tạm gác lại vấn đề đó lại, và hãy chuyển sang chế độ offline thôi.",
+        "capture_ms": 32.0,
+        "asr_ms": 365.89,
+        "mt_ttft_ms": 43.49,
+        "tts_ttfa_ms": 76.93,
+        "total_ttfa_ms": 599.11,
+        "tts_samples": 98048,
+        "audio_valid": true,
+        "turn": 26
+      },
+      {
+        "direction": "zh->vi",
+        "source_lang": "zh",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Chúng ta cần hoàn thành việc nâng cấp API gateway trước thứ Sáu này.",
+        "capture_ms": 32.0,
+        "asr_ms": 390.85,
+        "mt_ttft_ms": 31.65,
+        "tts_ttfa_ms": 69.2,
+        "total_ttfa_ms": 567.56,
+        "tts_samples": 107520,
+        "audio_valid": true,
+        "turn": 28
+      },
+      {
+        "direction": "vi->en",
+        "source_lang": "vi",
+        "target_lang": "en",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hello everyone, let’s start the meeting now!",
+        "capture_ms": 32.0,
+        "asr_ms": 385.82,
+        "mt_ttft_ms": 33.43,
+        "tts_ttfa_ms": 80.54,
+        "total_ttfa_ms": 587.05,
+        "tts_samples": 57180,
+        "audio_valid": true,
+        "turn": 30
+      },
+      {
+        "direction": "en->vi",
+        "source_lang": "en",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hãy tạm gác lại vấn đề đó lại, và hãy giải quyết nó ngoại tuyến thôi.",
+        "capture_ms": 32.0,
+        "asr_ms": 382.08,
+        "mt_ttft_ms": 38.43,
+        "tts_ttfa_ms": 74.24,
+        "total_ttfa_ms": 607.17,
+        "tts_samples": 72737,
+        "audio_valid": true,
+        "turn": 32
+      },
+      {
+        "direction": "en->zh",
+        "source_lang": "en",
+        "target_lang": "zh",
+        "speed_mode": "ultraFast",
+        "translated_text": "请回到上一张幻灯片吧。",
+        "capture_ms": 32.0,
+        "asr_ms": 370.99,
+        "mt_ttft_ms": 38.79,
+        "tts_ttfa_ms": 88.18,
+        "total_ttfa_ms": 548.05,
+        "tts_samples": 47104,
+        "audio_valid": true,
+        "turn": 33
+      },
+      {
+        "direction": "zh->vi",
+        "source_lang": "zh",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Chúng ta cần hoàn thành việc nâng cấp API gateway trước thứ Sáu này.",
+        "capture_ms": 32.0,
+        "asr_ms": 391.7,
+        "mt_ttft_ms": 32.07,
+        "tts_ttfa_ms": 57.76,
+        "total_ttfa_ms": 558.86,
+        "tts_samples": 108800,
+        "audio_valid": true,
+        "turn": 34
+      },
+      {
+        "direction": "vi->en",
+        "source_lang": "vi",
+        "target_lang": "en",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hello everyone, let’s start the meeting now!",
+        "capture_ms": 32.0,
+        "asr_ms": 384.33,
+        "mt_ttft_ms": 30.6,
+        "tts_ttfa_ms": 80.78,
+        "total_ttfa_ms": 582.02,
+        "tts_samples": 59264,
+        "audio_valid": true,
+        "turn": 36
+      },
+      {
+        "direction": "vi->zh",
+        "source_lang": "vi",
+        "target_lang": "zh",
+        "speed_mode": "ultraFast",
+        "translated_text": "大家能看到我的共享屏幕吗？",
+        "capture_ms": 32.0,
+        "asr_ms": 399.09,
+        "mt_ttft_ms": 41.68,
+        "tts_ttfa_ms": 114.51,
+        "total_ttfa_ms": 599.72,
+        "tts_samples": 60928,
+        "audio_valid": true,
+        "turn": 37
+      },
+      {
+        "direction": "en->vi",
+        "source_lang": "en",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Hãy tạm gác lại vấn đề đó lại, và hãy chuyển sang chế độ offline thôi.",
+        "capture_ms": 32.0,
+        "asr_ms": 374.39,
+        "mt_ttft_ms": 41.0,
+        "tts_ttfa_ms": 85.23,
+        "total_ttfa_ms": 613.21,
+        "tts_samples": 98560,
+        "audio_valid": true,
+        "turn": 38
+      }
+    ],
+    "ttfa_stats": {
+      "count": 28,
+      "min_ms": 533.62,
+      "mean_ms": 581.39,
+      "p50_ms": 583.9,
+      "p95_ms": 611.1,
+      "max_ms": 625.25
+    },
+    "ttfa_p50_ms": 583.9,
+    "ttfa_p95_ms": 611.1
+  },
+  "balanced_turn_count": 8,
+  "stress": {
+    "clips": [
+      {
+        "clip": "stress_01_silence",
+        "final_events": 0
+      },
+      {
+        "clip": "stress_02_hvac_hum",
+        "final_events": 0
+      },
+      {
+        "clip": "stress_03_keyboard_clicks",
+        "final_events": 0
+      },
+      {
+        "clip": "stress_01_silence",
+        "final_events": 0
+      },
+      {
+        "clip": "stress_02_hvac_hum",
+        "final_events": 0
+      },
+      {
+        "clip": "stress_03_keyboard_clicks",
+        "final_events": 0
+      },
+      {
+        "clip": "stress_01_silence",
+        "final_events": 0
+      },
+      {
+        "clip": "stress_02_hvac_hum",
+        "final_events": 0
+      },
+      {
+        "clip": "stress_03_keyboard_clicks",
+        "final_events": 0
+      }
+    ],
+    "clip_count": 9,
+    "hallucinations": 0
+  },
+  "barge_in": {
+    "attempts": 3,
+    "recovered": 3,
+    "records": [
+      {
+        "turn": 9,
+        "direction": "en->zh",
+        "cancel_status": 200,
+        "cancel_after_ms": 9867.66,
+        "follow_up_ttfa_ms": 567.17,
+        "recovered": true
+      },
+      {
+        "turn": 19,
+        "direction": "vi->zh",
+        "cancel_status": 200,
+        "cancel_after_ms": 10170.23,
+        "follow_up_ttfa_ms": 539.32,
+        "recovered": true
+      },
+      {
+        "turn": 29,
+        "direction": "zh->en",
+        "cancel_status": 200,
+        "cancel_after_ms": 14920.38,
+        "follow_up_ttfa_ms": 580.6,
+        "recovered": true
+      }
+    ]
+  },
+  "faults": {
+    "llama_crash_recovery": {
+      "passed": true,
+      "killed_pid": 25768,
+      "new_pid": 16236,
+      "old_process_gone": true,
+      "restart_count": 1,
+      "recovery_ms": 10346.75,
+      "turn": {
+        "direction": "en->vi",
+        "source_lang": "en",
+        "target_lang": "vi",
+        "speed_mode": "ultraFast",
+        "translated_text": "Chúng ta đang trên con đường đúng đắn để đạt được mục tiêu SLA. Thời gian chậm trễ cho hầu hết các thiết bị đều dưới 1 giây.",
+        "capture_ms": 32.0,
+        "asr_ms": 389.2,
+        "mt_ttft_ms": 3270.78,
+        "tts_ttfa_ms": 67.39,
+        "total_ttfa_ms": 3888.56,
+        "tts_samples": 141824,
+        "audio_valid": true
+      },
+      "detail": "killed_pid=25768 new_pid=16236 translated=True audio_valid=True",
+      "elapsed_s": 348.32
+    },
+    "ws_churn_resilience": {
+      "passed": true,
+      "abrupt_connections": 20,
+      "bad_frames": 10,
+      "events_before": 1955,
+      "events_after": 1960,
+      "session_state": "running",
+      "detail": "churn=20 bad_frames=10 events=1955->1960 state=running",
+      "duration_ms": 2392.83
+    },
+    "barge_in_recovery": {
+      "passed": true,
+      "attempts": 3,
+      "recovered": 3,
+      "detail": "attempts=3 recovered=3"
+    },
+    "volume_restore_verified": {
+      "passed": true,
+      "pid": 35004,
+      "baseline": 1.0,
+      "target_level": 0.25,
+      "ducked_stop": 0.25,
+      "restored_stop": 1.0,
+      "ducked_exit": 0.25,
+      "restored_exit": 1.0,
+      "detail": "baseline=1.0000 duck=0.2500 stop_restored=1.0000 exit_restored=1.0000"
+    },
+    "csharp_circuit_cleanup": {
+      "passed": true,
+      "exit_code": 0,
+      "duration_ms": 2090.6,
+      "output_tail": "Test run for D:\\BTL\\web\\V2VInterpreter.Tests\\bin\\Release\\net8.0\\V2VInterpreter.Tests.dll (.NETCoreApp,Version=v8.0)\nA total of 1 test files matched the specified pattern.\nPassed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 93 ms - V2VInterpreter.Tests.dll (net8.0)",
+      "detail": "dotnet test exit=0"
+    }
+  },
+  "hardware": {
+    "gpu_name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+    "peak_vram_mb": 2740.05,
+    "baseline_vram_mb": 143.0,
+    "delta_vram_mb": 2597.05,
+    "budget_mb": 4800.0,
+    "within_budget": true,
+    "avg_cpu_percent": 18.26,
+    "peak_cpu_percent": 100.0,
+    "samples": 7414,
+    "vram_after_teardown_mb": 233.53
+  },
+  "cleanup": {
+    "zombie_llama_processes": 0,
+    "vram_after_mb": 233.53,
+    "session_stopped": true
+  },
+  "soak_gates": {
+    "all_passed": true,
+    "gates": {
+      "utterances_completed": {
+        "passed": true,
+        "detail": "utterances=36 min=36"
+      },
+      "audio_valid_rate": {
+        "passed": true,
+        "detail": "audio_valid_rate=1.0"
+      },
+      "ttfa_p50": {
+        "passed": true,
+        "detail": "p50=583.9 ms (limit < 850.0)"
+      },
+      "ttfa_p95": {
+        "passed": true,
+        "detail": "p95=611.1 ms (limit < 1000.0)"
+      },
+      "peak_vram": {
+        "passed": true,
+        "detail": "peak_vram_mb=2740.05 (limit <= 4800.0)"
+      },
+      "vram_drift": {
+        "passed": true,
+        "detail": "vram_drift_mb=4.0 (limit <= 150.0)"
+      },
+      "rss_drift": {
+        "passed": true,
+        "detail": "rss_drift_mb=204.98 (limit <= 250.0)"
+      },
+      "thread_drift": {
+        "passed": true,
+        "detail": "thread_drift=-5.0 (limit <= 4)"
+      },
+      "stress_hallucinations": {
+        "passed": true,
+        "detail": "hallucinations=0 clips=9 (need >= 9)"
+      },
+      "fault_injection": {
+        "passed": true,
+        "detail": "failed_faults=[]"
+      },
+      "zero_zombie_llama_processes": {
+        "passed": true,
+        "detail": "zombie_llama_processes=0"
+      }
+    },
+    "failures": []
+  },
+  "health": {
+    "status": "ok",
+    "sidecarVersion": "0.1.0",
+    "sessionState": "idle",
+    "llamaServerReady": true,
+    "loadedModels": {
+      "asr": "faster-whisper-large-v3-turbo:int8",
+      "mt": "HY-MT1.5-1.8B-Q4_K_M",
+      "ttsVi": "sherpa_piper:vi_VN-vais1000-medium",
+      "ttsEnZh": "sherpa_piper:en_US-lessac-medium+zh_CN-huayan-medium"
+    },
+    "telemetry": {
+      "timestamp": "2026-12-13T16:48:33.550191+07:00",
+      "gpuName": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "vramUsedMb": 2526.05,
+      "vramTotalMb": 6144.0,
+      "vramBudgetMb": 4800.0,
+      "cpuPercent": 100.0,
+      "ramUsedGb": 12.76,
+      "ramTotalGb": 15.71
+    }
+  },
+  "session": {
+    "start": {
+      "state": "running",
+      "sessionId": "4840f171dae5",
+      "config": {
+        "sourceMode": "browserTab",
+        "targetProcessPid": null,
+        "inputDeviceId": null,
+        "outputDeviceId": null,
+        "sourceLang": "vi",
+        "targetLang": "en",
+        "speedMode": "ultraFast",
+        "autoDuckingEnabled": false,
+        "duckingLevel": 0.3,
+        "adaptiveSpeedEnabled": false
+      },
+      "startedAt": "2026-12-13T09:48:33.647729Z",
+      "errorMessage": null
+    },
+    "stop": {
+      "status": 200,
+      "state": "idle"
+    }
+  },
+  "elapsed_s": 337.97
+}

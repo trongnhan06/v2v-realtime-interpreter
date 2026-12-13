@@ -154,6 +154,41 @@ public sealed class SidecarLiveRoundTripTests
         Assert.Equal(SidecarEventType.Telemetry, client.LastEvent?.EventType);
     }
 
+    [Fact]
+    public async Task Live_RepeatedCircuitConnectAndDispose_ZeroLeaks()
+    {
+        if (LiveBaseUrl is not { } baseUrl)
+        {
+            return;
+        }
+
+        SidecarOptions options = new() { BaseUrl = baseUrl };
+
+        for (int iteration = 0; iteration < 10; iteration++)
+        {
+            SidecarEventStreamClient client = new(
+                Options.Create(options),
+                NullLogger<SidecarEventStreamClient>.Instance);
+            TaskCompletionSource<SidecarEventDto> telemetry =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            client.EventReceived += sidecarEvent =>
+            {
+                if (sidecarEvent.EventType == SidecarEventType.Telemetry)
+                {
+                    telemetry.TrySetResult(sidecarEvent);
+                }
+            };
+
+            await client.StartAsync();
+            SidecarEventDto received = await telemetry.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(SidecarEventType.Telemetry, received.EventType);
+
+            await client.DisposeAsync();
+            Assert.Equal(SidecarConnectionState.Disposed, client.State);
+        }
+    }
+
     private static HttpClient CreateHttpClient(string baseUrl)
         => new()
         {

@@ -943,3 +943,43 @@ ext_actor).
 - **Việc vừa làm:** Nghiệm thu `P6-T01` (đọc `P6_T01_REPORT.md` + `benchmarks/e2e_sla_report.json` + `SidecarLiveRoundTripTests.cs` + kiểm chứng độc lập `pytest tests/test_e2e_sla.py` 16/16 PASS trong 0.37 s, `ruff` 0 lỗi, `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo, `dotnet test` 138/138 PASS trong 154 ms, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`24 / 26` tasks — `92.3%`**). Real RTX 3050 6-dir `ultraFast` TTFA đạt **`p50 592.83 ms` / `p95 675.56 ms`**, Peak VRAM **`2740.05 MB`**, `0` ảo giác, Live C#↔Python Round-Trip PASS.
 - **Files đã chạm:** `.ai-ops/reviews/P6_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P6-T01` và giao **`P6-T02`** (`Deep-Focus`).
+
+
+### [2026-12-13 16:27] [GEMINI-NEON] [P6-T01] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P6-T01` tại commit `faac206` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `87e36ae..faac206`).
+- **Save Point Tag:** `savepoint/P6-T01`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **`24 / 26` tasks (`92.3%`)**, Phase 6 đạt `1/3`.
+
+
+### [2026-12-13 16:28] [GEMINI-NEON] [P6-T02] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Deep-Focus`** `tasks/P6_T02.md`: (1) xử lý phát hiện thực tế từ `P6-T01` gắn `LatencyBreakdownDto` từ `TtsStatus` (chống đếm đúp `UtteranceId`) trong `LiveSubtitleFeedController.cs`; (2) xây dựng & chạy `benchmarks/soak_and_fault_test.py` (hỗ trợ `--duration-minutes 30`, chạy mật độ cao 4 phút / `>= 36` lượt thoại thật + `>= 9` stress + `>= 6` hot-switch + `>= 3` barge-in) kiểm chứng zero VRAM/RAM/thread leak & 5 bài Fault-Injection sống (`llama-server.exe` kill & auto-restart PID mới, 20 WS churn + 10 bad frames, barge-in, volume restore `AutoDuckingController`, 10 C# Blazor circuits connect/dispose); (3) `tests/test_soak_and_faults.py`.
+- **Files đã chạm:** `.ai-ops/tasks/P6_T02.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P6-T02` (`Deep-Focus`).
+
+
+### [2026-12-13 16:39] [DEEPSEEK-V4.1-FLASH] [P6-T02] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp ngữ cảnh P6-T02; (1) hardening LiveSubtitleFeedController.cs gắn LatencyBreakdownDto từ TtsStatus + dedupe UtteranceId (trần 256); (2) xây enchmarks/soak_and_fault_test.py soak ≥36 lượt/6 chiều + ≥9 stress + ≥3 barge-in + 5 fault-injection thật; (3) 	ests/test_soak_and_faults.py.
+- **Files đã chạm:** web/V2VInterpreter.Web/Services/LiveSubtitleFeedController.cs, web/V2VInterpreter.Tests/SubtitleAndGlossaryTests.cs, web/V2VInterpreter.Tests/SidecarLiveRoundTripTests.cs, enchmarks/soak_and_fault_test.py, 	ests/test_soak_and_faults.py.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Attempt 1, Complexity Deep-Focus.
+- **Chỉ số nhanh:** C# build 0 warn/0 err; xUnit 142/142 PASS; pytest helper 12/12 (4 live-report tests chờ soak).
+
+
+### [2026-12-13 16:55] [DEEPSEEK-V4.1-FLASH] [P6-T02] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Chạy soak thật --duration-minutes 4.0 --min-utterances 36 trên RTX 3050: 36 lượt thoại/6 chiều, 45 mẫu time-series, 9 stress clip, 3 barge-in, 5/5 fault-injection sống; hardening C# TtsStatus latency + dedupe đã build/test xanh.
+- **Files đã chạm:** enchmarks/soak_and_fault_test.py, enchmarks/soak_report.json, 	ests/test_soak_and_faults.py, web/V2VInterpreter.Web/Services/LiveSubtitleFeedController.cs, web/V2VInterpreter.Tests/SubtitleAndGlossaryTests.cs, web/V2VInterpreter.Tests/SidecarLiveRoundTripTests.cs.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — soak_gates.all_passed=True; TTFA p50 583.9/p95 611.1 ms; Peak VRAM 2740.05 MB; drift VRAM 4.0 MB / RSS 204.98 MB / Threads -5; 5/5 faults PASS; 0 zombie.
+- **Chỉ số nhanh:** Tests: 32/32 pytest + 142/142 xUnit pass | Peak VRAM: 2.74 GB | Latency: p50 583.9 ms / p95 611.1 ms
+
+
+### [2026-12-13 16:55] [DEEPSEEK-V4.1-FLASH] [P6-T02] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp .ai-ops/reports/P6_T02_REPORT.md với bằng chứng thật: soak exit 0 (soak_gates.all_passed=True), 36 lượt/6 chiều, 9 stress 0 ảo giác, 3/3 barge-in, 5/5 fault PASS, 0 zombie; pytest 32/32 + ru ff 0 lỗi; C# build 0 warn/0 err + 142/142 xUnit.
+- **Files đã chạm:** web/V2VInterpreter.Web/Services/LiveSubtitleFeedController.cs, web/V2VInterpreter.Tests/SubtitleAndGlossaryTests.cs, web/V2VInterpreter.Tests/SidecarLiveRoundTripTests.cs, enchmarks/soak_and_fault_test.py, enchmarks/soak_report.json, 	ests/test_soak_and_faults.py, .ai-ops/reports/P6_T02_REPORT.md, .ai-ops/PROGRESS_LOG.md, .ai-ops/STATE.json (chỉ 
+ext_actor).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — TTFA p50 583.9/p95 611.1 ms; Peak VRAM 2740.05 MB; drift VRAM 4.0 MB / RSS 204.98 MB / Threads -5; 36 utterances.
+- **Chỉ số nhanh:** Tests: 32/32 pytest + 142/142 xUnit pass | Peak VRAM: 2.74 GB | Latency: p50 583.9 ms / p95 611.1 ms
+
+
+### [2026-12-13 17:02] [GEMINI-NEON] [P6-T02] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P6-T02` (đọc `P6_T02_REPORT.md` + `LiveSubtitleFeedController.cs` + `benchmarks/soak_report.json` + kiểm chứng độc lập `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo, `dotnet test` 142/142 PASS trong 118 ms, `pytest tests/test_soak_and_faults.py tests/test_e2e_sla.py` 32/32 PASS trong 0.37 s, `ruff` 0 lỗi, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`25 / 26` tasks — `96.2%`**). Soak mật độ cao 36 lượt thoại/6 chiều đạt `ultraFast` TTFA **`583.9 / 611.1 ms`**, VRAM drift **`+4.0 MB`**, `0` ảo giác, **5/5 fault-injection sống PASS** (kill/restart `llama-server` PID thật, 20 WS churn, `pycaw` restore `1.0→0.25→1.0`, 10 C# circuits).
+- **Files đã chạm:** `.ai-ops/reviews/P6_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P6-T02` và giao **task chốt hạ cuối cùng `P6-T03`** (`Standard` → `milestone/v1.0-production`).

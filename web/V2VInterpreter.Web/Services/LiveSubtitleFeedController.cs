@@ -17,9 +17,14 @@ public sealed class LiveSubtitleFeedController
     /// <summary>Number of recent final translations used by <see cref="MedianTtfaMs"/>.</summary>
     public const int TtfaWindowSize = 20;
 
+    /// <summary>How many recent utterance ids are remembered to avoid double-counting TTFA.</summary>
+    public const int TtfaDedupeCapacity = 256;
+
     private readonly ILogger<LiveSubtitleFeedController> _logger;
     private readonly List<SubtitleUtteranceItem> _items = [];
     private readonly Queue<double> _ttfaSamples = new(TtfaWindowSize);
+    private readonly HashSet<string> _ttfaRecordedUtterances = new(StringComparer.Ordinal);
+    private readonly Queue<string> _ttfaUtteranceOrder = new();
     private double? _medianTtfaMs;
 
     public LiveSubtitleFeedController(ILogger<LiveSubtitleFeedController> logger, int maxItems = DefaultMaxItems)
@@ -66,6 +71,7 @@ public sealed class LiveSubtitleFeedController
         ArgumentNullException.ThrowIfNull(sidecarEvent);
 
         bool changed = ApplySideBandFields(sidecarEvent);
+        changed |= ApplyLatency(sidecarEvent);
         changed |= sidecarEvent.EventType switch
         {
             SidecarEventType.PartialAsr => ApplySubtitleEvent(sidecarEvent),
@@ -81,15 +87,69 @@ public sealed class LiveSubtitleFeedController
         }
     }
 
-    /// <summary>Clears the visible feed and the TTFA window while keeping the latest hardware telemetry.</summary>
+    /// <summary>Clears the visible feed, the TTFA window and the dedupe set while keeping telemetry.</summary>
     public void Clear()
     {
         _items.Clear();
         _ttfaSamples.Clear();
+        _ttfaRecordedUtterances.Clear();
+        _ttfaUtteranceOrder.Clear();
         _medianTtfaMs = null;
         LatestLatency = null;
         RaiseStateChanged();
     }
+
+    private bool ApplyLatency(SidecarEventDto sidecarEvent)
+    {
+        LatencyBreakdownDto? latency = sidecarEvent.Latency;
+        if (latency is null)
+        {
+            return false;
+        }
+
+        LatestLatency = latency;
+        string? utteranceId = string.IsNullOrWhiteSpace(sidecarEvent.UtteranceId)
+            ? null
+            : sidecarEvent.UtteranceId;
+
+        if (utteranceId is null)
+        {
+            RecordTtfaSample(latency.TotalTtfaMs);
+            return true;
+        }
+
+        SubtitleUtteranceItem? item = FindItem(utteranceId);
+        if (item is not null)
+        {
+            item.Latency = latency;
+        }
+
+        if (TrackTtfaUtterance(utteranceId))
+        {
+            RecordTtfaSample(latency.TotalTtfaMs);
+        }
+
+        return true;
+    }
+
+    private bool TrackTtfaUtterance(string utteranceId)
+    {
+        if (!_ttfaRecordedUtterances.Add(utteranceId))
+        {
+            return false;
+        }
+
+        _ttfaUtteranceOrder.Enqueue(utteranceId);
+        while (_ttfaUtteranceOrder.Count > TtfaDedupeCapacity)
+        {
+            _ttfaRecordedUtterances.Remove(_ttfaUtteranceOrder.Dequeue());
+        }
+
+        return true;
+    }
+
+    private SubtitleUtteranceItem? FindItem(string utteranceId)
+        => _items.Find(candidate => string.Equals(candidate.UtteranceId, utteranceId, StringComparison.Ordinal));
 
     private bool ApplySideBandFields(SidecarEventDto sidecarEvent)
     {
@@ -139,8 +199,7 @@ public sealed class LiveSubtitleFeedController
             ? $"seq-{sidecarEvent.Sequence}"
             : sidecarEvent.UtteranceId;
 
-        SubtitleUtteranceItem? item = _items.Find(candidate =>
-            string.Equals(candidate.UtteranceId, key, StringComparison.Ordinal));
+        SubtitleUtteranceItem? item = FindItem(key);
 
         if (item is null)
         {
@@ -192,11 +251,6 @@ public sealed class LiveSubtitleFeedController
         {
             item.Latency = sidecarEvent.Latency;
             LatestLatency = sidecarEvent.Latency;
-
-            if (sidecarEvent.EventType == SidecarEventType.FinalMt)
-            {
-                RecordTtfaSample(sidecarEvent.Latency.TotalTtfaMs);
-            }
         }
 
         return true;

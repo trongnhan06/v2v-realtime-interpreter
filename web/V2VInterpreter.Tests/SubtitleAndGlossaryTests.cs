@@ -157,6 +157,54 @@ public sealed class SubtitleAndGlossaryTests
     }
 
     [Fact]
+    public void TtsStatusLatency_AttachesToExistingItemAndUpdatesMedian()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(FinalAsr("u1", 1, "Xin chào"));
+        feed.ApplyEvent(FinalMtWithoutLatency("u1", 2, "Hello"));
+
+        Assert.Null(feed.Items[0].Latency);
+
+        feed.ApplyEvent(TtsStatusWithLatency("u1", 3, 612.5));
+
+        Assert.NotNull(feed.Items[0].Latency);
+        Assert.Equal(612.5, feed.Items[0].Latency!.TotalTtfaMs);
+        Assert.NotNull(feed.LatestLatency);
+        Assert.Equal(612.5, feed.LatestLatency!.TotalTtfaMs);
+        Assert.NotNull(feed.MedianTtfaMs);
+        Assert.Equal(612.5, feed.MedianTtfaMs!.Value);
+    }
+
+    [Fact]
+    public void TtsStatusAndFinalMtLatency_SameUtterance_CountsOnce()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(FinalAsr("u1", 1, "a"));
+        feed.ApplyEvent(TtsStatusWithLatency("u1", 2, 500.0));
+        feed.ApplyEvent(FinalMt("u1", 3, "b", 900.0));
+        feed.ApplyEvent(TtsStatusWithLatency("u1", 4, 950.0));
+
+        Assert.NotNull(feed.MedianTtfaMs);
+        Assert.Equal(500.0, feed.MedianTtfaMs!.Value);
+        Assert.Equal(950.0, feed.Items[0].Latency!.TotalTtfaMs);
+        Assert.Equal(950.0, feed.LatestLatency!.TotalTtfaMs);
+    }
+
+    [Fact]
+    public void TtsStatusLatency_WithoutMatchingItem_UpdatesLatestAndMedianWithoutCard()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        feed.ApplyEvent(TtsStatusWithLatency("orphan", 1, 480.0));
+
+        Assert.Empty(feed.Items);
+        Assert.NotNull(feed.LatestLatency);
+        Assert.Equal(480.0, feed.LatestLatency!.TotalTtfaMs);
+        Assert.NotNull(feed.MedianTtfaMs);
+        Assert.Equal(480.0, feed.MedianTtfaMs!.Value);
+    }
+
+    [Fact]
     public void Clear_ResetsFeedAndWindow_ButKeepsLatestTelemetry()
     {
         LiveSubtitleFeedController feed = NewFeed();
@@ -523,6 +571,33 @@ public sealed class SubtitleAndGlossaryTests
             AsrMs = 220,
             MtTtftMs = totalTtfaMs - 350,
             TtsTtfaMs = 98,
+            TotalTtfaMs = totalTtfaMs,
+        },
+    };
+
+    private static SidecarEventDto FinalMtWithoutLatency(string? id, int sequence, string translated) => new()
+    {
+        EventType = SidecarEventType.FinalMt,
+        Timestamp = FixedTimestamp,
+        UtteranceId = id,
+        Sequence = sequence,
+        TargetLang = LanguageCode.En,
+        TranslatedText = translated,
+        IsFinal = true,
+    };
+
+    private static SidecarEventDto TtsStatusWithLatency(string? id, int sequence, double totalTtfaMs) => new()
+    {
+        EventType = SidecarEventType.TtsStatus,
+        Timestamp = FixedTimestamp,
+        UtteranceId = id,
+        Sequence = sequence,
+        Latency = new LatencyBreakdownDto
+        {
+            CaptureMs = 32,
+            AsrMs = 260,
+            MtTtftMs = 94,
+            TtsTtfaMs = totalTtfaMs - 386,
             TotalTtfaMs = totalTtfaMs,
         },
     };
