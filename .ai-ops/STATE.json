@@ -4,20 +4,20 @@
     "status":  "RUNNING",
     "automation_mode":  "GUI_RELAY",
     "active_worker":  "DeepSeek V4.1 Flash (OpenCode)",
-    "current_phase":  "P1",
-    "current_task":  "P1-T05",
+    "current_phase":  "P2",
+    "current_task":  "P2-T01",
     "next_actor":  "NEON",
     "attempt":  1,
-    "last_savepoint_tag":  "savepoint/P1-T05",
-    "last_commit_sha":  "6222fb6",
+    "last_savepoint_tag":  "savepoint/P2-T01",
+    "last_commit_sha":  "603b8da",
     "github_synced":  false,
-    "active_work_order":  "D:\\BTL\\.ai-ops\\tasks\\P1_T05.md",
-    "active_report":  "D:\\BTL\\.ai-ops\\reports\\P1_T05_REPORT.md",
-    "active_review":  "D:\\BTL\\.ai-ops\\reviews\\P1_T05_REVIEW.md",
+    "active_work_order":  "D:\\BTL\\.ai-ops\\tasks\\P2_T01.md",
+    "active_report":  "D:\\BTL\\.ai-ops\\reports\\P2_T01_REPORT.md",
+    "active_review":  "D:\\BTL\\.ai-ops\\reviews\\P2_T01_REVIEW.md",
     "metrics":  {
-                    "peak_vram_gb":  1.48,
-                    "ttfa_p50_ms":  null,
-                    "ttfa_p95_ms":  null
+                    "peak_vram_gb":  2.74,
+                    "ttfa_p50_ms":  543.81,
+                    "ttfa_p95_ms":  942.53
                 },
-    "updated_at":  "2026-12-13T11:15:29+07:00"
+    "updated_at":  "2026-12-13T11:28:12+07:00"
 }

@@ -351,3 +351,39 @@
 - **Việc vừa làm:** Nghiệm thu `P1-T05` (đọc Report + `bench_joint.py` + `joint_benchmark.json` + `test_bench_joint.py` + kiểm chứng độc lập `python -m pytest` 24/24 PASS trong 0.99 s, regression 395/395 PASS trong 10.48 s, `ruff --config` 0 lỗi, `pip check` sạch, `onnxruntime 1.32.0` CPU-only, `sherpa-onnx 1.13.4`, 0 zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 1 (`8/26` tasks — `30.8%`)**. Ban hành **`ADR-004-PHASE1-MODEL-LOCK-IN.md`** khóa bộ 4 engine (`Peak VRAM 2.74 GB <= 4.80 GB`, Ultra-Fast TTFA `p50 543.81 ms / p95 942.53 ms`, 5/5 VAD gated).
 - **Files đã chạm:** `.ai-ops/reviews/P1_T05_REVIEW.md`, `.ai-ops/ADR/ADR-004-PHASE1-MODEL-LOCK-IN.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P1-T05` kèm mốc **`milestone/phase-1`** và mở **Phase 2 (`P2-T01`)**.
+
+
+### [2026-12-13 11:18] [GEMINI-NEON] [P1-T05] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P1-T05` kèm thẻ mốc **`milestone/phase-1`** tại commit `603b8da` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `6f22f65..603b8da`).
+- **Save Point Tag:** `savepoint/P1-T05` (`milestone/phase-1`)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **Phase 1 hoàn tất 100%** (`8 / 26` tasks — `30.8%`), `ADR-004` khóa bộ 4 engine.
+
+
+### [2026-12-13 11:19] [GEMINI-NEON] [P2-T01] [NEON-ASSIGN]
+- **Việc vừa làm:** Khởi động **Phase 2 — Clean Windows Audio Capture, Output & Auto-Ducking** bằng Work Order **`Deep-Focus`** `tasks/P2_T01.md`: xây dựng `backend/app/audio/ring_buffer.py` (thread-safe O(1) 16 kHz/32ms 512-sample ring buffer + `scipy.signal.resample_poly` + 256 ms pre-speech history) và `backend/app/audio/discovery.py` (Windows WASAPI device discovery + COM-safe `pycaw`/`psutil` meeting process discovery với khử trùng lặp đa tiến trình và loại trừ self-PID chống echo loop, trả về đúng frozen DTOs `AudioDevicesResponse`/`AudioProcessesResponse`). Đã nhúng sẵn signature DTO & danh sách thư viện đã kiểm chứng để tối ưu token đọc file cho DeepSeek.
+- **Files đã chạm:** `.ai-ops/tasks/P2_T01.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P2-T01` (`Deep-Focus`); nhắc người dùng gõ `/new` trong OpenCode vì vừa qua ranh giới Phase 1 → Phase 2.
+
+### [2026-12-13 11:19] [DEEPSEEK-V4.1-FLASH] [P2-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp `STATE.json` / `RESUME_CONTEXT.md` / `CONSTITUTION.md` / `MEMORY.md` / Work Order `P2_T01.md` (Deep-Focus, Attempt 1). Đã xác nhận môi trường: Python `3.12.10`, `numpy 2.5.5`, `scipy 1.18.1`, `sounddevice 0.5.6`, 4 Host API (`MME/DirectSound/WASAPI/WDM-KS`), 37 thiết bị, `pycaw` sessions OK. Kế hoạch: viết `backend/app/audio/ring_buffer.py` + `discovery.py` + `__init__.py` và `tests/test_audio_foundation.py`, chạy 4 Verification Commands.
+- **Files đã chạm:** Chưa chạm file sản phẩm (chỉ append log này).
+- **Tình trạng so với Plan:** ĐÚNG PLAN (Attempt 1).
+- **Chỉ số nhanh:** Tests: 0/0 | Peak VRAM: n/a (task không chạy inference) | Latency: n/a
+
+### [2026-12-13 11:25] [DEEPSEEK-V4.1-FLASH] [P2-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `ring_buffer.py` (PCM16↔float32, `compute_rms_dbfs`, `normalize_to_mono_16k` polyphase 48k/44.1k→16k, `AudioRingBuffer` 512-mẫu/32 ms thread-safe, pre-speech 256 ms, overflow không block producer, `close()` đánh thức reader) + `discovery.py` (WASAPI ưu tiên/khử trùng lặp 4 Host API, `query_active_audio_pids()` COM-safe, `list_capturable_processes()` gom nhóm PID theo app, loại self-PID/system PID) + `__init__.py` và `tests/test_audio_foundation.py` 21 test.
+- **Files đã chạm:** `backend/app/audio/__init__.py`, `backend/app/audio/ring_buffer.py`, `backend/app/audio/discovery.py`, `tests/test_audio_foundation.py`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `pytest` 21/21 PASS (3.55 s), regression 114/114 PASS, full suite 525 PASS + 21 subtests (16.98 s), `ruff` 0 lỗi.
+- **Chỉ số nhanh:** Tests: 21/21 (live smoke: 1 WASAPI input, 2 outputs, 3 meeting app Chrome/Edge/Zalo) | Peak VRAM: n/a (0 MB — task không nạp model) | Latency: `push_float32` 48k stereo→16k = `0.120 ms`/chunk (đo 500 lần), `push + try_read_frame` = `0.135 ms`/chunk (`0.42%` của 32 ms realtime)
+
+### [2026-12-13 11:26] [DEEPSEEK-V4.1-FLASH] [P2-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P2_T01_REPORT.md` (READY_FOR_REVIEW, Attempt 1). Đã chạy đủ 4 Verification Commands: 21/21 test mới PASS (3.50 s), regression 114/114 PASS (2.87 s), full suite 525 PASS + 21 subtests (16.98 s), `ruff` 0 lỗi, `git status -s` chỉ có Allowed Files + thay đổi có sẵn của Neon. Live smoke: WASAPI `1` input / `2` output, `3` meeting app (Chrome/Edge/Zalo), 0 zombie.
+- **Files đã chạm:** `backend/app/audio/__init__.py`, `backend/app/audio/ring_buffer.py`, `backend/app/audio/discovery.py`, `tests/test_audio_foundation.py`, `.ai-ops/reports/P2_T01_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json` (`next_actor` → `NEON`).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — chuyển quyền nghiệm thu `P2-T01` sang Gemini Neon.
+- **Chỉ số nhanh:** Tests: 21/21 (+114 regression, 525 full) | Peak VRAM: 0.00 GB | Audio normalize: `0.120 ms`/32 ms chunk (`0.42%` realtime)
+
+
+### [2026-12-13 11:28] [GEMINI-NEON] [P2-T01] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P2-T01` (đọc `P2_T01_REPORT.md` + `backend/app/audio/{__init__,ring_buffer,discovery}.py` + kiểm chứng độc lập `python -m pytest` 21/21 PASS trong 2.00 s, regression 114/114 PASS trong 3.39 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`9 / 26` tasks — `34.6%`). Ring buffer 48k stereo → 16k mono chỉ `0.135 ms`/block (`0.42%` realtime budget), discovery ưu tiên WASAPI + COM-safe `pycaw` + chống echo-loop self-PID.
+- **Files đã chạm:** `.ai-ops/reviews/P2_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P2-T01` và giao **`P2-T02`** (`Deep-Focus`).
