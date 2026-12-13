@@ -1,0 +1,492 @@
+{
+  "schema_version": "p7-t01-continuous-realtime-v1",
+  "generated_at": "2026-12-13T12:10:33.915722+00:00",
+  "status": "ok",
+  "base_url": "http://127.0.0.1:8001",
+  "engines": {
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "faster_whisper": "1.2.1",
+    "sherpa_onnx": "1.13.4",
+    "fastapi": "0.168.0",
+    "uvicorn": "0.56.0"
+  },
+  "streams": {
+    "en": {
+      "clips": [
+        "en_01",
+        "en_02",
+        "en_03",
+        "en_04",
+        "en_05",
+        "en_06",
+        "en_07",
+        "en_08"
+      ],
+      "seconds": 31.64
+    },
+    "vi": {
+      "clips": [
+        "vi_01",
+        "vi_02",
+        "vi_03",
+        "vi_04",
+        "vi_05",
+        "vi_06"
+      ],
+      "seconds": 22.58
+    },
+    "breath_pause_pattern_ms": [
+      180,
+      220,
+      150,
+      250,
+      210,
+      160,
+      240,
+      190
+    ]
+  },
+  "session": {
+    "start": {
+      "state": "running",
+      "sessionId": "186b9a4f109a",
+      "config": {
+        "sourceMode": "browserTab",
+        "targetProcessPid": null,
+        "inputDeviceId": null,
+        "outputDeviceId": null,
+        "sourceLang": "en",
+        "targetLang": "vi",
+        "speedMode": "ultraFast",
+        "autoDuckingEnabled": false,
+        "duckingLevel": 0.3,
+        "adaptiveSpeedEnabled": true
+      },
+      "startedAt": "2026-12-13T12:10:41.287838Z",
+      "errorMessage": null
+    },
+    "stop": {
+      "status": 200,
+      "state": "idle"
+    }
+  },
+  "warmup": {
+    "duration_s": 2.88
+  },
+  "utterances": [
+    {
+      "utterance_id": "utt-4",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 650.41,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 650.41,
+      "chunk_seconds": 0.685
+    },
+    {
+      "utterance_id": "utt-5",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 440.52,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 440.52,
+      "chunk_seconds": 0.6269
+    },
+    {
+      "utterance_id": "utt-6",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 497.34,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 497.34,
+      "chunk_seconds": 1.1726
+    },
+    {
+      "utterance_id": "utt-7",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 590.68,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 590.68,
+      "chunk_seconds": 1.1958
+    },
+    {
+      "utterance_id": "utt-8",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 600.04,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 600.04,
+      "chunk_seconds": 1.1842
+    },
+    {
+      "utterance_id": "utt-9",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 534.01,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 534.01,
+      "chunk_seconds": 1.2423
+    },
+    {
+      "utterance_id": "utt-10",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 620.53,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 620.53,
+      "chunk_seconds": 1.2771
+    },
+    {
+      "utterance_id": "utt-11",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 520.44,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 520.44,
+      "chunk_seconds": 1.2887
+    },
+    {
+      "utterance_id": "utt-12",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 547.75,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 547.75,
+      "chunk_seconds": 1.5325
+    },
+    {
+      "utterance_id": "utt-13",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 443.44,
+      "playback_wait_ms": 1014.76,
+      "perceived_audio_lag_ms": 1458.19,
+      "chunk_seconds": 0.418
+    },
+    {
+      "utterance_id": "utt-14",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 696.92,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 696.92,
+      "chunk_seconds": 1.1958
+    },
+    {
+      "utterance_id": "utt-15",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 567.39,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 567.39,
+      "chunk_seconds": 1.219
+    },
+    {
+      "utterance_id": "utt-16",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 506.04,
+      "playback_wait_ms": 146.05,
+      "perceived_audio_lag_ms": 652.09,
+      "chunk_seconds": 0.9636
+    },
+    {
+      "utterance_id": "utt-17",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 539.32,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 539.32,
+      "chunk_seconds": 1.161
+    },
+    {
+      "utterance_id": "utt-18",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 551.94,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 551.94,
+      "chunk_seconds": 1.2307
+    },
+    {
+      "utterance_id": "utt-19",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 555.87,
+      "playback_wait_ms": 740.09,
+      "perceived_audio_lag_ms": 1295.96,
+      "chunk_seconds": 0.4412
+    },
+    {
+      "utterance_id": "utt-20",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 518.61,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 518.61,
+      "chunk_seconds": 1.1378
+    },
+    {
+      "utterance_id": "utt-21",
+      "source_lang": "en",
+      "is_first": true,
+      "processing_ttfa_ms": 694.89,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 694.89,
+      "chunk_seconds": 0.837
+    },
+    {
+      "utterance_id": "utt-21",
+      "source_lang": "en",
+      "is_first": false,
+      "processing_ttfa_ms": 863.72,
+      "playback_wait_ms": 668.07,
+      "perceived_audio_lag_ms": 1531.8,
+      "chunk_seconds": 2.0317
+    },
+    {
+      "utterance_id": "utt-23",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 777.04,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 777.04,
+      "chunk_seconds": 1.0681
+    },
+    {
+      "utterance_id": "utt-24",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 553.74,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 553.74,
+      "chunk_seconds": 1.8344
+    },
+    {
+      "utterance_id": "utt-25",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 607.63,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 607.63,
+      "chunk_seconds": 2.0201
+    },
+    {
+      "utterance_id": "utt-27",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 568.87,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 568.87,
+      "chunk_seconds": 1.904
+    },
+    {
+      "utterance_id": "utt-28",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 470.06,
+      "playback_wait_ms": 1110.61,
+      "perceived_audio_lag_ms": 1580.67,
+      "chunk_seconds": 0.4412
+    },
+    {
+      "utterance_id": "utt-29",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 593.94,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 593.94,
+      "chunk_seconds": 2.4033
+    },
+    {
+      "utterance_id": "utt-31",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 587.65,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 587.65,
+      "chunk_seconds": 1.6254
+    },
+    {
+      "utterance_id": "utt-32",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 506.33,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 506.33,
+      "chunk_seconds": 2.2291
+    },
+    {
+      "utterance_id": "utt-34",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 590.62,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 590.62,
+      "chunk_seconds": 3.1115
+    },
+    {
+      "utterance_id": "utt-36",
+      "source_lang": "vi",
+      "is_first": true,
+      "processing_ttfa_ms": 539.28,
+      "playback_wait_ms": 0.0,
+      "perceived_audio_lag_ms": 539.28,
+      "chunk_seconds": 1.8576
+    }
+  ],
+  "playback": {
+    "max_queue_seconds": 3.111,
+    "cap_seconds": 3.5,
+    "shed_events": 0,
+    "chunks": 29,
+    "voiced_clauses": 29,
+    "dropped_tts_clauses": 25,
+    "adaptive_max_speed": 1.35,
+    "fade_ms": 5.0
+  },
+  "aggregates": {
+    "utterances_completed": 28,
+    "source_languages": [
+      "en",
+      "vi"
+    ],
+    "processing_ttfa": {
+      "count": 28,
+      "min_ms": 440.52,
+      "mean_ms": 566.83,
+      "p50_ms": 554.81,
+      "p95_ms": 696.21,
+      "max_ms": 777.04
+    },
+    "playback_wait": {
+      "count": 28,
+      "min_ms": 0.0,
+      "mean_ms": 107.55,
+      "p50_ms": 0.0,
+      "p95_ms": 918.63,
+      "max_ms": 1110.61
+    },
+    "perceived_audio_lag": {
+      "count": 28,
+      "min_ms": 440.52,
+      "mean_ms": 674.39,
+      "p50_ms": 589.13,
+      "p95_ms": 1401.41,
+      "max_ms": 1580.67
+    },
+    "detected_utterances": 34,
+    "voiced_utterances": 28
+  },
+  "stress": {
+    "clips": [
+      {
+        "clip": "stress_01_silence",
+        "seconds": 3.0,
+        "final_events": 0,
+        "hallucinated": false
+      },
+      {
+        "clip": "stress_02_hvac_hum",
+        "seconds": 5.0,
+        "final_events": 0,
+        "hallucinated": false
+      },
+      {
+        "clip": "stress_03_keyboard_clicks",
+        "seconds": 5.0,
+        "final_events": 0,
+        "hallucinated": false
+      }
+    ],
+    "clip_count": 3,
+    "hallucinations": 0
+  },
+  "hardware": {
+    "gpu_name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+    "peak_vram_mb": 2740.05,
+    "baseline_vram_mb": 143.0,
+    "delta_vram_mb": 2597.05,
+    "budget_mb": 4800.0,
+    "within_budget": true,
+    "avg_cpu_percent": 19.24,
+    "peak_cpu_percent": 100.0,
+    "samples": 2311
+  },
+  "cleanup": {
+    "zombie_llama_processes": 0,
+    "session_stopped": true
+  },
+  "continuous_gates": {
+    "all_passed": true,
+    "gates": {
+      "continuous_utterances": {
+        "passed": true,
+        "detail": "utterances=28 (minimum 8)"
+      },
+      "processing_ttfa_p50_ms": {
+        "passed": true,
+        "detail": "p50=554.81 ms (limit < 850.0)"
+      },
+      "processing_ttfa_p95_ms": {
+        "passed": true,
+        "detail": "p95=696.21 ms (limit < 1200.0)"
+      },
+      "perceived_audio_lag_p50_ms": {
+        "passed": true,
+        "detail": "p50=589.13 ms (limit <= 1500.0)"
+      },
+      "perceived_audio_lag_p95_ms": {
+        "passed": true,
+        "detail": "p95=1401.41 ms (limit <= 2000.0)"
+      },
+      "max_playback_queue_s": {
+        "passed": true,
+        "detail": "max_queue=3.111 s (limit <= 3.5)"
+      },
+      "peak_vram_mb": {
+        "passed": true,
+        "detail": "peak_vram=2740.05 MB (limit <= 4800.0)"
+      },
+      "stress_hallucinations": {
+        "passed": true,
+        "detail": "hallucinations=0 (must be 0)"
+      },
+      "zombie_llama_processes": {
+        "passed": true,
+        "detail": "zombie_llama_processes=0 (must be 0)"
+      }
+    },
+    "failures": []
+  },
+  "health": {
+    "status": "ok",
+    "sidecarVersion": "0.1.0",
+    "sessionState": "idle",
+    "llamaServerReady": true,
+    "loadedModels": {
+      "asr": "faster-whisper-large-v3-turbo:int8",
+      "mt": "HY-MT1.5-1.8B-Q4_K_M",
+      "ttsVi": "sherpa_piper:vi_VN-vais1000-medium",
+      "ttsEnZh": "sherpa_piper:en_US-lessac-medium+zh_CN-huayan-medium"
+    },
+    "telemetry": {
+      "timestamp": "2026-12-13T19:10:41.260386+07:00",
+      "gpuName": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "vramUsedMb": 2526.05,
+      "vramTotalMb": 6144.0,
+      "vramBudgetMb": 4800.0,
+      "cpuPercent": 0.0,
+      "ramUsedGb": 12.45,
+      "ramTotalGb": 15.71
+    }
+  },
+  "phase_en": {
+    "utterances": 19
+  },
+  "phase_vi": {
+    "utterances": 12
+  }
+}

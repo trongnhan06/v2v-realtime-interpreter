@@ -60,6 +60,13 @@ class VadModeProfile:
     ``speech_threshold`` opens an utterance, ``neg_threshold`` closes it
     (hysteresis), and the frame counts are exact multiples of the ``32 ms``
     frame so every budget is expressed in the same unit as the audio.
+
+    ``soft_commit_min_frames`` / ``soft_commit_silence_frames`` implement the
+    ``ADR-005`` micro-phrase breath-pause split: once an utterance is already
+    ``soft_commit_min_frames`` long, a very short pause of
+    ``soft_commit_silence_frames`` frames commits the clause immediately instead
+    of waiting for the full ``min_silence_frames`` ceiling. Both or neither must
+    be set, keeping every legacy profile 100% backwards compatible.
     """
 
     mode: SpeedMode
@@ -70,6 +77,8 @@ class VadModeProfile:
     neg_threshold: float = 0.35
     pre_speech_frames: int = PRE_SPEECH_FRAMES
     partial_interval_frames: int = 15
+    soft_commit_min_frames: int | None = None
+    soft_commit_silence_frames: int | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.neg_threshold <= self.speech_threshold <= 1.0:
@@ -89,20 +98,41 @@ class VadModeProfile:
                 raise ValueError(f"{name} must be a positive integer, got {value!r}")
         if self.max_speech_frames < self.min_speech_frames:
             raise ValueError("max_speech_frames must be >= min_speech_frames")
+        if (self.soft_commit_min_frames is None) != (
+            self.soft_commit_silence_frames is None
+        ):
+            raise ValueError(
+                "soft_commit_min_frames and soft_commit_silence_frames must be set together"
+            )
+        if self.soft_commit_min_frames is not None:
+            for name in ("soft_commit_min_frames", "soft_commit_silence_frames"):
+                value = getattr(self, name)
+                if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                    raise ValueError(f"{name} must be a positive integer, got {value!r}")
+            if self.soft_commit_silence_frames > self.min_silence_frames:  # type: ignore[operator]
+                raise ValueError("soft_commit_silence_frames must be <= min_silence_frames")
+            if self.soft_commit_min_frames > self.max_speech_frames:
+                raise ValueError("soft_commit_min_frames must be <= max_speech_frames")
 
 
 VAD_PROFILES: Final[dict[SpeedMode, VadModeProfile]] = {
     SpeedMode.ULTRA_FAST: VadModeProfile(
         mode=SpeedMode.ULTRA_FAST,
         min_speech_frames=6,  # 192 ms
-        min_silence_frames=10,  # 320 ms
-        max_speech_frames=125,  # 4 000 ms
+        min_silence_frames=8,  # 256 ms
+        max_speech_frames=65,  # 2 080 ms hard ceiling
+        partial_interval_frames=25,  # 800 ms
+        soft_commit_min_frames=38,  # 1 216 ms of speech before a breath split
+        soft_commit_silence_frames=4,  # 128 ms breath pause commits the clause
     ),
     SpeedMode.BALANCED: VadModeProfile(
         mode=SpeedMode.BALANCED,
         min_speech_frames=8,  # 256 ms
-        min_silence_frames=20,  # 640 ms
-        max_speech_frames=250,  # 8 000 ms
+        min_silence_frames=16,  # 512 ms
+        max_speech_frames=150,  # 4 800 ms hard ceiling
+        partial_interval_frames=25,  # 800 ms
+        soft_commit_min_frames=85,  # 2 720 ms of speech before a breath split
+        soft_commit_silence_frames=6,  # 192 ms breath pause commits the clause
     ),
 }
 
@@ -242,10 +272,13 @@ class DualModeVadEndpointing:
     ``min_speech_frames`` consecutive frames stay above ``neg_threshold``;
     short clicks fall back to ``IDLE`` and increment
     ``false_triggers_suppressed``. ``SPEAKING`` buffers audio and emits a
-    ``partial`` snapshot every ``partial_interval_frames`` (``480 ms``).
-    ``TRAILING_SILENCE`` commits the utterance after ``min_silence_frames`` of
-    quiet, keeping only the newest three silent frames so ASR never decodes a
-    long silent tail; ``max_speech_frames`` is a hard cut for endless speech.
+    ``partial`` snapshot every ``partial_interval_frames`` (``800 ms`` on both
+    ``ADR-005`` profiles). ``TRAILING_SILENCE`` commits the utterance after
+    ``min_silence_frames`` of quiet, keeping only the newest three silent frames
+    so ASR never decodes a long silent tail; once the utterance is longer than
+    ``soft_commit_min_frames`` a ``soft_commit_silence_frames`` breath pause
+    commits the micro-phrase immediately. ``max_speech_frames`` is a hard cut for
+    speakers who never pause at all.
     """
 
     def __init__(
@@ -440,6 +473,24 @@ class DualModeVadEndpointing:
             self._state = "trailing_silence"
 
         frame_count = len(utterance.frames)
+        if (
+            self._state == "trailing_silence"
+            and profile.soft_commit_min_frames is not None
+            and profile.soft_commit_silence_frames is not None
+            and frame_count >= profile.soft_commit_min_frames
+            and utterance.silence_run >= profile.soft_commit_silence_frames
+        ):
+            keep = max(0, utterance.silence_run - _TAIL_SILENCE_FRAMES_KEPT)
+            final = self._build_segment(
+                is_final=True,
+                commit_reason="silence",
+                frame_count=frame_count - keep,
+                probs=utterance.probs,
+            )
+            self._finals_emitted += 1
+            self._reset_utterance()
+            return None, final
+
         trailing_done = self._state == "trailing_silence" and (
             utterance.silence_run >= profile.min_silence_frames
         )

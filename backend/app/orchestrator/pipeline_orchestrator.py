@@ -32,6 +32,7 @@ import asyncio
 import contextlib
 import logging
 import time
+from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -78,6 +79,10 @@ _CAPTURE_FRAME_MS: Final[float] = 32.0
 _TASK_JOIN_TIMEOUT_S: Final[float] = 5.0
 _CANCEL_WAIT_S: Final[float] = 1.0
 _SUPPORTED_LANGS: Final[frozenset[str]] = frozenset({"vi", "en", "zh"})
+_PLAYBACK_QUEUE_ULTRA_FAST_S: Final[float] = 3.5
+_PLAYBACK_QUEUE_BALANCED_S: Final[float] = 6.0
+_TTS_STALE_CLAUSE_SECONDS: Final[float] = 3.5
+_TTS_LATENCY_BUDGET_SECONDS: Final[float] = 1.6
 
 
 def _default_capture_factory(
@@ -185,6 +190,7 @@ class OrchestratorStats:
     dropped_finals: int
     dropped_mt_utterances: int
     dropped_subscriber_events: int
+    dropped_tts_clauses: int
     cancellations: int
     errors: int
     last_total_ttfa_ms: float
@@ -200,6 +206,99 @@ class _TtsClauseTask:
     commit_timestamp_s: float
     asr_ms: float
     mt_ttft_ms: float
+
+
+class _AsrPriorityInbox:
+    """Final-first ASR inbox with a single coalesced ``partial`` slot.
+
+    ``ADR-005`` root cause: one FIFO let periodic ``partial`` snapshots queue
+    ahead of the ``final`` of the same utterance, so a GPU decode of stale
+    partial audio delayed the real transcript by ``2.5-4.0 s``. Here every
+    ``final`` lands in its own bounded deque that is always drained first, the
+    ``partial`` work is coalesced to one newest slot, and a ``final`` immediately
+    discards any queued partial it supersedes.
+    """
+
+    def __init__(self, maxsize: int) -> None:
+        if not isinstance(maxsize, int) or isinstance(maxsize, bool) or maxsize < 1:
+            raise ValueError(f"maxsize must be a positive integer, got {maxsize!r}")
+        self._maxsize = maxsize
+        self._finals: deque[VadSpeechSegment] = deque()
+        self._latest_partial: VadSpeechSegment | None = None
+        self._closed = False
+        self._wakeup = asyncio.Event()
+        self.dropped_finals = 0
+        self.dropped_partials = 0
+
+    def __len__(self) -> int:
+        return len(self._finals) + (1 if self._latest_partial is not None else 0)
+
+    @property
+    def empty(self) -> bool:
+        return not self._finals and self._latest_partial is None
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def put_nowait(self, segment: VadSpeechSegment) -> None:
+        """Enqueue one VAD segment without ever blocking the capture loop."""
+        if self._closed:
+            return
+        if segment.is_final:
+            latest = self._latest_partial
+            if latest is not None and latest.segment_id <= segment.segment_id:
+                self._latest_partial = None
+                self.dropped_partials += 1
+            self._finals.append(segment)
+            while len(self._finals) > self._maxsize:
+                self._finals.popleft()
+                self.dropped_finals += 1
+        else:
+            if self._latest_partial is not None:
+                self.dropped_partials += 1
+            self._latest_partial = segment
+        self._wakeup.set()
+
+    def get_nowait(self) -> Any:
+        """Pop the next final, else the latest partial, else raise ``QueueEmpty``."""
+        if self._finals:
+            return self._finals.popleft()
+        partial = self._latest_partial
+        if partial is not None:
+            self._latest_partial = None
+            return partial
+        if self._closed:
+            return _SENTINEL
+        raise asyncio.QueueEmpty
+
+    async def get(self) -> Any:
+        """Await the next final (preferred) or the latest partial, or the sentinel."""
+        while True:
+            if self._finals:
+                return self._finals.popleft()
+            partial = self._latest_partial
+            if partial is not None:
+                self._latest_partial = None
+                return partial
+            if self._closed:
+                return _SENTINEL
+            self._wakeup.clear()
+            await self._wakeup.wait()
+
+    def discard(self) -> list[VadSpeechSegment]:
+        """Drop every pending segment and return them (used by teardown)."""
+        dropped = list(self._finals)
+        if self._latest_partial is not None:
+            dropped.append(self._latest_partial)
+        self._finals.clear()
+        self._latest_partial = None
+        return dropped
+
+    def close(self) -> None:
+        """Stop accepting work and wake a blocked reader with the sentinel."""
+        self._closed = True
+        self._wakeup.set()
 
 
 class PipelineOrchestrator:
@@ -267,7 +366,7 @@ class PipelineOrchestrator:
         self._playback: Any | None = None
         self._ducker: Any | None = None
 
-        self._asr_queue: asyncio.Queue[Any] | None = None
+        self._asr_queue: _AsrPriorityInbox | None = None
         self._mt_queue: asyncio.Queue[Any] | None = None
         self._tts_queue: asyncio.Queue[Any] | None = None
         self._tasks: list[asyncio.Task[None]] = []
@@ -285,6 +384,8 @@ class PipelineOrchestrator:
         self._dropped_finals = 0
         self._dropped_mt_utterances = 0
         self._dropped_subscriber_events = 0
+        self._dropped_tts_clauses = 0
+        self._skipped_utterances: set[str] = set()
         self._cancellations = 0
         self._errors = 0
         self._last_total_ttfa_ms = 0.0
@@ -304,7 +405,7 @@ class PipelineOrchestrator:
         self._reset_session_counters()
         self._stop_event = asyncio.Event()
         self._loop = asyncio.get_running_loop()
-        self._asr_queue = asyncio.Queue(maxsize=self._asr_queue_maxsize)
+        self._asr_queue = _AsrPriorityInbox(self._asr_queue_maxsize)
         self._mt_queue = asyncio.Queue(maxsize=self._mt_queue_maxsize)
         self._tts_queue = asyncio.Queue(maxsize=self._tts_queue_maxsize)
 
@@ -330,6 +431,7 @@ class PipelineOrchestrator:
             playback.start()
             playback.set_adaptive_speed(config.adaptive_speed_enabled)
             playback.set_playback_state_callback(ducker.on_speaking_changed)
+            self._apply_playback_queue_cap(playback, config.speed_mode)
 
             capture = self._capture_factory(config, ring_buffer, self._on_capture_error)
             self._capture = capture
@@ -396,6 +498,7 @@ class PipelineOrchestrator:
         playback = self._playback
         if playback is not None:
             playback.set_adaptive_speed(config.adaptive_speed_enabled)
+            self._apply_playback_queue_cap(playback, config.speed_mode)
         ducker = self._ducker
         if ducker is not None:
             ducker.set_enabled(config.auto_ducking_enabled)
@@ -489,6 +592,7 @@ class PipelineOrchestrator:
             dropped_finals=self._dropped_finals,
             dropped_mt_utterances=self._dropped_mt_utterances,
             dropped_subscriber_events=self._dropped_subscriber_events,
+            dropped_tts_clauses=self._dropped_tts_clauses,
             cancellations=self._cancellations,
             errors=self._errors,
             last_total_ttfa_ms=self._last_total_ttfa_ms,
@@ -514,29 +618,15 @@ class PipelineOrchestrator:
                 self._enqueue_asr(decision.final_segment)
 
     def _enqueue_asr(self, segment: VadSpeechSegment) -> None:
-        """Enqueue a VAD segment; drop partials first and always keep the newest final."""
-        queue = self._asr_queue
-        if queue is None:
+        """Feed the priority inbox: finals always win, partials coalesce to one slot."""
+        inbox = self._asr_queue
+        if inbox is None:
             return
-        if not segment.is_final:
-            try:
-                queue.put_nowait(segment)
-            except asyncio.QueueFull:
-                self._dropped_partials += 1
-            return
-        while True:
-            try:
-                queue.put_nowait(segment)
-                return
-            except asyncio.QueueFull:
-                try:
-                    evicted = queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    continue
-                if isinstance(evicted, VadSpeechSegment) and not evicted.is_final:
-                    self._dropped_partials += 1
-                else:
-                    self._dropped_finals += 1
+        partials_before = inbox.dropped_partials
+        finals_before = inbox.dropped_finals
+        inbox.put_nowait(segment)
+        self._dropped_partials += inbox.dropped_partials - partials_before
+        self._dropped_finals += inbox.dropped_finals - finals_before
 
     # ------------------------------------------------------------------ stage 2: ASR
 
@@ -753,6 +843,14 @@ class PipelineOrchestrator:
             playback = self._playback
             if playback is None:
                 continue
+            if self._is_stale_tts_clause(item, has_newer=not queue.empty()):
+                self._dropped_tts_clauses += 1
+                _LOGGER.debug(
+                    "Shedding stale TTS clause of %s (%.0f ms old)",
+                    item.utterance_id,
+                    (time.perf_counter() - item.commit_timestamp_s) * 1000.0,
+                )
+                continue
             try:
                 speed = playback.recommended_tts_speed()
                 result = await asyncio.to_thread(
@@ -799,6 +897,48 @@ class PipelineOrchestrator:
                 )
 
     # ------------------------------------------------------------------ helpers
+
+    def _is_stale_tts_clause(self, item: _TtsClauseTask, *, has_newer: bool) -> bool:
+        """Decide whether a clause is too late to be worth speaking at all.
+
+        Two ``ADR-005`` rules run only in ``ULTRA_FAST`` (``BALANCED`` always keeps
+        the full sentence order):
+
+        1. A clause older than ``3.5 s`` with newer work waiting is pure backlog.
+        2. A clause whose ``commit age + speaker backlog`` already exceeds the
+           ``1.6 s`` perceived-latency budget is dropped; the listener is behind,
+           so voicing it would only grow the queue further. Once any clause of an
+           utterance is dropped, the rest of that utterance is dropped too, so the
+           listener hears whole translated phrases in order instead of the tail of
+           a sentence whose beginning was already skipped.
+        """
+        if item.utterance_id in self._skipped_utterances:
+            return True
+        if self._config.speed_mode is not SpeedMode.ULTRA_FAST:
+            return False
+        age_s = time.perf_counter() - item.commit_timestamp_s
+        if has_newer and age_s > _TTS_STALE_CLAUSE_SECONDS:
+            self._skipped_utterances.add(item.utterance_id)
+            return True
+        playback = self._playback
+        if playback is None:
+            return False
+        if age_s + float(playback.queued_seconds()) <= _TTS_LATENCY_BUDGET_SECONDS:
+            return False
+        self._skipped_utterances.add(item.utterance_id)
+        return True
+
+    def _apply_playback_queue_cap(self, playback: Any, speed_mode: SpeedMode) -> None:
+        """Apply the ``ADR-005`` speaker FIFO ceiling to a capable playback engine."""
+        setter = getattr(playback, "set_max_queue_seconds", None)
+        if not callable(setter):
+            return
+        limit = (
+            _PLAYBACK_QUEUE_ULTRA_FAST_S
+            if speed_mode is SpeedMode.ULTRA_FAST
+            else _PLAYBACK_QUEUE_BALANCED_S
+        )
+        setter(limit)
 
     def _resolve_source_language(self, detected: str) -> LanguageCode:
         config = self._config
@@ -848,6 +988,8 @@ class PipelineOrchestrator:
         self._dropped_finals = 0
         self._dropped_mt_utterances = 0
         self._dropped_subscriber_events = 0
+        self._dropped_tts_clauses = 0
+        self._skipped_utterances: set[str] = set()
         self._cancellations = 0
         self._errors = 0
         self._last_total_ttfa_ms = 0.0
@@ -951,11 +1093,16 @@ class PipelineOrchestrator:
             with contextlib.suppress(Exception):
                 ring_buffer.close()
 
-        for queue in (self._asr_queue, self._mt_queue, self._tts_queue):
+        for queue in (self._mt_queue, self._tts_queue):
             if queue is None:
                 continue
             _discard_queue(queue)
             _force_put(queue, _SENTINEL)
+
+        inbox = self._asr_queue
+        if inbox is not None:
+            inbox.discard()
+            inbox.close()
 
         active = self._active_mt_task
         if active is not None and not active.done():

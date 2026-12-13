@@ -11,7 +11,7 @@ This module solves the three real-time problems of that output path:
   writing a bounded FIFO on the device's native sample rate and channel count,
   with pop/click suppression at clause edges.
 * :class:`AdaptiveSpeedController` + :func:`time_scale_wsola` — pitch-preserving
-  catch-up inside ``1.00x -> 1.25x`` when TTS playback falls behind the speaker,
+  catch-up inside ``1.00x -> 1.35x`` when TTS playback falls behind the speaker,
   plus :meth:`HeadphoneOutputEngine.recommended_tts_speed` so the TTS engine can
   synthesise directly at the required tempo instead.
 * A dedicated ``playback-state-notifier`` thread relaying ``True``/``False``
@@ -37,10 +37,11 @@ from scipy.signal import resample_poly
 _LOGGER = logging.getLogger(__name__)
 
 MIN_SPEED_FACTOR: Final[float] = 1.0
-MAX_SPEED_FACTOR: Final[float] = 1.25
+MAX_SPEED_FACTOR: Final[float] = 1.35
 DEFAULT_FADE_MS: Final[float] = 5.0
 DEFAULT_MAX_QUEUE_SECONDS: Final[float] = 12.0
 DEFAULT_IDLE_DEBOUNCE_MS: Final[float] = 120.0
+MIN_MAX_QUEUE_SECONDS: Final[float] = 0.5
 
 _WSOLA_WINDOW_SECONDS: Final[float] = 0.024
 _WSOLA_MIN_WINDOW: Final[int] = 64
@@ -92,11 +93,13 @@ def _validate_mono(samples: np.ndarray, *, name: str) -> np.ndarray:
 
 
 class AdaptiveSpeedController:
-    """Map the pending playback backlog onto a smoothed ``1.00x -> 1.25x`` tempo.
+    """Map the pending playback backlog onto a smoothed ``1.00x -> 1.35x`` tempo.
 
     The controller is a pure state machine: :meth:`compute_target_speed` is
     side-effect free, :meth:`update` applies exponential smoothing so the tempo
-    never jumps audibly between two TTS chunks.
+    never jumps audibly between two TTS chunks. The catch-up starts as soon as
+    ``350 ms`` of audio is queued (``ADR-005``), so a continuous speaker can never
+    let the FIFO grow towards the old ``2.9 s`` backlog.
     """
 
     def __init__(
@@ -134,17 +137,25 @@ class AdaptiveSpeedController:
             return self._current_speed
 
     def compute_target_speed(self, queued_seconds: float) -> float:
-        """Return the tempo the backlog asks for, without mutating the state."""
+        """Return the tempo the backlog asks for, without mutating the state.
+
+        The ``ADR-005`` curve reacts at ``350 ms`` instead of ``800 ms``:
+
+        * ``< 0.35 s`` -> ``1.00x``
+        * ``0.35 s .. 1.0 s`` -> linear ``1.00x -> 1.15x``
+        * ``1.0 s .. 2.0 s`` -> linear ``1.15x -> 1.28x``
+        * ``>= 2.0 s`` -> ``max_speed`` (``1.35x``)
+        """
         with self._lock:
             enabled = self._enabled
             min_speed = self._min_speed
             max_speed = self._max_speed
-        if not enabled or queued_seconds < 0.8:
+        if not enabled or queued_seconds < 0.35:
             return min_speed
-        if queued_seconds < 1.8:
-            target = 1.00 + (1.12 - 1.00) * (queued_seconds - 0.8)
-        elif queued_seconds < 3.0:
-            target = 1.12 + (1.20 - 1.12) * (queued_seconds - 1.8) / 1.2
+        if queued_seconds < 1.0:
+            target = 1.00 + 0.15 * (queued_seconds - 0.35) / 0.65
+        elif queued_seconds < 2.0:
+            target = 1.15 + 0.13 * (queued_seconds - 1.0)
         else:
             target = max_speed
         return float(min(max(target, min_speed), max_speed))
@@ -575,6 +586,28 @@ class HeadphoneOutputEngine:
         with self._lock:
             self._gain = float(gain)
 
+    def set_max_queue_seconds(self, seconds: float) -> None:
+        """Retune the FIFO ceiling and shed the oldest audio immediately if needed.
+
+        ``ULTRA_FAST`` sessions keep the queue at ``3.5 s`` and ``BALANCED`` at
+        ``6.0 s`` (``ADR-005``). Whenever shedding removes samples, a ``5 ms``
+        fade-in is applied at the new playhead so the listener never hears a
+        click/pop where the stale audio was cut.
+        """
+        if seconds < MIN_MAX_QUEUE_SECONDS:
+            raise ValueError(
+                f"max_queue_seconds must be >= {MIN_MAX_QUEUE_SECONDS}, got {seconds}"
+            )
+        with self._lock:
+            self._max_queue_seconds = float(seconds)
+            max_samples = max(1, round(self._max_queue_seconds * self._active_sr))
+            overflow = self._queued_samples - max_samples
+            if overflow <= 0:
+                return
+            dropped = self._shed_oldest_locked(overflow)
+            if dropped > 0 and self._queued_samples > 0:
+                self._apply_head_fade_in_locked()
+
     def set_playback_state_callback(
         self, callback: Callable[[bool], None] | None
     ) -> None:
@@ -738,10 +771,36 @@ class HeadphoneOutputEngine:
     # -------------------------------------------------------------- helpers
 
     def _trim_to_capacity_locked(self, pcm: np.ndarray) -> np.ndarray:
-        """Drop the oldest queued samples so the FIFO never exceeds its ceiling."""
+        """Drop the oldest queued samples so the FIFO never exceeds its ceiling.
+
+        When anything is shed, a ``5 ms`` fade-in lands on the new playhead (the
+        oldest remaining sample, or the head of the incoming chunk when the FIFO
+        drained completely) so the cut never produces a click/pop.
+        """
         max_samples = max(1, round(self._max_queue_seconds * self._active_sr))
         chunk = pcm
         overflow = self._queued_samples + int(chunk.size) - max_samples
+        dropped = self._shed_oldest_locked(overflow) if overflow > 0 else 0
+
+        if chunk.size > max_samples:
+            cut = int(chunk.size) - max_samples
+            self._dropped_samples += cut
+            dropped += cut
+            chunk = np.ascontiguousarray(chunk[cut:], dtype=np.float32)
+
+        if dropped > 0:
+            if self._queued_samples > 0:
+                self._apply_head_fade_in_locked()
+            elif chunk.size:
+                self._fade_in_locked(chunk, start=0)
+
+        if self._queued_samples < 0:
+            self._queued_samples = 0
+        return chunk
+
+    def _shed_oldest_locked(self, overflow: int) -> int:
+        """Drop ``overflow`` of the oldest queued samples; return how many were removed."""
+        dropped = 0
         while overflow > 0 and self._fifo:
             oldest = self._fifo[0]
             available = int(oldest.shape[0]) - self._fifo_offset
@@ -750,21 +809,50 @@ class HeadphoneOutputEngine:
                 self._fifo_offset = 0
                 self._queued_samples -= available
                 self._dropped_samples += available
+                dropped += available
                 overflow -= available
             else:
                 self._fifo_offset += overflow
                 self._queued_samples -= overflow
                 self._dropped_samples += overflow
+                dropped += overflow
                 overflow = 0
-
-        if chunk.size > max_samples:
-            cut = int(chunk.size) - max_samples
-            self._dropped_samples += cut
-            chunk = np.ascontiguousarray(chunk[cut:], dtype=np.float32)
-
         if self._queued_samples < 0:
             self._queued_samples = 0
-        return chunk
+        return dropped
+
+    def _apply_head_fade_in_locked(self) -> None:
+        """Apply the ``5 ms`` equal-power fade-in across the FIFO from the playhead."""
+        remaining = max(0, round(self._active_sr * DEFAULT_FADE_MS / 1000.0))
+        if remaining <= 0 or not self._fifo:
+            return
+        for index, chunk in enumerate(self._fifo):
+            start = self._fifo_offset if index == 0 else 0
+            available = int(chunk.shape[0]) - start
+            if available <= 0:
+                continue
+            count = min(available, remaining)
+            self._fade_in_locked(chunk, start=start, count=count)
+            remaining -= count
+            if remaining <= 0:
+                break
+
+    def _fade_in_locked(self, samples: np.ndarray, *, start: int, count: int | None = None) -> None:
+        """Fade the first ``count`` samples of ``samples`` in place from ``start``."""
+        fade_samples = max(0, round(self._active_sr * DEFAULT_FADE_MS / 1000.0))
+        available = int(samples.shape[0]) - start
+        if fade_samples <= 0 or available <= 0:
+            return
+        take = min(available, fade_samples) if count is None else min(available, count)
+        if take <= 0:
+            return
+        ramp = np.sin(
+            0.5
+            * np.pi
+            * (np.arange(take, dtype=np.float32) + 0.5)
+            / float(fade_samples)
+        )
+        samples[start : start + take] *= ramp
 
     def _open_stream(self, sample_rate: int, channels: int) -> Any:
         stream = self._stream_factory(

@@ -142,22 +142,45 @@ def test_vad_profiles_and_constants_lock_the_budget() -> None:
     balanced = VAD_PROFILES[SpeedMode.BALANCED]
     assert (ultra.min_speech_frames, ultra.min_silence_frames, ultra.max_speech_frames) == (
         6,
-        10,
-        125,
+        8,
+        65,
     )
     assert (
         balanced.min_speech_frames,
         balanced.min_silence_frames,
         balanced.max_speech_frames,
-    ) == (8, 20, 250)
+    ) == (8, 16, 150)
+    assert (ultra.soft_commit_min_frames, ultra.soft_commit_silence_frames) == (38, 4)
+    assert (balanced.soft_commit_min_frames, balanced.soft_commit_silence_frames) == (85, 6)
     for profile in (ultra, balanced):
         assert profile.pre_speech_frames == 8
-        assert profile.partial_interval_frames == 15
+        assert profile.partial_interval_frames == 25
         assert (profile.speech_threshold, profile.neg_threshold) == (0.50, 0.35)
-    assert ultra.max_speech_frames * 32 == 4_000
-    assert balanced.max_speech_frames * 32 == 8_000
+    assert ultra.max_speech_frames * 32 == 2_080
+    assert balanced.max_speech_frames * 32 == 4_800
+    assert ultra.soft_commit_min_frames * 32 == 1_216
+    assert ultra.soft_commit_silence_frames * 32 == 128
     with pytest.raises(ValueError):
         DualModeVadEndpointing(mode="turbo", scorer=ScriptedScorer([]))  # type: ignore[arg-type]
+
+
+def test_soft_commit_profile_validation() -> None:
+    base = {
+        "mode": SpeedMode.ULTRA_FAST,
+        "min_speech_frames": 6,
+        "min_silence_frames": 8,
+        "max_speech_frames": 65,
+    }
+    with pytest.raises(ValueError, match="set together"):
+        VadModeProfile(**base, soft_commit_min_frames=38)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="set together"):
+        VadModeProfile(**base, soft_commit_silence_frames=4)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="soft_commit_silence_frames"):
+        VadModeProfile(**base, soft_commit_min_frames=38, soft_commit_silence_frames=9)
+    with pytest.raises(ValueError, match="soft_commit_min_frames"):
+        VadModeProfile(**base, soft_commit_min_frames=66, soft_commit_silence_frames=4)
+    with pytest.raises(ValueError, match="positive integer"):
+        VadModeProfile(**base, soft_commit_min_frames=0, soft_commit_silence_frames=4)
 
 
 def test_scorer_enforces_cpu_execution_provider() -> None:
@@ -252,7 +275,7 @@ def test_pre_speech_prefix_is_preserved() -> None:
     assert segment.speech_frames == 9
 
 
-def test_partial_segments_emitted_every_480ms() -> None:
+def test_partial_segments_emitted_every_800ms() -> None:
     probabilities = [0.9] * 59
     engine = DualModeVadEndpointing(scorer=ScriptedScorer(probabilities))
     decisions = [
@@ -260,12 +283,76 @@ def test_partial_segments_emitted_every_480ms() -> None:
         for _ in probabilities
     ]
     partials = [d.partial_segment for d in decisions if d.partial_segment is not None]
-    assert len(partials) == 3
-    assert [d.duration_ms for d in partials] == [672.0, 1152.0, 1632.0]
+    assert len(partials) == 2
+    assert [d.duration_ms for d in partials] == [992.0, 1792.0]
     assert {p.segment_id for p in partials} == {1}
     assert all(p.is_final is False and p.commit_reason == "partial" for p in partials)
-    assert engine.stats().partials_emitted == 3
+    assert engine.stats().partials_emitted == 2
     assert engine.stats().finals_emitted == 0
+
+
+def test_soft_commit_splits_long_speech_on_short_breath_pause() -> None:
+    probabilities = [0.9] * 50 + [0.0] * 4 + [0.9] * 10
+    engine = DualModeVadEndpointing(scorer=ScriptedScorer(probabilities))
+    decisions = [
+        engine.process_frame(np.full(VAD_FRAME_SAMPLES, 0.5, dtype=np.float32))
+        for _ in probabilities
+    ]
+    finals = [
+        (index, decision.final_segment)
+        for index, decision in enumerate(decisions)
+        if decision.final_segment is not None
+    ]
+    assert len(finals) == 1
+    index, segment = finals[0]
+    assert segment is not None
+    # 50 speech frames + the 4th silence frame crosses the 128 ms breath-pause gate.
+    assert index == 53
+    assert segment.commit_reason == "silence"
+    assert segment.speech_frames == 53  # 50 speech + 3 kept silent frames
+    assert segment.audio.size == 53 * VAD_FRAME_SAMPLES
+    assert segment.duration_ms == 53 * 32.0
+    assert engine.stats().finals_emitted == 1
+
+
+def test_short_utterance_waits_for_full_silence_window() -> None:
+    probabilities = [0.9] * 20 + [0.0] * 8
+    engine = DualModeVadEndpointing(scorer=ScriptedScorer(probabilities))
+    decisions = [
+        engine.process_frame(np.full(VAD_FRAME_SAMPLES, 0.5, dtype=np.float32))
+        for _ in probabilities
+    ]
+    finals = [
+        (index, decision.final_segment)
+        for index, decision in enumerate(decisions)
+        if decision.final_segment is not None
+    ]
+    assert len(finals) == 1
+    index, segment = finals[0]
+    assert segment is not None
+    assert index == 27  # below the 1 216 ms soft-commit floor: full 256 ms window
+    assert segment.commit_reason == "silence"
+    assert segment.speech_frames == 23
+
+
+def test_custom_soft_commit_threshold_is_honoured() -> None:
+    profiles = {
+        SpeedMode.ULTRA_FAST: replace(
+            VAD_PROFILES[SpeedMode.ULTRA_FAST],
+            soft_commit_min_frames=8,
+            soft_commit_silence_frames=1,
+        )
+    }
+    probabilities = [0.9] * 10 + [0.0] * 1
+    engine = DualModeVadEndpointing(
+        mode=SpeedMode.ULTRA_FAST,
+        scorer=ScriptedScorer(probabilities),
+        profiles=profiles,
+    )
+    finals = [segment for segment in _feed(engine, probabilities) if segment]
+    assert len(finals) == 1
+    assert finals[0].commit_reason == "silence"
+    assert engine.state == "idle"
 
 
 def test_ultra_fast_commits_faster_than_balanced() -> None:
@@ -276,9 +363,9 @@ def test_ultra_fast_commits_faster_than_balanced() -> None:
         finals = _feed(engine, probabilities)
         commit_frames[mode] = next(i for i, segment in enumerate(finals) if segment)
     difference = commit_frames[SpeedMode.BALANCED] - commit_frames[SpeedMode.ULTRA_FAST]
-    assert commit_frames[SpeedMode.ULTRA_FAST] == 29
-    assert commit_frames[SpeedMode.BALANCED] == 39
-    assert difference == 10  # exactly 320 ms of extra trailing silence
+    assert commit_frames[SpeedMode.ULTRA_FAST] == 27
+    assert commit_frames[SpeedMode.BALANCED] == 35
+    assert difference == 8  # exactly 256 ms of extra trailing silence
 
 
 def test_silence_commit_trims_trailing_silence_to_three_frames() -> None:
@@ -295,8 +382,8 @@ def test_silence_commit_trims_trailing_silence_to_three_frames() -> None:
 
 def test_max_duration_hard_cut_per_mode() -> None:
     expectations = {
-        SpeedMode.ULTRA_FAST: (125, 4_000.0),
-        SpeedMode.BALANCED: (250, 8_000.0),
+        SpeedMode.ULTRA_FAST: (65, 2_080.0),
+        SpeedMode.BALANCED: (150, 4_800.0),
     }
     for mode, (frame_limit, duration_ms) in expectations.items():
         probabilities = [0.9] * frame_limit

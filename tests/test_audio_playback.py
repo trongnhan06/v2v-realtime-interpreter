@@ -150,13 +150,15 @@ def _drive(stream: _FakeOutputStream, blocks: int, frames: int) -> list[np.ndarr
 
 def test_adaptive_speed_target_regions_and_validation() -> None:
     controller = AdaptiveSpeedController()
+    assert MAX_SPEED_FACTOR == 1.35
 
     assert controller.compute_target_speed(0.0) == pytest.approx(1.0)
-    assert controller.compute_target_speed(0.79) == pytest.approx(1.0)
-    assert controller.compute_target_speed(1.3) == pytest.approx(1.06)
-    assert controller.compute_target_speed(1.8) == pytest.approx(1.12)
-    assert controller.compute_target_speed(2.4) == pytest.approx(1.16)
-    assert controller.compute_target_speed(3.0) == pytest.approx(MAX_SPEED_FACTOR)
+    assert controller.compute_target_speed(0.34) == pytest.approx(1.0)
+    assert controller.compute_target_speed(0.35) == pytest.approx(1.0)
+    assert controller.compute_target_speed(0.675) == pytest.approx(1.075)
+    assert controller.compute_target_speed(1.0) == pytest.approx(1.15)
+    assert controller.compute_target_speed(1.5) == pytest.approx(1.215)
+    assert controller.compute_target_speed(2.0) == pytest.approx(MAX_SPEED_FACTOR)
     assert controller.compute_target_speed(30.0) == pytest.approx(MAX_SPEED_FACTOR)
     # Pure function: reading the target never moves the machine.
     assert controller.current_speed == pytest.approx(1.0)
@@ -173,7 +175,7 @@ def test_adaptive_speed_ema_smoothing_disable_and_reset() -> None:
     controller = AdaptiveSpeedController(smoothing_alpha=0.35)
 
     speeds = [controller.update(backlog) for backlog in (0.5, 1.2, 1.6, 2.4, 3.5)]
-    assert speeds[0] == pytest.approx(1.0)
+    assert 1.0 < speeds[0] < 1.05
     assert all(earlier < later for earlier, later in zip(speeds, speeds[1:], strict=False))
     assert all(step <= 0.1 for step in np.diff(speeds))
     assert speeds[-1] < MAX_SPEED_FACTOR
@@ -424,6 +426,58 @@ def test_engine_bounded_queue_drops_oldest_samples() -> None:
     stats = engine.stats()
     assert stats.queued_samples <= 480
     assert stats.dropped_samples > 0
+    engine.stop()
+
+
+def test_engine_set_max_queue_seconds_sheds_immediately_and_validates() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory, max_queue_seconds=5.0)
+    engine.start()
+
+    engine.enqueue(np.full(48000, 0.6, dtype=np.float32), sample_rate_hz=48000)
+    assert engine.stats().queued_samples == 48000
+
+    engine.set_max_queue_seconds(0.5)
+    stats = engine.stats()
+    assert stats.queued_samples == 24000
+    assert stats.dropped_samples == 24000
+
+    engine.set_max_queue_seconds(6.0)
+    assert engine.stats().queued_samples == 24000
+    with pytest.raises(ValueError, match="max_queue_seconds"):
+        engine.set_max_queue_seconds(0.4)
+    engine.stop()
+
+
+def test_engine_shedding_fades_in_at_the_new_playhead() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory, max_queue_seconds=5.0)
+    engine.start()
+    stream = factory.created[0]
+
+    engine.enqueue(np.full(48000, 0.6, dtype=np.float32), sample_rate_hz=48000)
+    engine.set_max_queue_seconds(0.5)  # drop the first 24000 samples
+
+    head = _drive(stream, blocks=1, frames=240)[0][:, 0]
+    assert abs(float(head[0])) < 0.02
+    assert float(head[120]) > 0.3
+    assert float(head[239]) == pytest.approx(0.6, abs=0.1)
+    engine.stop()
+
+
+def test_engine_enqueue_overflow_fades_in_the_incoming_chunk() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory, max_queue_seconds=0.5)
+    engine.start()
+    stream = factory.created[0]
+
+    engine.enqueue(np.full(48000, 0.6, dtype=np.float32), sample_rate_hz=48000)
+    assert engine.stats().queued_samples == 24000
+
+    head = _drive(stream, blocks=1, frames=240)[0][:, 0]
+    assert abs(float(head[0])) < 0.02
+    assert float(head[120]) > 0.3
+    assert float(head[239]) == pytest.approx(0.6, abs=0.1)
     engine.stop()
 
 

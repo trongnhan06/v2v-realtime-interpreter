@@ -1,8 +1,8 @@
-# MASTER TASK BOARD — 7 Phases / 26 Micro-Tasks (`D:\BTL`)
+# MASTER TASK BOARD — 8 Phases / 29 Micro-Tasks (`D:\BTL`)
 
-> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
+> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`), `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode**), `ADR-004` (Model Lock-In), and **`ADR-005` (`v1.1` True-Realtime Hardening)**.
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `26 / 26` tasks completed (`100.0%`) — **ALL 7 PHASES DONE (`milestone/v1.0-production`)**
+> **Progress:** `27 / 29` tasks completed (`93.1%`) — `v1.0-production` DONE, Phase 7 (`v1.1` Realtime Hardening, `1/3`)
 
 ---
 
@@ -78,3 +78,13 @@
 | `P6-T01` | End-to-End Pipeline & Blazor-to-Sidecar SLA Verification (VI↔EN↔ZH, p50 < 850ms, p95 < 1000ms, ≤ 4.8 GB) | `Standard` | `DONE` | 1 | `savepoint/P6-T01` | Approved; real RTX 3050 6-dir `ultraFast` TTFA `592.8/675.6ms`, Peak VRAM `2740MB`, 0 hallucinations, Live C#↔Python PASS, 16 pytest + 138 xUnit PASS |
 | `P6-T02` | 30-Minute Stability Soak Test & Fault-Injection Hardening | `Deep-Focus` | `DONE` | 1 | `savepoint/P6-T02` | Approved; 36 utterances/6 dirs TTFA `583.9/611.1ms`, VRAM drift `+4MB`, 0 hallucinations, 5/5 live faults PASS (`llama` kill/restart, WS churn, pycaw restore, 10 C# circuits), `TtsStatus` latency fix, 142 xUnit + 32 pytest PASS |
 | `P6-T03` | 1-Click Windows Launcher (`start_interpreter.bat` / `scripts/start_app.ps1`: Sidecar `:8001` + `dotnet run` `:5000`) & Demo Guide | `Standard` | `DONE` | 1 | `savepoint/P6-T03` | Approved (`milestone/v1.0-production`); live 1-Click `start_interpreter.bat -SmokeTest` PASS (`12s`, `0` zombies), `USER_GUIDE.md` + `README.md`, 142 xUnit + 108 pytest PASS |
+
+---
+
+## Phase 7 — `v1.1` True-Realtime Hardening & Live Field Fixes (`ADR-005`) (3 Tasks)
+
+| Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
+|---|---|---|---|---|---|---|
+| `P7-T01` | True-Realtime Continuous Latency Overhaul (`≤ 2.0 s`): Priority ASR Queue, Micro-Phrase VAD & Latency-Bounded TTS (`1.35x`) | `Deep-Focus` | `DONE` | 1 | `savepoint/P7-T01` | Approved; continuous 54s speech Processing TTFA `554.8/696.2ms`, Perceived Audio Lag `589.1/1401.4ms` (down from 10s!), 137/137 pytest PASS |
+| `P7-T02` | Dynamic Windows Default Audio Output Hot-Swap & 3-Layer Cross-Lingual Proper-Noun Shield (Thai/Foreign Names) | `Deep-Focus` | `TODO` | 0 | — | Follow Windows default speaker/headphone live (`< 150 ms` FIFO-preserving swap) + Proper-Noun preservation & auto-extractor |
+| `P7-T03` | Newest-First Live Subtitles, System-Default Audio UI, Quick Proper-Noun Input & Smart 1-Click Launcher (`stop_interpreter.bat`) | `Standard` | `TODO` | 0 | — | Final `milestone/v1.1-realtime`, newest subtitle pinned on top, auto-reclaim stale ports on window-`X` close |

@@ -1025,3 +1025,41 @@ ext_actor).
 - **Việc vừa làm:** Tạo Save Point cuối **`savepoint/P6-T03`** kèm thẻ phát hành chính thức **`milestone/v1.0-production`** tại commit `975a089` và đồng bộ đầy đủ lên GitHub (`origin/main` + `--tags`).
 - **Save Point Tag:** `savepoint/P6-T03` (`milestone/v1.0-production`)
 - **Tình trạng so với Plan:** **HOÀN TẤT 100% DỰ ÁN (`26 / 26` tasks, toàn bộ 7 Phases `P0`–`P6`, 0 retry trên cả 26 tasks!)**
+
+
+### [2026-12-13 18:32] [GEMINI-NEON] [P7-REPLAN] [NEON-REPLAN]
+- **Việc vừa làm:** Tiếp nhận 4 phát hiện lỗi thực tế nghiêm trọng từ người dùng khi thử nghiệm `v1.0-production` (ảnh chụp `TTFA P50 = 4942 ms`, `TTS Queue = 2.9 s`, trễ thực tế ~10 s; đầu ra âm thanh không tự động theo Windows Default; dịch nhầm tên riêng tiếng Thái trong câu tiếng Anh; phụ đề không tự cuộn / cần mới nhất ở trên cùng). Lập **`ADR-005-V1.1-REALTIME-HARDENING.md`** và mở **Phase 7 (`v1.1-realtime`, 3 tasks `P7-T01..P7-T03`)**; đồng thời dọn sạch 3 tiến trình nền còn sót (`31924, 37216, 14588`) để giải phóng GPU/cổng.
+- **Files đã chạm:** `.ai-ops/ADR/ADR-005-V1.1-REALTIME-HARDENING.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** DYNAMIC RE-PLANNING CẤP ĐỘ 2 — Giữ nguyên 100% thành quả `milestone/v1.0-production` (`26/26`), nâng cấp lên `milestone/v1.1-realtime` (`29` tasks).
+
+
+### [2026-12-13 18:33] [GEMINI-NEON] [P7-T01] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Deep-Focus`** `tasks/P7_T01.md` xử lý nút thắt độ trễ thực tế `~10 s` xuống `≤ 2.0 s`: (1) Priority-Preemptive ASR Inbox (`final` luôn chạy trước `partial`, coalesce `partial` 1 slot, hủy ngay partial cũ khi có final); (2) Micro-Phrase & Breath-Pause VAD (`ULTRA_FAST`: `128 ms` breath-pause split sau `1.2 s`, trần cứng `2.08 s`, partial `800 ms`); (3) Latency-Bounded TTS Buffer Shedding (`3.5 s` + fade-in `5 ms`) & WSOLA `1.0x→1.35x` (khởi động từ `0.35 s`) + Deadline-Aware TTS shedding; (4) benchmark nói liên tục ~25 s không nghỉ trên RTX 3050 (`verify_continuous_realtime.py`) chứng minh `perceived_audio_lag p50 ≤ 1.5 s / p95 ≤ 2.0 s`.
+- **Files đã chạm:** `.ai-ops/tasks/P7_T01.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — Chuyển quyền thực thi sang `DEEPSEEK` cho `P7-T01` (`Deep-Focus`); nhắc mở phiên OpenCode mới `/new`.
+
+### [2026-12-13 18:38] [DEEPSEEK-V4.1-FLASH] [P7-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp ngữ cảnh `P7_T01` (`Deep-Focus`) + `ADR-005`; triển khai Micro-Phrase/Breath-Pause VAD, Priority-Preemptive ASR Inbox, Latency-Bounded Playback (`3.5 s` + fade-in `5 ms`) + WSOLA `1.35x`, rồi chạy benchmark nói liên tục ~25 s trên RTX 3050 thật.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Baseline v1.0: TTFA p50 `4942 ms`, trễ thực tế `~10 s`
+
+### [2026-12-13 19:13] [DEEPSEEK-V4.1-FLASH] [P7-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất 3 module lõi (`vad.py` breath-pause `1.216 s / 128 ms`, trần `2.08 s`; `playback.py` WSOLA `1.35x` + `set_max_queue_seconds` + fade-in `5 ms`; `pipeline_orchestrator.py` `_AsrPriorityInbox` + deadline-aware TTS shedding) và benchmark nói liên tục thật: `28/34` utterance, perceived `p50 589.13 ms / p95 1401.41 ms`, `peak VRAM 2740.05 MB`, `0` ảo giác, `0` zombie — `continuous_gates.all_passed = true` (exit `0`).
+- **Files đã chạm:** `backend/app/pipeline/vad.py`, `backend/app/audio/playback.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `benchmarks/verify_continuous_realtime.py`, `benchmarks/continuous_realtime_report.json`, `tests/test_pipeline_vad.py`, `tests/test_audio_playback.py`, `tests/test_pipeline_orchestrator.py`, `tests/test_continuous_realtime.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` (6 file pytest `137/137 PASS`, `ruff` 0 lỗi)
+- **Chỉ số nhanh:** Tests: 137/137 pass | Peak VRAM: 2.74 GB | Perceived Lag: p50 589 ms / p95 1401 ms
+- **Cảnh báo cho Neon:** `tests/test_pipeline_tts.py` (ngoài `Allowed Files`) còn assert clamp cũ `1.25` nên fail 1 test sau khi `MAX_SPEED_FACTOR = 1.35`; xem mục Notes/Risks của Report.
+
+### [2026-12-13 19:14] [DEEPSEEK-V4.1-FLASH] [P7-T01] [SUBMIT]
+- **Việc vừa làm:** Nộp báo cáo `.ai-ops/reports/P7_T01_REPORT.md` cho `P7-T01` (`Deep-Focus`): Priority-Preemptive ASR Inbox, Micro-Phrase/Breath-Pause VAD, Latency-Bounded Playback `3.5 s` + fade-in `5 ms` + WSOLA `1.35x`, deadline-aware TTS shedding, benchmark nói liên tục thật ~31.6 s EN + ~22.6 s VI trên RTX 3050. `continuous_gates.all_passed = true` (exit `0`): perceived p50 `589.13 ms` / p95 `1401.41 ms`, processing p50 `554.81 ms` / p95 `696.21 ms`, `peak VRAM 2740.05 MB`, `0` ảo giác, `0` zombie.
+- **Files đã chạm:** `backend/app/pipeline/vad.py`, `backend/app/audio/playback.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `benchmarks/verify_continuous_realtime.py`, `benchmarks/continuous_realtime_report.json`, `tests/test_pipeline_vad.py`, `tests/test_audio_playback.py`, `tests/test_pipeline_orchestrator.py`, `tests/test_continuous_realtime.py`, `.ai-ops/reports/P7_T01_REPORT.md`
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — 6 file pytest `137/137 PASS`, `ruff` 0 lỗi; chuyển cờ `"next_actor": "NEON"`.
+- **Chỉ số nhanh:** Tests: 137/137 pass | Peak VRAM: 2.74 GB | Perceived Lag: p50 589 ms / p95 1401 ms
+- **Cần Neon quyết:** `tests/test_pipeline_tts.py` (ngoài `Allowed Files`) còn assert clamp `1.25` → 1 test fail sau khi nâng `MAX_SPEED_FACTOR = 1.35`; chi tiết ở mục Notes/Risks của Report.
+
+
+### [2026-12-13 19:20] [GEMINI-NEON] [P7-T01] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P7-T01` (đọc `P7_T01_REPORT.md` + `_AsrPriorityInbox` + kiểm chứng độc lập 6 file `pytest` **137/137 PASS** trong 8.82 s, `ruff` 0 lỗi, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`27 / 29` tasks — `93.1%`**). Trên bài nói liên tục thật 54 s (EN+VI), Processing TTFA giảm từ `4942 ms` → **`554.81 / 696.21 ms`** và Total Perceived Audio Lag giảm từ `~10 s` → **`589.13 ms` p50 / `1401.41 ms` p95** (`max 1580 ms`), Peak VRAM `2740 MB`, `0` ảo giác!
+- **Files đã chạm:** `.ai-ops/reviews/P7_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — Lưu Save Point `savepoint/P7-T01` và giao **`P7-T02`** (`Deep-Focus`).

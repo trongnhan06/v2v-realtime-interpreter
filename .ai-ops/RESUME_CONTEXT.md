@@ -1,11 +1,12 @@
 # RESUME CONTEXT — Realtime V2V Interpreter (`D:\BTL`)
 
-- **Trạng thái hiện tại:** **`COMPLETED` (`milestone/v1.0-production` — `26 / 26` tasks — `100.0%`)**
-- **Save Point & Release Tag cuối cùng:** `savepoint/P6-T03` + **`milestone/v1.0-production`** (GitHub synced: `true`)
-- **Phase / Task:** `P6` / `P6-T03` (`DONE` — Toàn bộ 7 Phases `P0`–`P6` hoàn tất 100%)
-- **Khởi động nhanh 1-Click:** Nhấp đúp [start_interpreter.bat](file:///D:/BTL/start_interpreter.bat) (hoặc xem [USER_GUIDE.md](file:///D:/BTL/USER_GUIDE.md) và [README.md](file:///D:/BTL/README.md)).
-- **Chỉ số kiểm chứng thật trên RTX 3050 6GB + i7-13620H:**
-  - Peak VRAM: **`2740.05 MB`** (≤ `4800 MB`, dư `> 2.0 GB`); VRAM drift sau soak: **`+4.0 MB`**
-  - Ultra-Fast TTFA (6 chiều `VI↔EN↔ZH`): E2E **`p50 592.83 ms / p95 675.56 ms`**, Soak **`p50 583.9 ms / p95 611.1 ms`**
-  - Hallucination Stress Gate: **`0` ảo giác** | Live Fault-Injection: **`5 / 5 PASS`** | Live 1-Click Smoke: **`PASS` (`12 s`, `0` zombie)**
-  - Kiểm thử tự động: **`142 / 142` xUnit (.NET 8.0, 0 warn/err)** + **`108 / 108` Python release-gate pytest** + **`ruff` 0 lỗi**
+- **Trạng thái hiện tại:** `RUNNING` (`milestone/v1.0-production` DONE @ `975a089`; đang thực thi **Phase 7 — `v1.1` True-Realtime Hardening** theo `ADR-005`, giao **`P7-T01` `Deep-Focus`** cho `DEEPSEEK`)
+- **Save Point gần nhất:** `savepoint/P6-T03` + `milestone/v1.0-production` (`975a089`, GitHub synced: `true`)
+- **Phase / Task hiện hành:** `P7` / **`P7-T01`** (`ASSIGNED`, Attempt 1, Complexity: **`Deep-Focus`** — task `1 / 3` của Phase 7 `v1.1`) — Tiến độ: **`26 / 29` (`89.7%`)**
+- **Worker đang thực thi:** `DEEPSEEK` (**DeepSeek V4.1 Flash trên OpenCode**)
+- **Kế hoạch Phase 7 (`ADR-005` — 4 lỗi thực tế người dùng báo):**
+  - `P7-T01` (`ASSIGNED`, `Deep-Focus`): Kéo độ trễ thực tế nói liên tục từ `~10 s` (`4942 ms`) xuống **`≤ 1.5–2.0 s`** (Priority-Preemptive ASR Inbox, Micro-Phrase/Breath-Pause VAD, Latency-Bounded TTS `3.5 s` + WSOLA `1.35x`, benchmark nói liên tục ~25 s trên RTX 3050).
+  - `P7-T02` (`TODO`, `Deep-Focus`): Dynamic Windows Default Audio Hot-Swap (`< 150 ms` giữ FIFO) + 3-Layer Cross-Lingual Proper-Noun Shield (tên riêng tiếng Thái/nước ngoài).
+  - `P7-T03` (`TODO`, `Standard`): Newest-First Live Subtitles (mới nhất ghim trên cùng), tùy chọn loa mặc định Windows trên UI, ô nhập nhanh tên riêng, Smart Launcher tự dọn cổng + `stop_interpreter.bat` → **`milestone/v1.1-realtime`**.
+- **Bước kế tiếp ngay khi `RESUME` / `next`:**
+  - DeepSeek V4.1 Flash (**mở phiên OpenCode mới `/new`**, Complexity **`Deep-Focus`**) thực thi [P7_T01.md](file:///D:/BTL/.ai-ops/tasks/P7_T01.md).

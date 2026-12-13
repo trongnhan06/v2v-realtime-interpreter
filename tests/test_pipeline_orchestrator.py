@@ -43,7 +43,13 @@ from app.core.schemas import (  # noqa: E402
     dump_camel_json,
 )
 from app.orchestrator import OrchestratorStats, PipelineOrchestrator  # noqa: E402
+from app.orchestrator.pipeline_orchestrator import (  # noqa: E402
+    _SENTINEL,
+    _AsrPriorityInbox,
+    _TtsClauseTask,
+)
 from app.pipeline.asr import AsrTranscriptEvent  # noqa: E402
+from app.pipeline.context import ClauseChunk  # noqa: E402
 from app.pipeline.mt_client import MtTokenEvent, MtTranslationError  # noqa: E402
 from app.pipeline.tts import TtsSynthesisError  # noqa: E402
 from app.pipeline.vad import VadFrameDecision, VadSpeechSegment  # noqa: E402
@@ -353,6 +359,8 @@ class FakePlayback:
         self.enqueued: list[tuple[np.ndarray, int, bool]] = []
         self.callback: Any = None
         self.adaptive_speed: bool | None = None
+        self.max_queue_seconds: float | None = None
+        self.queued: float = 0.0
         self.stop_error: Exception | None = None
 
     def start(self) -> None:
@@ -371,6 +379,9 @@ class FakePlayback:
     def set_adaptive_speed(self, enabled: bool) -> None:
         self.adaptive_speed = enabled
 
+    def set_max_queue_seconds(self, seconds: float) -> None:
+        self.max_queue_seconds = seconds
+
     def recommended_tts_speed(self) -> float:
         return 1.0
 
@@ -385,7 +396,7 @@ class FakePlayback:
         return 1.0
 
     def queued_seconds(self) -> float:
-        return 0.0
+        return self.queued
 
     def flush(self) -> int:
         self.flush_calls += 1
@@ -560,6 +571,7 @@ async def test_start_session_wires_audio_in_documented_order() -> None:
         assert harness.ducker.level == 0.3
         assert harness.playback is not None
         assert harness.playback.adaptive_speed is True
+        assert harness.playback.max_queue_seconds == pytest.approx(3.5)
         assert harness.playback.callback == harness.ducker.on_speaking_changed
         started = await _next_event(events, event_type=SidecarEventType.SESSION_STATE)
         assert started.sequence == 1
@@ -813,28 +825,41 @@ async def test_same_language_auto_skips_mt_and_tts() -> None:
 # --------------------------------------------------------------------------------------
 
 
-async def test_asr_queue_drops_partial_and_preserves_final() -> None:
+async def test_asr_inbox_always_pops_final_before_partial() -> None:
     vad = FakeVad()
     asr = FakeAsrWorker(_echo_final())
     mt = FakeMtClient(lambda text, target: None)
     tts = FakeTtsRouter()
     orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
 
-    orchestrator._asr_queue = asyncio.Queue(maxsize=2)
+    inbox = _AsrPriorityInbox(maxsize=4)
+    orchestrator._asr_queue = inbox
+    orchestrator._enqueue_asr(_segment(2, is_final=False))
     orchestrator._enqueue_asr(_segment(1, is_final=True))
-    orchestrator._enqueue_asr(_segment(2, is_final=True))
-    orchestrator._enqueue_asr(_segment(3, is_final=False))
-    stats = orchestrator.stats()
-    assert stats.dropped_partials == 1
-    assert stats.dropped_finals == 0
 
-    orchestrator._enqueue_asr(_segment(4, is_final=True))
+    first = inbox.get_nowait()
+    second = inbox.get_nowait()
+    assert (first.segment_id, first.is_final) == (1, True)
+    assert (second.segment_id, second.is_final) == (2, False)
+    assert orchestrator.stats().dropped_partials == 0
+
+
+async def test_asr_inbox_coalesces_partials_to_latest_slot() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    orchestrator._asr_queue = _AsrPriorityInbox(maxsize=4)
+    orchestrator._enqueue_asr(_segment(1, is_final=False))
+    orchestrator._enqueue_asr(_segment(2, is_final=False))
+    orchestrator._enqueue_asr(_segment(3, is_final=False))
+
     stats = orchestrator.stats()
-    assert stats.dropped_partials == 1
-    assert stats.dropped_finals == 1
-    remaining = [orchestrator._asr_queue.get_nowait() for _ in range(2)]
-    assert [segment.segment_id for segment in remaining] == [2, 4]
-    assert all(segment.is_final for segment in remaining)
+    assert stats.dropped_partials == 2
+    pending = orchestrator._asr_queue.get_nowait()
+    assert (pending.segment_id, pending.is_final) == (3, False)
 
 
 async def test_asr_final_evicts_stale_partial() -> None:
@@ -844,7 +869,7 @@ async def test_asr_final_evicts_stale_partial() -> None:
     tts = FakeTtsRouter()
     orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
 
-    orchestrator._asr_queue = asyncio.Queue(maxsize=2)
+    orchestrator._asr_queue = _AsrPriorityInbox(maxsize=2)
     orchestrator._enqueue_asr(_segment(1, is_final=False))
     orchestrator._enqueue_asr(_segment(1, is_final=True))
     orchestrator._enqueue_asr(_segment(2, is_final=True))
@@ -855,6 +880,38 @@ async def test_asr_final_evicts_stale_partial() -> None:
     remaining = [orchestrator._asr_queue.get_nowait() for _ in range(2)]
     assert [segment.segment_id for segment in remaining] == [1, 2]
     assert all(segment.is_final for segment in remaining)
+
+
+async def test_asr_inbox_overflow_drops_oldest_final() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    orchestrator._asr_queue = _AsrPriorityInbox(maxsize=2)
+    for segment_id in (1, 2, 3):
+        orchestrator._enqueue_asr(_segment(segment_id, is_final=True))
+
+    stats = orchestrator.stats()
+    assert stats.dropped_finals == 1
+    assert stats.dropped_partials == 0
+    remaining = [orchestrator._asr_queue.get_nowait() for _ in range(2)]
+    assert [segment.segment_id for segment in remaining] == [2, 3]
+
+
+async def test_asr_inbox_get_awaits_put_and_closes_with_sentinel() -> None:
+    inbox = _AsrPriorityInbox(maxsize=2)
+    waiter = asyncio.create_task(inbox.get())
+    await asyncio.sleep(0)
+    assert waiter.done() is False
+
+    inbox.put_nowait(_segment(1, is_final=True))
+    received = await asyncio.wait_for(waiter, timeout=1.0)
+    assert (received.segment_id, received.is_final) == (1, True)
+
+    inbox.close()
+    assert await asyncio.wait_for(inbox.get(), timeout=1.0) is _SENTINEL
 
 
 async def test_mt_queue_drops_oldest_utterance() -> None:
@@ -871,6 +928,107 @@ async def test_mt_queue_drops_oldest_utterance() -> None:
     assert orchestrator.stats().dropped_mt_utterances == 1
     remaining = [orchestrator._mt_queue.get_nowait() for _ in range(2)]
     assert [event.segment_id for event in remaining] == [2, 3]
+
+
+def _clause_task(
+    text: str,
+    *,
+    commit_timestamp_s: float,
+    is_first: bool = True,
+    utterance_id: str | None = None,
+) -> _TtsClauseTask:
+    return _TtsClauseTask(
+        utterance_id=utterance_id or f"utt-{text[:4]}",
+        clause=ClauseChunk(
+            index=0,
+            text=text,
+            is_first=is_first,
+            is_final=True,
+            reason="flush",
+        ),
+        target_lang=VI,
+        commit_timestamp_s=commit_timestamp_s,
+        asr_ms=120.0,
+        mt_ttft_ms=40.0,
+    )
+
+
+async def test_tts_stale_clause_shedding_skips_overdue_ultra_fast_work() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(_config(speed_mode=SpeedMode.ULTRA_FAST))
+    try:
+        queue = orchestrator._tts_queue
+        assert queue is not None
+        queue.put_nowait(
+            _clause_task("stale clause", commit_timestamp_s=time.perf_counter() - 10.0)
+        )
+        queue.put_nowait(_clause_task("fresh clause", commit_timestamp_s=time.perf_counter()))
+        await _wait_until(lambda: len(tts.calls) == 1)
+        await asyncio.sleep(0.05)
+        assert [text for text, _lang, _speed in tts.calls] == ["fresh clause"]
+        assert orchestrator.stats().dropped_tts_clauses == 1
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_tts_deadline_shedding_skips_overdue_utterance_tail_and_whole_utterance() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(_config(speed_mode=SpeedMode.ULTRA_FAST))
+    try:
+        assert harness.playback is not None
+        now = time.perf_counter()
+
+        # A deep speaker backend pushes a fresh first clause past the budget: the
+        # whole utterance is skipped, including any tail clause that arrives later.
+        harness.playback.queued = 2.0
+        first = _clause_task("first clause", commit_timestamp_s=now, utterance_id="utt-7")
+        assert orchestrator._is_stale_tts_clause(first, has_newer=False) is True
+        harness.playback.queued = 0.0
+        tail = _clause_task(
+            "tail clause", commit_timestamp_s=now, is_first=False, utterance_id="utt-7"
+        )
+        assert orchestrator._is_stale_tts_clause(tail, has_newer=False) is True
+
+        # A healthy queue keeps another utterance's continuation on schedule.
+        other = _clause_task(
+            "other clause", commit_timestamp_s=now, is_first=False, utterance_id="utt-8"
+        )
+        assert orchestrator._is_stale_tts_clause(other, has_newer=False) is False
+        harness.playback.queued = 2.0
+        assert orchestrator._is_stale_tts_clause(other, has_newer=False) is True
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_tts_stale_clause_shedding_never_runs_in_balanced() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(_config(speed_mode=SpeedMode.BALANCED))
+    try:
+        stale = _clause_task("stale clause", commit_timestamp_s=time.perf_counter() - 10.0)
+        assert orchestrator._is_stale_tts_clause(stale, has_newer=True) is False
+        queue = orchestrator._tts_queue
+        assert queue is not None
+        queue.put_nowait(stale)
+        await _wait_until(lambda: len(tts.calls) == 1)
+        assert [text for text, _lang, _speed in tts.calls] == ["stale clause"]
+        assert orchestrator.stats().dropped_tts_clauses == 0
+    finally:
+        await orchestrator.stop_session()
 
 
 async def test_slow_subscriber_never_blocks_pipeline() -> None:
@@ -994,6 +1152,8 @@ async def test_update_config_applies_hot_and_validates_source_mode() -> None:
         assert vad.mode is SpeedMode.BALANCED
         assert asr.source_lang is EN
         assert harness.playback is not None and harness.playback.adaptive_speed is False
+        assert harness.playback is not None
+        assert harness.playback.max_queue_seconds == pytest.approx(6.0)
         assert harness.ducker is not None
         assert harness.ducker.enabled is False
         assert harness.ducker.level == 0.5
