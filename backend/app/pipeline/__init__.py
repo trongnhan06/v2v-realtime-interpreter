@@ -7,7 +7,9 @@ four-layer hallucination shield, the LocalAgreement-2 stabilizer and the live
 glossary bias formatting. ``mt_server`` owns the isolated ``llama-server.exe``
 child process (Windows Job Object kill-on-close, health checks, bounded
 auto-restart) and ``mt_client`` streams translation tokens from it over SSE
-with the frozen system-prompt KV anchor. TTS plugs into the same package.
+with the frozen system-prompt KV anchor. ``context`` supplies the 3-sentence
+sliding context, the relevance-ranked live glossary block and the dual-mode
+clause chunker that feeds TTS while MT is still streaming.
 """
 
 from __future__ import annotations
@@ -28,6 +30,18 @@ from app.pipeline.asr import (
     RawAsrSegment,
     ShieldVerdict,
     StreamingAsrWorker,
+)
+from app.pipeline.context import (
+    DEFAULT_MAX_CONTEXT_CHARS,
+    DEFAULT_MAX_CONTEXT_SENTENCES,
+    DEFAULT_MAX_GLOSSARY_CHARS,
+    DEFAULT_MAX_GLOSSARY_ENTRIES,
+    ClauseChunk,
+    ClauseReason,
+    ContextTurn,
+    MtGlossaryFormatter,
+    SlidingContextManager,
+    StreamingClauseChunker,
 )
 from app.pipeline.mt_client import (
     STATIC_SYSTEM_PROMPT,
@@ -64,6 +78,10 @@ from app.pipeline.vad import (
 __all__ = [
     "DEFAULT_ASR_MODEL_DIR",
     "DEFAULT_ASR_MODEL_SUBPATH",
+    "DEFAULT_MAX_CONTEXT_CHARS",
+    "DEFAULT_MAX_CONTEXT_SENTENCES",
+    "DEFAULT_MAX_GLOSSARY_CHARS",
+    "DEFAULT_MAX_GLOSSARY_ENTRIES",
     "LOCKED_COMPUTE_TYPE",
     "MAX_GLOSSARY_PROMPT_CHARS",
     "PRE_SPEECH_FRAMES",
@@ -74,7 +92,10 @@ __all__ = [
     "AsrEngineBackend",
     "AsrStats",
     "AsrTranscriptEvent",
+    "ClauseChunk",
+    "ClauseReason",
     "CommitReason",
+    "ContextTurn",
     "DualModeVadEndpointing",
     "FasterWhisperBackend",
     "GlossaryBiasFormatter",
@@ -86,6 +107,7 @@ __all__ = [
     "LlamaServerStatus",
     "LocalAgreementTracker",
     "MtClientStats",
+    "MtGlossaryFormatter",
     "MtStreamResult",
     "MtTokenEvent",
     "MtTranslationError",
@@ -93,7 +115,9 @@ __all__ = [
     "RawAsrSegment",
     "ShieldVerdict",
     "SileroStreamingVadScorer",
+    "SlidingContextManager",
     "StreamingAsrWorker",
+    "StreamingClauseChunker",
     "VadFrameDecision",
     "VadFrameScorer",
     "VadModeProfile",

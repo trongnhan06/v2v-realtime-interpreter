@@ -606,3 +606,41 @@ ext_actor: NEON).
 - **Việc vừa làm:** Nghiệm thu `P3-T03` (đọc `P3_T03_REPORT.md` + `backend/app/pipeline/{mt_server,mt_client,__init__}.py` + kiểm chứng độc lập `python -m pytest` 25/25 PASS trong 5.55 s gồm Win32 `WindowsJobObject` kill thật `0.3 ms` và live RTX 3050 `llama-server.exe` `:8081` delta `1286.53 MB`, warm TTFT `24.15 ms`, `cache_n=41`, `ruff --config` 0 lỗi, 0 zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`15 / 26` tasks — `57.7%`).
 - **Files đã chạm:** `.ai-ops/reviews/P3_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P3-T03` và giao **`P3-T04`** (`Standard`).
+
+
+### [2026-12-13 13:25] [GEMINI-NEON] [P3-T03] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P3-T03` tại commit `7a48695` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `b18d784..7a48695`).
+- **Save Point Tag:** `savepoint/P3-T03`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `15 / 26` tasks (`57.7%`), Phase 3 đạt `3/5`.
+
+
+### [2026-12-13 13:26] [GEMINI-NEON] [P3-T04] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Standard`** `tasks/P3_T04.md`: xây dựng `backend/app/pipeline/context.py` gồm `SlidingContextManager` (3 câu trượt giới hạn 600 ký tự), `MtGlossaryFormatter` (ưu tiên thuật ngữ xuất hiện trong câu nguồn), và `StreamingClauseChunker` (ngưỡng `ADR-004` theo `SpeedMode.ULTRA_FAST` / `BALANCED` cho VI/EN/ZH) kèm test tích hợp với `build_mt_messages` & `LlamaMtClient`.
+- **Files đã chạm:** `.ai-ops/tasks/P3_T04.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P3-T04` (`Standard`).
+### [2026-12-13 13:29] [DEEPSEEK-V4.1-FLASH] [P3-T04] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp ngữ cảnh P3-T04 (Standard, Attempt 1). Triển khai context.py: SlidingContextManager (3 câu/600 ký tự), MtGlossaryFormatter (ưu tiên thuật ngữ trong câu nguồn), StreamingClauseChunker (ngưỡng ADR-004 theo SpeedMode) + 19 tests.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 0/0 | Peak VRAM: n/a (CPU-only module) | Latency: n/a
+
+### [2026-12-13 13:32] [DEEPSEEK-V4.1-FLASH] [P3-T04] [CHECKPOINT]
+- **Việc vừa làm:** Hoàn tất context.py: SlidingContextManager (3 câu/600 ký tự, thread-safe), MtGlossaryFormatter (lọc cặp ngôn ngữ + ưu tiên thuật ngữ trong câu, 12 mục/420 ký tự), StreamingClauseChunker (ngưỡng ADR-004 VI/EN/ZH, soft limit x2 sau mệnh đề đầu, không cắt đôi từ) + tích hợp SSE. 19/19 test PASS, regression 116/116, ruff 0.
+- **Files đã chạm:** ackend/app/pipeline/context.py, ackend/app/pipeline/__init__.py, 	ests/test_pipeline_context.py
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 19/19 pass | Peak VRAM: 0 MB (CPU-only) | Chunker: clause 0 phát trước khi SSE kết thúc
+
+### [2026-12-13 13:32] [DEEPSEEK-V4.1-FLASH] [P3-T04] [SUBMIT]
+- **Việc vừa làm:** Nộp 
+eports/P3_T04_REPORT.md kèm output thật 4 lệnh Verification. 19/19 test PASS (gồm thread-safety + SSE integration), regression 116/116, ruff 0 lỗi, git status -s chỉ Allowed Files. Chuyển cờ nghiệm thu sang Gemini Neon (
+ext_actor: NEON).
+- **Files đã chạm:** ackend/app/pipeline/context.py, ackend/app/pipeline/__init__.py, 	ests/test_pipeline_context.py, .ai-ops/reports/P3_T04_REPORT.md
+- **Tình trạng so với Plan:** ĐÚNG PLAN — 0 deviation, 0 blocker
+- **Chỉ số nhanh:** Tests: 19/19 pass | Peak VRAM: 0 MB (CPU-only) | Chunker: clause 0 trước khi SSE kết thúc
+
+
+
+### [2026-12-13 13:35] [GEMINI-NEON] [P3-T04] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P3-T04` (đọc `P3_T04_REPORT.md` + `backend/app/pipeline/{context,__init__}.py` + kiểm chứng độc lập `python -m pytest` 19/19 PASS trong 1.30 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`16 / 26` tasks — `61.5%`). Đủ 3 thành phần thread-safe (`SlidingContextManager`, `MtGlossaryFormatter` ưu tiên thuật ngữ trong câu nguồn, `StreamingClauseChunker` chuẩn `ADR-004` tích hợp SSE phát mệnh đề 0 trước EOF).
+- **Files đã chạm:** `.ai-ops/reviews/P3_T04_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P3-T04` và giao task cuối Phase 3 **`P3-T05`** (`Standard`).
