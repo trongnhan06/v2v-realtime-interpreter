@@ -104,3 +104,16 @@
 - **Tooling Quirk (IMPORTANT for Phase 2–6 Verification Commands):**
   - Always invoke pytest as `D:\BTL\.venv\Scripts\python.exe -m pytest -c D:\BTL\backend\pyproject.toml ...` (not bare `pytest.exe`) so repo root `D:\BTL` is on `sys.path`.
   - Always invoke ruff with `--config D:\BTL\backend\pyproject.toml` so project rule configuration applies cleanly.
+
+
+---
+
+## 8. Phase 2 Windows Audio Layer Summary (`milestone/phase-2`, `P2-T01`..`P2-T04`)
+
+- **Complete `backend/app/audio/` Stack (`0.00 GB` VRAM, 78 Phase-2 unit + live Windows tests PASS):**
+  - `ring_buffer.py`: `AudioRingBuffer` (`16 kHz / 512`-sample `32 ms` FIFO, O(1) fixed memory, `0.135 ms`/48k-stereo block via `scipy.signal.resample_poly`, `read_pre_speech(256 ms)` = `4096` samples non-destructive).
+  - `discovery.py`: `AudioDiscoveryService` (WASAPI endpoint deduplication, COM-safe `pycaw` active audio PIDs, multi-process browser root/active dedupe, excludes `os.getpid()`).
+  - `capture.py`: `ProcessLoopbackCapture` (`capture-system-or-process-audio==1.4.1`, `ProcessScope.TREE`, live verified `78.1 ms` first frame / `-120.0 dBFS` 0% echo loop), `MicrophoneCapture` (auto native-rate fallback), `BrowserTabAudioIngestor` (PCM16LE `/ws/audio-in`), `create_capture_source()`.
+  - `playback.py`: `HeadphoneOutputEngine` (`sounddevice.OutputStream`, `< 1 ms` enqueue, pitch-preserving WSOLA `1.0x→1.25x` `440 Hz ±0.5 Hz` in `2.4 ms`, 5 ms Hann fade, bounded FIFO, off-callback `playback-state-notifier`).
+  - `ducking.py`: `AutoDuckingController` (dedicated `ducking-com-worker` STA thread, thread-cached `PycawVolumeBackend` `0.11 ms`/write, write-once baseline, smooth interruptible ramp, crash-safe restore via `__exit__`/`stop()`/`atexit`).
+- **Session Wiring Order for Phase 4 (`P4-T01`):** `ducker.start()` → `playback.start()` → `playback.set_playback_state_callback(ducker.on_speaking_changed)` → `capture.start()` (keep mic/loopback/playback warm across utterances to eliminate `~0.6 s` PortAudio cold init!).

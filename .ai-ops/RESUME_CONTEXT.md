@@ -1,11 +1,9 @@
 # RESUME CONTEXT — Realtime V2V Interpreter (`D:\BTL`)
 
-- **Trạng thái hiện tại:** `RUNNING` (`P2-T02` DONE & synced `savepoint/P2-T02` @ `376c632`; đang giao **`P2-T03` `Deep-Focus`** cho `DEEPSEEK`)
-- **Save Point gần nhất:** `savepoint/P2-T02` (`376c632`, GitHub synced: `true`)
-- **Phase / Task hiện hành:** `P2` / **`P2-T03`** (`ASSIGNED`, Attempt 1, Complexity: **`Deep-Focus`**) — Tiến độ: **`10 / 26` (`38.5%`)**
+- **Trạng thái hiện tại:** `RUNNING` (`P2-T04` APPROVED — chuẩn bị Save Point `savepoint/P2-T04` + `milestone/phase-2` & mở Phase 3 `P3-T01`)
+- **Save Point gần nhất:** `savepoint/P2-T04` (`milestone/phase-2`)
+- **Phase / Task hiện hành:** `P2` DONE (`4/4`, `12/26` — `46.2%`) → mở **Phase 3 (`P3-T01`)**
 - **Worker đang thực thi:** `DEEPSEEK` (**DeepSeek V4.1 Flash trên OpenCode**)
-- **Thành quả Phase 2 (`2 / 4` DONE):**
-  - `P2-T01` (`DONE`): `ring_buffer.py` (`0.135 ms`/block) + `discovery.py` (WASAPI + COM-safe `pycaw`/`psutil`, 21/21 PASS).
-  - `P2-T02` (`DONE`): `capture.py` — live Win11 WASAPI Per-Process Loopback (`78.1 ms`, `-120.0 dBFS` 0% echo loop) + `MicrophoneCapture` + `BrowserTabAudioIngestor` + `create_capture_source` (17/17 PASS).
+- **Tầng Đã Hoàn Tất:** Phase 0 (`milestone/phase-0`), Phase 1 (`milestone/phase-1`, `ADR-004`), Phase 2 (`milestone/phase-2`: `backend/app/audio/{ring_buffer,discovery,capture,playback,ducking}.py`).
 - **Bước kế tiếp ngay khi `RESUME` / `next`:**
-  - DeepSeek V4.1 Flash (**mở phiên OpenCode mới `/new`** sau 2 tasks `P2-T01`/`P2-T02`, Complexity **`Deep-Focus`**) thực thi [P2_T03.md](file:///D:/BTL/.ai-ops/tasks/P2_T03.md): `backend/app/audio/playback.py` (`HeadphoneOutputEngine` + WSOLA `1.0x→1.25x` + off-callback speaking notifier) + `tests/test_audio_playback.py`.
+  - DeepSeek V4.1 Flash (**mở phiên OpenCode mới `/new`** tại ranh giới Phase 2 → Phase 3, Complexity **`Standard`**) thực thi **`P3-T01`**: Silero VAD v5 (CPU ONNX) Dual-Mode Endpointing (`backend/app/pipeline/vad.py`).

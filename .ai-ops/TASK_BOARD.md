@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `11 / 26` tasks completed (`42.3%`) — Phase 0 & 1 DONE, Phase 2 in progress (`3/4`)
+> **Progress:** `12 / 26` tasks completed (`46.2%`) — Phase 0, 1 & 2 DONE (`milestone/phase-2`), opening Phase 3
 
 ---
 
@@ -28,14 +28,14 @@
 
 ---
 
-## Phase 2 — Clean Windows Audio Capture, Output & Auto-Ducking (4 Tasks)
+## Phase 2 — Clean Windows Audio Capture, Output & Auto-Ducking (4 Tasks — DONE)
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P2-T01` | Unified 16kHz/32ms Audio Ring Buffer & Windows Device / Process Discovery Service | `Deep-Focus` | `DONE` | 1 | `savepoint/P2-T01` | Approved; O(1) 512-sample ring buffer (`0.135 ms`/32ms block), WASAPI + COM-safe discovery, 21/21 PASS |
 | `P2-T02` | Windows 11 WASAPI Per-Process Loopback Capture & Physical Microphone Capture | `Deep-Focus` | `DONE` | 1 | `savepoint/P2-T02` | Approved; live Win11 WASAPI loopback (`78 ms`, `-120 dBFS` 0% echo) + mic + browser ingestor, 17/17 PASS |
 | `P2-T03` | Direct Local Headphone Output Engine & Adaptive Speed Catch-Up (`1.0x → 1.25x`) | `Deep-Focus` | `DONE` | 1 | `savepoint/P2-T03` | Approved; WSOLA `440Hz ±0.5Hz` @ `1.25x` (`2.4ms`), `<1ms` enqueue, off-callback speaking notifier, 20/20 PASS |
-| `P2-T04` | `pycaw` Per-App Auto-Ducking Controller with Smooth Ramp & Crash-Safe Restore | `Standard` | `TODO` | 0 | — | COM-safe worker thread; restores exact original volume on stop/exception/exit |
+| `P2-T04` | `pycaw` Per-App Auto-Ducking Controller with Smooth Ramp & Crash-Safe Restore | `Standard` | `DONE` | 1 | `savepoint/P2-T04` | Approved (`milestone/phase-2`); STA COM worker, cached `0.11ms` writes, exact baseline + `atexit`/`__exit__` restore, 20/20 PASS |
 
 ---
 

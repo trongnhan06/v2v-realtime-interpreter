@@ -458,3 +458,39 @@
 - **Việc vừa làm:** Nghiệm thu `P2-T03` (đọc `P2_T03_REPORT.md` + `backend/app/audio/{playback,__init__}.py` + kiểm chứng độc lập `python -m pytest` 20/20 PASS trong 2.84 s gồm live Windows `OutputStream`, regression 128/128 PASS trong 4.61 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`11 / 26` tasks — `42.3%`). WSOLA `1.25x` giữ chuẩn `439.6–440.5 Hz` (`2.4–2.5 ms`), `prepare_playback_pcm` `0.75–1.25 ms`, luồng `playback-state-notifier` tách khỏi PortAudio callback sẵn sàng móc vào `P2-T04`.
 - **Files đã chạm:** `.ai-ops/reviews/P2_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P2-T03` và giao task cuối Phase 2 **`P2-T04`** (`Standard`).
+
+
+### [2026-12-13 12:10] [GEMINI-NEON] [P2-T03] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P2-T03` tại commit `d27b549` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `376c632..d27b549`).
+- **Save Point Tag:** `savepoint/P2-T03`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `11 / 26` tasks (`42.3%`), Phase 2 đạt `3/4`.
+
+
+### [2026-12-13 12:11] [GEMINI-NEON] [P2-T04] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Standard`** `tasks/P2_T04.md` (task cuối Phase 2): xây dựng `backend/app/audio/ducking.py` (`AutoDuckingController` sở hữu luồng COM STA riêng `ducking-com-worker`, smooth interruptible ramp 80/220 ms, snapshot âm lượng gốc bất biến, hỗ trợ process tree + chặn `self_pid`, khôi phục crash-safe qua `stop()`/`__exit__`/`atexit`, tích hợp trực tiếp với `HeadphoneOutputEngine.set_playback_state_callback`).
+- **Files đã chạm:** `.ai-ops/tasks/P2_T04.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P2-T04` (`Standard`); sau khi duyệt sẽ đóng mốc **`milestone/phase-2`**.
+
+### [2026-12-13 12:12] [DEEPSEEK-V4.1-FLASH] [P2-T04] [START]
+- **Việc vừa làm / Kế hoạch:** Neon đã `APPROVED` `P2-T03` + Save Point `savepoint/P2-T03`; đọc `STATE.json` (`P2-T04`, `Standard`), Work Order `P2_T04.md`. Kế hoạch: `backend/app/audio/ducking.py` (`AutoDuckingController` + STA worker `ducking-com-worker`, `PycawVolumeBackend` cache interface, `compute_ramp_steps`, `resolve_process_tree_pids`, `DuckingStats`), export qua `__init__.py`, `tests/test_audio_ducking.py` (20 test).
+- **Files đã chạm:** Chưa chạm code (mới đọc ngữ cảnh + probe `pycaw 20260927` / `comtypes 1.5.0`)
+- **Tình trạng so với Plan:** ĐÚNG PLAN - Attempt 1, complexity `Standard`
+- **Chỉ số nhanh:** Probe: 7 audio session sống, `GetMasterVolume`/`SetMasterVolume` OK; Tests: chưa chạy
+
+### [2026-12-13 12:17] [DEEPSEEK-V4.1-FLASH] [P2-T04] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `ducking.py` (STA worker `ducking-com-worker` + `CoInitialize`/`CoUninitialize`, generation-counter ramp ngắt được, `saved_volumes` ghi-một-lần, `restore_now`/`stop`/`__exit__`/`atexit` với `weakref`) + export `app.audio.__init__` + 20 test. Sửa 1 bug tự phát hiện: write bị backend từ chối không được phép xoá baseline (giờ giữ lại để restore lần sau).
+- **Files đã chạm:** `backend/app/audio/ducking.py`, `backend/app/audio/__init__.py`, `tests/test_audio_ducking.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN - không cài thêm package (`pycaw`/`comtypes`/`psutil` đã có)
+- **Chỉ số nhanh:** Tests: 20/20 pass (1.66 s) | Regression 148/148, full suite 582 pass | Live thật (session WASAPI của chính probe process): `1.0 → 0.20 → 1.0` khôi phục chính xác | Duck settle 104.5 ms (ramp 80 ms), restore 245.6 ms (ramp 220 ms) | Peak VRAM: +0.00 GB
+
+### [2026-12-13 12:24] [DEEPSEEK-V4.1-FLASH] [P2-T04] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `P2_T04_REPORT.md` (Attempt 1) — task cuối Phase 2. `ducking.py`: STA COM worker riêng, ramp ngắt được bằng generation counter, baseline ghi-một-lần, 4 đường restore (`__exit__`/`stop`/`atexit`/`restore_now`), cache `ISimpleAudioVolume` theo COM thread (write 0.111 ms thay vì ~21-72 ms enumeration).
+- **Files đã chạm:** `backend/app/audio/ducking.py`, `backend/app/audio/__init__.py`, `tests/test_audio_ducking.py`, `.ai-ops/reports/P2_T04_REPORT.md`
+- **Tình trạng so với Plan:** ĐÚNG PLAN - Phase 2 đạt `4/4` task; 0 deviation khỏi contract (limitation về session mới giữa câu đã ghi ở mục 6 Report)
+- **Chỉ số nhanh:** Tests: 20/20 pass (+148 regression, 582 full suite) | Peak VRAM: +0.00 GB | Duck 104.5 ms / Restore 245.6 ms trên session WASAPI thật (`1.0 → 0.20 → 1.0` chính xác) | Chuẩn bị chuyển quyền nghiệm thu sang Gemini Neon
+
+
+### [2026-12-13 12:25] [GEMINI-NEON] [P2-T04] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P2-T04` (đọc `P2_T04_REPORT.md` + `backend/app/audio/{ducking,__init__}.py` + kiểm chứng độc lập `python -m pytest` 20/20 PASS trong 2.19 s gồm live COM probes & tích hợp `HeadphoneOutputEngine → AutoDuckingController`, regression Phase 2 + Core 148/148 PASS trong 5.70 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 2 (`12 / 26` tasks — `46.2%`)**.
+- **Files đã chạm:** `.ai-ops/reviews/P2_T04_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P2-T04` kèm mốc **`milestone/phase-2`** và mở **Phase 3 (`P3-T01`)**.
