@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `13 / 26` tasks completed (`50.0%`) — Phase 0, 1 & 2 DONE, Phase 3 in progress (`1/5`)
+> **Progress:** `14 / 26` tasks completed (`53.8%`) — Phase 0, 1 & 2 DONE, Phase 3 in progress (`2/5`)
 
 ---
 
@@ -44,7 +44,7 @@
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P3-T01` | Silero VAD v5 (CPU ONNX) Dual-Mode Endpointing (⚡ Ultra-Fast vs 🎯 Balanced) | `Standard` | `DONE` | 1 | `savepoint/P3-T01` | Approved; bit-exact streaming (`diff=0.0`, `0.085ms`/frame, `0 MB` VRAM), 5/5 stress gated, 26/26 PASS |
-| `P3-T02` | Streaming ASR Worker (GPU) + 4-Layer Hallucination Shield + Live Glossary Bias | `Deep-Focus` | `TODO` | 0 | — | Incremental partial/final clause emission with zero phantom outputs on silence |
+| `P3-T02` | Streaming ASR Worker (GPU) + 4-Layer Hallucination Shield + Live Glossary Bias | `Deep-Focus` | `DONE` | 1 | `savepoint/P3-T02` | Approved; GPU `int8` delta `1.31 GB`, `367–389ms`, 4-layer shield blocked real HVAC phantom, 18/18 PASS |
 | `P3-T03` | Isolated `llama-server` Process Manager & SSE Token-Streaming MT Client | `Deep-Focus` | `TODO` | 0 | — | Windows Job Object cleanup, KV prompt caching, health checks & auto-restart |
 | `P3-T04` | 3-Sentence Sliding Context Manager, Live Glossary Formatter & Clause Chunker | `Standard` | `TODO` | 0 | — | Emits first speakable phrase immediately for overlapped MT→TTS execution |
 | `P3-T05` | Language-Routed CPU TTS Engine (`VieNeu-TTS` VI + `sherpa-onnx` EN/ZH) | `Standard` | `TODO` | 0 | — | 0 MB VRAM streaming synthesis with language switching and adaptive speed hook |

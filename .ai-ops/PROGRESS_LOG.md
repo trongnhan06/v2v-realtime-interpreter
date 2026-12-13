@@ -531,3 +531,40 @@
 - **Việc vừa làm:** Nghiệm thu `P3-T01` (đọc `P3_T01_REPORT.md` + `backend/app/pipeline/{__init__,vad}.py` + kiểm chứng độc lập `python -m pytest` 26/26 PASS trong 2.10 s, regression 111/111 PASS trong 4.34 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`13 / 26` tasks — đúng `50.0%` dự án!**). Streaming Silero VAD khớp tuyệt đối batch (`max_abs_diff = 0.0`), `0.0847 ms`/frame CPU (`0 MB` VRAM), chặn sạch 5/5 clip stress Golden ở cả hai chế độ.
 - **Files đã chạm:** `.ai-ops/reviews/P3_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P3-T01` và giao **`P3-T02`** (`Deep-Focus`).
+
+
+### [2026-12-13 12:51] [GEMINI-NEON] [P3-T01] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P3-T01` tại commit `e53681b` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `5449a55..e53681b`).
+- **Save Point Tag:** `savepoint/P3-T01`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **`13 / 26` tasks (`50.0%` — cán mốc nửa chặng đường dự án!)**, Phase 3 đạt `1/5`.
+
+
+### [2026-12-13 12:52] [GEMINI-NEON] [P3-T02] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Deep-Focus`** `tasks/P3_T02.md`: xây dựng `backend/app/pipeline/asr.py` (`StreamingAsrWorker` GPU `faster-whisper large-v3-turbo int8` khóa cứng `ADR-004` + `HallucinationShield` 4 lớp chống ảo giác VI/EN/ZH + `LocalAgreementTracker` ổn định phụ đề live + `GlossaryBiasFormatter` đổi nóng) kèm unit tests & 1 live RTX 3050 GPU smoke test.
+- **Files đã chạm:** `.ai-ops/tasks/P3_T02.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P3-T02` (`Deep-Focus`).
+
+
+### [2026-12-13 12:53] [DEEPSEEK-V4.1-FLASH] [P3-T02] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp `STATE.json` (`next_actor=DEEPSEEK`, `P3-T02` `Deep-Focus`), `RESUME_CONTEXT.md`, `CONSTITUTION.md`, `MEMORY.md`, log gần nhất và `tasks/P3_T02.md`; xác nhận model `models/asr/faster-whisper-large-v3-turbo` + `faster-whisper 1.2.1` sẵn sàng. Kế hoạch: `backend/app/pipeline/asr.py` (worker GPU + 4-layer shield + LocalAgreement-2 + glossary bias) + `tests/test_pipeline_asr.py`.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: n/a | Latency: n/a
+
+### [2026-12-13 12:57] [DEEPSEEK-V4.1-FLASH] [P3-T02] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `FasterWhisperBackend` (khóa 7 cờ `ADR-004`, `int8`, register CUDA DLL trước import), `StreamingAsrWorker` (lock GPU, hot language/glossary, giữ `commit_timestamp_s`), `HallucinationShield` 4 lớp, `LocalAgreementTracker`, `GlossaryBiasFormatter`; 18 test (17 deterministic + 1 live GPU) PASS; smoke thật: VRAM delta `1306.53 MB`, `vi/en/zh` + `en_05` glossary decode đúng, `stress_01/02` bị chặn.
+- **Files đã chạm:** `backend/app/pipeline/asr.py`, `backend/app/pipeline/__init__.py`, `tests/test_pipeline_asr.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 18/18 pass (+116 regression) | Peak VRAM: +1306.53 MB (peak 1449.53/1700) | ASR: 366.94–389.29 ms (first decode 633.11 ms cold)
+
+### [2026-12-13 13:00] [DEEPSEEK-V4.1-FLASH] [P3-T02] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P3_T02_REPORT.md` (Attempt 1): ASR GPU int8 khóa ADR-004, shield 4 lớp (Layer 1 chặn stress_01 trước GPU; Layer 4 chặn `"Thank you."` của stress_02, vẫn giữ khi nói rõ), LocalAgreement-2 đơn điệu EN/VI/ZH, glossary prompt <= 220 ký tự đổi nóng; chuyển cờ sang Gemini Neon.
+- **Files đã chạm:** `backend/app/pipeline/asr.py`, `backend/app/pipeline/__init__.py`, `tests/test_pipeline_asr.py`, `.ai-ops/reports/P3_T02_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — 0 deviation, 0 blocker
+- **Chỉ số nhanh:** Tests: 18/18 new + 116/116 regression pass | Peak VRAM: +1306.53 MB (`1449.53/1700 MB`) | ASR warm 366.94–389.29 ms | Chuẩn bị chuyển quyền nghiệm thu sang Gemini Neon
+
+
+### [2026-12-13 13:06] [GEMINI-NEON] [P3-T02] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P3-T02` (đọc `P3_T02_REPORT.md` + `backend/app/pipeline/{asr,__init__}.py` + kiểm chứng độc lập `python -m pytest` 18/18 PASS trong 8.85 s gồm live RTX 3050 GPU smoke test, regression 116/116 PASS trong 3.39 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`14 / 26` tasks — `53.8%`). GPU `int8` delta `1306.53 MB`, warm decode `367–389 ms`, Layer 1 chặn silence trước GPU và Layer 4 chặn sạch `"Thank you."` thật trên `stress_02_hvac_hum`.
+- **Files đã chạm:** `.ai-ops/reviews/P3_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P3-T02` và giao **`P3-T03`** (`Deep-Focus`).
