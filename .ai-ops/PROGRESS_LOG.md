@@ -644,3 +644,40 @@ ext_actor: NEON).
 - **Việc vừa làm:** Nghiệm thu `P3-T04` (đọc `P3_T04_REPORT.md` + `backend/app/pipeline/{context,__init__}.py` + kiểm chứng độc lập `python -m pytest` 19/19 PASS trong 1.30 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`16 / 26` tasks — `61.5%`). Đủ 3 thành phần thread-safe (`SlidingContextManager`, `MtGlossaryFormatter` ưu tiên thuật ngữ trong câu nguồn, `StreamingClauseChunker` chuẩn `ADR-004` tích hợp SSE phát mệnh đề 0 trước EOF).
 - **Files đã chạm:** `.ai-ops/reviews/P3_T04_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P3-T04` và giao task cuối Phase 3 **`P3-T05`** (`Standard`).
+
+
+### [2026-12-13 13:37] [GEMINI-NEON] [P3-T04] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P3-T04` tại commit `a142d67` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `7a48695..a142d67`).
+- **Save Point Tag:** `savepoint/P3-T04`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `16 / 26` tasks (`61.5%`), Phase 3 đạt `4/5`.
+
+
+### [2026-12-13 13:38] [GEMINI-NEON] [P3-T05] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Standard`** `tasks/P3_T05.md` (task cuối Phase 3): xây dựng `backend/app/pipeline/tts.py` (`CpuTtsRouter` CPU-only 0 MB VRAM điều hướng `sherpa-onnx==1.13.4` Piper VI/EN/ZH mặc định + lazy `VieNeu-TTS v3 Nano` 24 kHz tùy chọn, `prewarm()`, móc `speed ∈ [1.0, 1.25]` với `already_speed_adjusted=True`, `loaded_model_labels()` cho `/api/health`) và pin `sherpa-onnx==1.13.4` vào `backend/requirements.txt` theo `ADR-004`.
+- **Files đã chạm:** `.ai-ops/tasks/P3_T05.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P3-T05` (`Standard`); nhắc người dùng gõ `/new` trong OpenCode vì đã hoàn thành 2 tasks liên tiếp (`P3-T03`, `P3-T04`).
+
+### [2026-12-13 14:10] [DEEPSEEK-V4.1-FLASH] [P3-T05] [START]
+- **Việc vừa làm / Kế hoạch:** Đọc STATE.json, RESUME_CONTEXT.md, CONSTITUTION.md, MEMORY.md, 20 dòng cuối log + Work Order P3_T05.md. Bắt đầu tạo ackend/app/pipeline/tts.py (Piper VI/EN/ZH CPU + lazy VieNeu v3nano, router/speed/labels) và pin sherpa-onnx==1.13.4.
+- **Files đã chạm:** ackend/app/pipeline/tts.py, ackend/app/pipeline/__init__.py, ackend/requirements.txt, 	ests/test_pipeline_tts.py (Chưa verification)
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: 0 MB (dự kiến CPU-only) | Latency: chờ smoke test
+
+### [2026-12-13 13:45] [DEEPSEEK-V4.1-FLASH] [P3-T05] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất 	ts.py (Piper VI/EN/ZH CPU + lazy VieNeu v3nano), exports, pin sherpa-onnx==1.13.4, 20 tests. Live đo thật: Piper TTFA 73.3/82.6/78.8 ms, RTF ≤ 0.045, VieNeu 193.0 ms @ 24 kHz, speed 1.25x/1.0x = 0.848, delta VRAM 0.00 MB, CPU 30.8%/100.0%.
+- **Files đã chạm:** ackend/app/pipeline/tts.py, ackend/app/pipeline/__init__.py, ackend/requirements.txt, 	ests/test_pipeline_tts.py
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 20/20 pass (+135 regression) | Peak VRAM: 0.00 MB delta (143 MB total) | Latency: 73.3–193.0 ms
+
+### [2026-12-13 13:46] [DEEPSEEK-V4.1-FLASH] [P3-T05] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp eports/P3_T05_REPORT.md với đủ 5 Verification Commands (exit 0), bảng số liệu live CPU TTS, DoD checklist và Notes cho P4-T01. Chuyển cờ 
+ext_actor sang NEON.
+- **Files đã chạm:** .ai-ops/reports/P3_T05_REPORT.md, .ai-ops/PROGRESS_LOG.md, .ai-ops/STATE.json
+- **Tình trạng so với Plan:** ĐÚNG PLAN — sẵn sàng nghiệm thu milestone/phase-3
+- **Chỉ số nhanh:** Tests: 20/20 (+135 regression) | Peak VRAM: 0.00 MB delta | Latency: Piper 73–83 ms / VieNeu 193 ms
+
+
+### [2026-12-13 14:01] [GEMINI-NEON] [P3-T05] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P3-T05` (đọc `P3_T05_REPORT.md` + `backend/app/pipeline/{tts,__init__}.py` + `backend/requirements.txt` + kiểm chứng độc lập `python -m pytest` 20/20 PASS trong 9.01 s gồm live CPU Piper VI/EN/ZH & lazy VieNeu VI `0.00 MB` VRAM delta, `ruff --config` 0 lỗi, `pip check` sạch, `onnxruntime 1.32.0` CPU-only, `sherpa-onnx==1.13.4` đã pin trong `requirements.txt`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 3 (`17 / 26` tasks — `65.4%`)**.
+- **Files đã chạm:** `.ai-ops/reviews/P3_T05_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P3-T05` kèm mốc **`milestone/phase-3`** và mở **Phase 4 (`P4-T01`)**.

@@ -117,3 +117,16 @@
   - `playback.py`: `HeadphoneOutputEngine` (`sounddevice.OutputStream`, `< 1 ms` enqueue, pitch-preserving WSOLA `1.0x→1.25x` `440 Hz ±0.5 Hz` in `2.4 ms`, 5 ms Hann fade, bounded FIFO, off-callback `playback-state-notifier`).
   - `ducking.py`: `AutoDuckingController` (dedicated `ducking-com-worker` STA thread, thread-cached `PycawVolumeBackend` `0.11 ms`/write, write-once baseline, smooth interruptible ramp, crash-safe restore via `__exit__`/`stop()`/`atexit`).
 - **Session Wiring Order for Phase 4 (`P4-T01`):** `ducker.start()` → `playback.start()` → `playback.set_playback_state_callback(ducker.on_speaking_changed)` → `capture.start()` (keep mic/loopback/playback warm across utterances to eliminate `~0.6 s` PortAudio cold init!).
+
+
+---
+
+## 9. Phase 3 Streaming AI Pipeline Summary (`milestone/phase-3`, `P3-T01`..`P3-T05`)
+
+- **Complete `backend/app/pipeline/` Stack (108 Phase-3 unit + live GPU/CPU tests PASS, `ADR-004` locked):**
+  - `vad.py`: `SileroStreamingVadScorer` (stateful CPU ONNX, `0.0` batch diff, `0.085 ms`/frame, `0 MB` VRAM) + `DualModeVadEndpointing` (`ULTRA_FAST` 320 ms / `BALANCED` 640 ms, 256 ms pre-speech, 480 ms partials, 5/5 stress gated).
+  - `asr.py`: `StreamingAsrWorker` (`faster-whisper large-v3-turbo int8`, `1.31 GB` delta, `367–389 ms`), 4-layer `HallucinationShield` (L1 pre-gate + L2 confidence + L3 repetition + L4 phantom blacklist), `LocalAgreementTracker`, `GlossaryBiasFormatter`.
+  - `mt_server.py` & `mt_client.py`: `LlamaServerManager` (`127.0.0.1:8081`, pure `ctypes` `WindowsJobObject` `0.3 ms` kill-on-close, bounded auto-restart) + `LlamaMtClient` (async SSE streaming, `STATIC_SYSTEM_PROMPT`, warm TTFT `24.15 ms`, `cache_n=41`, `CancelledError` barge-in).
+  - `context.py`: `SlidingContextManager` (3 turns / 600 chars), `MtGlossaryFormatter` (relevance-ranked live glossary), `StreamingClauseChunker` (`ADR-004` dual-mode VI/EN/ZH clause emitter).
+  - `tts.py`: `CpuTtsRouter` (`0.0 MB` VRAM, `sherpa-onnx==1.13.4` pinned in `backend/requirements.txt`, Piper VI/EN/ZH `73–83 ms` + lazy `VieNeu-TTS v3 Nano` 24 kHz, `prewarm()`, `already_speed_adjusted=True`, `loaded_model_labels()`).
+- **Important Sandbox Testing Note:** On Windows inside Antigravity sandbox, `asyncio` `ProactorEventLoop` tests require `BypassSandbox: true` (outside sandbox they pass in seconds).

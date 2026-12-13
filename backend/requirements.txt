@@ -35,6 +35,9 @@ nvidia-ml-py>=12.560.0
 faster-whisper>=1.1.0
 ctranslate2>=4.5.0
 onnxruntime>=1.20.0
+# sherpa-onnx runs the CPU-only Piper VITS voices for the TTS stage. It is pinned
+# to 1.13.4 because 2.0.x dropped espeak-ng and breaks Piper tokenization (ADR-004).
+sherpa-onnx==1.13.4
 huggingface-hub>=0.26.0
 nvidia-cublas-cu12>=12.4,<13.0
 nvidia-cudnn-cu12>=9.0,<10.0

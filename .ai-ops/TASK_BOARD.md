@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `16 / 26` tasks completed (`61.5%`) — Phase 0, 1 & 2 DONE, Phase 3 in progress (`4/5`)
+> **Progress:** `17 / 26` tasks completed (`65.4%`) — Phase 0, 1, 2 & 3 DONE (`milestone/phase-3`), opening Phase 4
 
 ---
 
@@ -39,7 +39,7 @@
 
 ---
 
-## Phase 3 — Streaming AI Pipeline Modules (5 Tasks)
+## Phase 3 — Streaming AI Pipeline Modules (5 Tasks — DONE)
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
@@ -47,7 +47,7 @@
 | `P3-T02` | Streaming ASR Worker (GPU) + 4-Layer Hallucination Shield + Live Glossary Bias | `Deep-Focus` | `DONE` | 1 | `savepoint/P3-T02` | Approved; GPU `int8` delta `1.31 GB`, `367–389ms`, 4-layer shield blocked real HVAC phantom, 18/18 PASS |
 | `P3-T03` | Isolated `llama-server` Process Manager & SSE Token-Streaming MT Client | `Deep-Focus` | `DONE` | 1 | `savepoint/P3-T03` | Approved; Win32 Job Object (`0.3ms` kill), live `:8081` delta `1.29 GB`, warm TTFT `24.15ms` (`cache_n=41`), 25/25 PASS |
 | `P3-T04` | 3-Sentence Sliding Context Manager, Live Glossary Formatter & Clause Chunker | `Standard` | `DONE` | 1 | `savepoint/P3-T04` | Approved; 3-turn context, relevance-ranked glossary, `ADR-004` dual-mode chunker + SSE integration, 19/19 PASS |
-| `P3-T05` | Language-Routed CPU TTS Engine (`VieNeu-TTS` VI + `sherpa-onnx` EN/ZH) | `Standard` | `TODO` | 0 | — | 0 MB VRAM streaming synthesis with language switching and adaptive speed hook |
+| `P3-T05` | Language-Routed CPU TTS Engine (`VieNeu-TTS` VI + `sherpa-onnx` EN/ZH) | `Standard` | `DONE` | 1 | `savepoint/P3-T05` | Approved (`milestone/phase-3`); 0.0 MB VRAM, Piper 73–83ms + lazy VieNeu 24kHz, `sherpa-onnx==1.13.4` pinned, 20/20 PASS |
 
 ---
 

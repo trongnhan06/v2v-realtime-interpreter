@@ -1,0 +1,839 @@
+"""Language-routed CPU speech synthesis for the streaming pipeline (``P3-T05``).
+
+``ADR-004`` locks the TTS stage to **0 MB of VRAM**: three ``sherpa-onnx`` Piper
+VITS voices (``sherpa-onnx==1.13.4``) cover Vietnamese, English and Chinese and
+run on the CPU, while the optional ``VieNeu-TTS v3 Nano`` engine gives Vietnamese
+a more natural 24 kHz voice and is only loaded when the user asks for it.
+
+The module exposes:
+
+* :class:`SherpaPiperBackend` -- one Piper voice with streaming callback support
+  so the first audio chunk can enter playback before synthesis finishes.
+* :class:`VieNeuViBackend` -- a lazy, isolated Vietnamese backend; its runtime
+  lives under ``models/tts/vieneu/runtime`` and must stay on the CPU provider.
+* :class:`CpuTtsRouter` -- validates the target language, clamps the adaptive
+  playback speed to ``[1.0, 1.25]``, routes to the right backend under a
+  per-language lock and returns a :class:`TtsSynthesisResult` whose audio can be
+  handed straight to ``HeadphoneOutputEngine.enqueue(...,
+  already_speed_adjusted=True)`` without a second WSOLA pass.
+"""
+
+from __future__ import annotations
+
+import gc
+import logging
+import math
+import sys
+import threading
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final, Literal, Protocol, Self
+
+import numpy as np
+
+from app.audio.playback import MAX_SPEED_FACTOR, MIN_SPEED_FACTOR
+from app.audio.ring_buffer import compute_rms_dbfs
+from app.core.schemas import LanguageCode
+
+_LOGGER = logging.getLogger(__name__)
+
+DEFAULT_TTS_NUM_THREADS: Final[int] = 4
+_REPO_ROOT_DEPTH: Final[int] = 3
+DEFAULT_TTS_MODELS_DIR: Final[Path] = (
+    Path(__file__).resolve().parents[_REPO_ROOT_DEPTH] / "models" / "tts"
+)
+DEFAULT_VIENEU_RUNTIME_DIR: Final[Path] = DEFAULT_TTS_MODELS_DIR / "vieneu" / "runtime"
+DEFAULT_VIENEU_VOICE: Final[str] = "Minh Quân"
+DEFAULT_VIENEU_STEPS: Final[int] = 4
+SUPPORTED_TTS_LANGS: Final[tuple[str, ...]] = ("vi", "en", "zh")
+
+VI_VOICE_PIPER: Final[str] = "piper"
+VI_VOICE_VIENEU: Final[str] = "vieneu"
+ViVoiceEngine = Literal["piper", "vieneu"]
+
+ENGINE_SHERPA_PIPER: Final[str] = "sherpa_piper"
+ENGINE_VIENEU: Final[str] = "vieneu_v3nano"
+
+PIPER_VI_DIRNAME: Final[str] = "vits-piper-vi_VN-vais1000-medium"
+PIPER_EN_DIRNAME: Final[str] = "vits-piper-en_US-lessac-medium"
+PIPER_ZH_DIRNAME: Final[str] = "vits-piper-zh_CN-huayan-medium"
+
+_PREWARM_PHRASES: Final[dict[str, str]] = {
+    "vi": "Xin chào.",
+    "en": "Hello.",
+    "zh": "你好。",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class _PiperVoice:
+    """Static description of one Piper VITS voice shipped under ``models/tts``."""
+
+    dirname: str
+    model_file: str
+    voice_name: str
+
+
+_PIPER_VOICES: Final[dict[str, _PiperVoice]] = {
+    "vi": _PiperVoice(
+        dirname=PIPER_VI_DIRNAME,
+        model_file="vi_VN-vais1000-medium.onnx",
+        voice_name="vi_VN-vais1000-medium",
+    ),
+    "en": _PiperVoice(
+        dirname=PIPER_EN_DIRNAME,
+        model_file="en_US-lessac-medium.onnx",
+        voice_name="en_US-lessac-medium",
+    ),
+    "zh": _PiperVoice(
+        dirname=PIPER_ZH_DIRNAME,
+        model_file="zh_CN-huayan-medium.onnx",
+        voice_name="zh_CN-huayan-medium",
+    ),
+}
+
+
+class TtsSynthesisError(RuntimeError):
+    """Raised when a voice backend cannot load a model or synthesize speech."""
+
+
+@dataclass(frozen=True, slots=True)
+class TtsSynthesisResult:
+    """One synthesised utterance plus the telemetry the orchestrator needs."""
+
+    samples: np.ndarray
+    sample_rate_hz: int
+    target_lang: str
+    engine_name: str
+    voice_name: str
+    applied_speed: float
+    already_speed_adjusted: bool
+    ttfa_ms: float
+    total_synth_ms: float
+    audio_duration_sec: float
+    rtf: float
+    chunks_count: int
+    rms_dbfs: float
+    clipped_fraction: float
+
+
+@dataclass(frozen=True, slots=True)
+class TtsStats:
+    """Thread-safe snapshot of router state for telemetry and ``/api/health``."""
+
+    loaded_languages: tuple[str, ...]
+    vi_voice_engine: ViVoiceEngine
+    num_threads: int
+    syntheses_completed: int
+    syntheses_failed: int
+    last_ttfa_ms: float
+    last_rtf: float
+    prewarmed: bool
+
+
+class TtsVoiceBackend(Protocol):
+    """Structural contract every CPU voice backend must satisfy."""
+
+    engine_name: str
+    voice_name: str
+    sample_rate_hz: int
+    is_loaded: bool
+
+    def load(self) -> None: ...
+
+    def unload(self) -> None: ...
+
+    def synthesize(
+        self,
+        text: str,
+        *,
+        speed: float = 1.0,
+        on_chunk: Callable[[np.ndarray, int], None] | None = None,
+    ) -> TtsSynthesisResult: ...
+
+
+def _require_target_lang(target_lang: LanguageCode | str) -> str:
+    value = target_lang.value if isinstance(target_lang, LanguageCode) else str(target_lang)
+    value = value.strip().lower()
+    if value not in SUPPORTED_TTS_LANGS:
+        raise ValueError(
+            f"Unsupported TTS target language {target_lang!r}; "
+            f"expected one of {list(SUPPORTED_TTS_LANGS)}"
+        )
+    return value
+
+
+def _require_vi_voice_engine(engine: ViVoiceEngine | str) -> ViVoiceEngine:
+    value = str(engine).strip().lower()
+    if value not in (VI_VOICE_PIPER, VI_VOICE_VIENEU):
+        raise ValueError(
+            f"Unsupported vi_voice_engine {engine!r}; expected {VI_VOICE_PIPER!r} "
+            f"or {VI_VOICE_VIENEU!r}"
+        )
+    return value  # type: ignore[return-value]  # validated Literal member
+
+
+def _clamp_speed(speed: float) -> float:
+    value = float(speed)
+    if not math.isfinite(value):
+        raise ValueError(f"TTS speed must be finite, got {speed!r}")
+    return min(max(value, MIN_SPEED_FACTOR), MAX_SPEED_FACTOR)
+
+
+def _prepare_samples(raw: np.ndarray) -> tuple[np.ndarray, float, int]:
+    """Return ``(float32 mono contiguous, clipped fraction, sample count)``."""
+    array = np.asarray(raw, dtype=np.float32).reshape(-1)
+    if array.size == 0:
+        return np.zeros(0, dtype=np.float32), 0.0, 0
+    magnitude = np.abs(array)
+    clipped_fraction = float(np.mean(magnitude > 1.0))
+    clipped = np.clip(np.nan_to_num(array, nan=0.0, posinf=1.0, neginf=-1.0), -1.0, 1.0)
+    return np.ascontiguousarray(clipped, dtype=np.float32), clipped_fraction, int(clipped.size)
+
+
+def _tts_result(
+    *,
+    samples: np.ndarray,
+    clipped_fraction: float,
+    sample_rate_hz: int,
+    target_lang: str,
+    engine_name: str,
+    voice_name: str,
+    applied_speed: float,
+    ttfa_ms: float,
+    total_synth_ms: float,
+    chunks_count: int,
+) -> TtsSynthesisResult:
+    if sample_rate_hz <= 0:
+        raise TtsSynthesisError(f"Invalid sample rate reported by {engine_name}: {sample_rate_hz}")
+    duration = samples.size / float(sample_rate_hz)
+    rtf = (total_synth_ms / 1000.0) / duration if duration > 0.0 else math.inf
+    return TtsSynthesisResult(
+        samples=samples,
+        sample_rate_hz=sample_rate_hz,
+        target_lang=target_lang,
+        engine_name=engine_name,
+        voice_name=voice_name,
+        applied_speed=applied_speed,
+        already_speed_adjusted=True,
+        ttfa_ms=float(ttfa_ms),
+        total_synth_ms=float(total_synth_ms),
+        audio_duration_sec=duration,
+        rtf=float(rtf),
+        chunks_count=int(chunks_count),
+        rms_dbfs=compute_rms_dbfs(samples),
+        clipped_fraction=clipped_fraction,
+    )
+
+
+class SherpaPiperBackend:
+    """One ``sherpa-onnx`` Piper VITS voice running on the CPU provider."""
+
+    def __init__(
+        self,
+        *,
+        model_dir: Path,
+        model_file: str,
+        language: str,
+        voice_name: str,
+        num_threads: int = DEFAULT_TTS_NUM_THREADS,
+        sid: int = 0,
+    ) -> None:
+        if language not in SUPPORTED_TTS_LANGS:
+            raise ValueError(f"Unsupported Piper language {language!r}")
+        if num_threads < 1:
+            raise ValueError(f"num_threads must be positive, got {num_threads}")
+        if sid < 0:
+            raise ValueError(f"sid must not be negative, got {sid}")
+        self._model_dir = Path(model_dir)
+        self._model_file = model_file
+        self._language = language
+        self._voice_name = voice_name
+        self._num_threads = int(num_threads)
+        self._sid = int(sid)
+        self._tts: object | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def engine_name(self) -> str:
+        return ENGINE_SHERPA_PIPER
+
+    @property
+    def voice_name(self) -> str:
+        return self._voice_name
+
+    @property
+    def sample_rate_hz(self) -> int:
+        with self._lock:
+            if self._tts is None:
+                raise TtsSynthesisError("SherpaPiperBackend is not loaded")
+            return int(self._tts.sample_rate)  # type: ignore[attr-defined]
+
+    @property
+    def language(self) -> str:
+        return self._language
+
+    @property
+    def is_loaded(self) -> bool:
+        with self._lock:
+            return self._tts is not None
+
+    def load(self) -> None:
+        """Validate the model files and build ``OfflineTts`` once (idempotent)."""
+        with self._lock:
+            if self._tts is not None:
+                return
+            model_path = self._model_dir / self._model_file
+            tokens_path = self._model_dir / "tokens.txt"
+            data_dir = self._model_dir / "espeak-ng-data"
+            missing = [
+                str(path)
+                for path in (model_path, tokens_path, data_dir)
+                if not path.exists()
+            ]
+            if missing:
+                raise TtsSynthesisError(
+                    f"Piper voice {self._voice_name} is missing model assets: {missing}"
+                )
+            try:
+                import sherpa_onnx
+            except ImportError as exc:  # pragma: no cover - dependency is pinned in requirements
+                raise TtsSynthesisError(
+                    "sherpa-onnx is not installed; install sherpa-onnx==1.13.4"
+                ) from exc
+
+            vits = sherpa_onnx.OfflineTtsVitsModelConfig(
+                model=str(model_path),
+                tokens=str(tokens_path),
+                data_dir=str(data_dir),
+            )
+            model_config = sherpa_onnx.OfflineTtsModelConfig(
+                vits=vits,
+                num_threads=self._num_threads,
+                provider="cpu",
+            )
+            config = sherpa_onnx.OfflineTtsConfig(model=model_config, max_num_sentences=1)
+            if not config.validate():
+                raise TtsSynthesisError(
+                    f"Invalid sherpa-onnx configuration for voice {self._voice_name}"
+                )
+            self._tts = sherpa_onnx.OfflineTts(config)
+            _LOGGER.info(
+                "Loaded CPU Piper voice %s (%s, %d threads)",
+                self._voice_name,
+                self._language,
+                self._num_threads,
+            )
+
+    def unload(self) -> None:
+        """Drop the ONNX session and collect garbage (idempotent)."""
+        with self._lock:
+            if self._tts is None:
+                return
+            self._tts = None
+        gc.collect()
+
+    def synthesize(
+        self,
+        text: str,
+        *,
+        speed: float = 1.0,
+        on_chunk: Callable[[np.ndarray, int], None] | None = None,
+    ) -> TtsSynthesisResult:
+        """Synthesize ``text`` and stream chunks to ``on_chunk`` as they appear."""
+        cleaned = text.strip()
+        if not cleaned:
+            raise ValueError("TTS text must not be empty")
+        applied_speed = _clamp_speed(speed)
+        with self._lock:
+            tts = self._tts
+            if tts is None:
+                raise TtsSynthesisError(
+                    f"SherpaPiperBackend {self._voice_name} is not loaded; call load() first"
+                )
+
+            started = time.perf_counter()
+            first_chunk_ms: float | None = None
+            chunks_count = 0
+            sample_rate_hz = int(tts.sample_rate)  # type: ignore[attr-defined]
+
+            def _callback(chunk: np.ndarray, _progress: float) -> int:
+                nonlocal first_chunk_ms, chunks_count
+                prepared, _, count = _prepare_samples(chunk)
+                if count == 0:
+                    return 1
+                if first_chunk_ms is None:
+                    first_chunk_ms = (time.perf_counter() - started) * 1000.0
+                chunks_count += 1
+                if on_chunk is not None:
+                    try:
+                        on_chunk(prepared, sample_rate_hz)
+                    except Exception:  # noqa: BLE001 - never let Python raise through the C callback
+                        _LOGGER.exception(
+                            "TTS on_chunk callback failed for voice %s", self._voice_name
+                        )
+                return 1
+
+            try:
+                generated = tts.generate(  # type: ignore[attr-defined]
+                    cleaned,
+                    sid=self._sid,
+                    speed=applied_speed,
+                    callback=_callback,
+                )
+            except Exception as exc:
+                raise TtsSynthesisError(
+                    f"sherpa-onnx Piper synthesis failed for {self._voice_name}: {exc}"
+                ) from exc
+            total_ms = (time.perf_counter() - started) * 1000.0
+
+        samples, clipped_fraction, _ = _prepare_samples(np.asarray(generated.samples))
+        if samples.size == 0:
+            raise TtsSynthesisError(
+                f"Piper voice {self._voice_name} produced no audio for {cleaned!r}"
+            )
+        ttfa_ms = first_chunk_ms if first_chunk_ms is not None else total_ms
+        return _tts_result(
+            samples=samples,
+            clipped_fraction=clipped_fraction,
+            sample_rate_hz=int(generated.sample_rate),
+            target_lang=self._language,
+            engine_name=self.engine_name,
+            voice_name=self._voice_name,
+            applied_speed=applied_speed,
+            ttfa_ms=ttfa_ms,
+            total_synth_ms=total_ms,
+            chunks_count=max(chunks_count, 1),
+        )
+
+
+class VieNeuViBackend:
+    """Lazy Vietnamese voice backed by the isolated ``VieNeu-TTS v3 Nano`` runtime."""
+
+    def __init__(
+        self,
+        *,
+        runtime_dir: Path,
+        voice_name: str = DEFAULT_VIENEU_VOICE,
+        steps: int = DEFAULT_VIENEU_STEPS,
+        num_threads: int = DEFAULT_TTS_NUM_THREADS,
+    ) -> None:
+        if not voice_name.strip():
+            raise ValueError("VieNeu voice name must not be empty")
+        if steps < 1:
+            raise ValueError(f"steps must be positive, got {steps}")
+        if num_threads < 1:
+            raise ValueError(f"num_threads must be positive, got {num_threads}")
+        self._runtime_dir = Path(runtime_dir)
+        self._voice_name = voice_name
+        self._steps = int(steps)
+        self._num_threads = int(num_threads)
+        self._engine: object | None = None
+        self._sample_rate_hz = 0
+        self._lock = threading.Lock()
+
+    @property
+    def engine_name(self) -> str:
+        return ENGINE_VIENEU
+
+    @property
+    def voice_name(self) -> str:
+        return self._voice_name
+
+    @property
+    def sample_rate_hz(self) -> int:
+        with self._lock:
+            if self._engine is None:
+                raise TtsSynthesisError("VieNeuViBackend is not loaded")
+            return self._sample_rate_hz
+
+    @property
+    def steps(self) -> int:
+        return self._steps
+
+    @property
+    def is_loaded(self) -> bool:
+        with self._lock:
+            return self._engine is not None
+
+    def load(self) -> None:
+        """Import the isolated runtime and build the CPU engine once (idempotent)."""
+        with self._lock:
+            if self._engine is not None:
+                return
+            if not (self._runtime_dir / "vieneu" / "__init__.py").is_file():
+                raise TtsSynthesisError(
+                    f"VieNeu runtime not found under {self._runtime_dir}"
+                )
+            self._assert_cpu_only_onnxruntime()
+            runtime = str(self._runtime_dir)
+            if runtime not in sys.path:
+                sys.path.insert(0, runtime)
+            try:
+                import vieneu
+            except ImportError as exc:
+                raise TtsSynthesisError(
+                    f"Cannot import vieneu from {self._runtime_dir}: {exc}"
+                ) from exc
+            try:
+                engine = vieneu.Vieneu(
+                    mode="v3nano",
+                    threads=self._num_threads,
+                    steps=self._steps,
+                )
+            except Exception as exc:
+                raise TtsSynthesisError(f"Failed to build VieNeu v3nano engine: {exc}") from exc
+            sample_rate = int(engine.sample_rate)
+            if sample_rate <= 0:
+                raise TtsSynthesisError(f"VieNeu reported an invalid sample rate: {sample_rate}")
+            self._engine = engine
+            self._sample_rate_hz = sample_rate
+            _LOGGER.info(
+                "Loaded VieNeu v3nano voice %s at %d Hz (%d ONNX threads)",
+                self._voice_name,
+                sample_rate,
+                self._num_threads,
+            )
+
+    @staticmethod
+    def _assert_cpu_only_onnxruntime() -> None:
+        try:
+            import onnxruntime
+        except ImportError as exc:  # pragma: no cover - dependency is pinned in requirements
+            raise TtsSynthesisError("onnxruntime is not installed") from exc
+        gpu_providers = [
+            provider
+            for provider in onnxruntime.get_available_providers()
+            if "CUDA" in provider or "TensorRT" in provider
+        ]
+        if gpu_providers:
+            raise TtsSynthesisError(
+                "VieNeu must run on the CPU, but onnxruntime exposes GPU providers: "
+                f"{gpu_providers}; reinstall the CPU-only onnxruntime build"
+            )
+
+    def unload(self) -> None:
+        """Release the engine reference and collect garbage (idempotent)."""
+        with self._lock:
+            if self._engine is None:
+                return
+            self._engine = None
+            self._sample_rate_hz = 0
+        gc.collect()
+
+    def synthesize(
+        self,
+        text: str,
+        *,
+        speed: float = 1.0,
+        on_chunk: Callable[[np.ndarray, int], None] | None = None,
+    ) -> TtsSynthesisResult:
+        """Synthesize Vietnamese single-shot through ``VieNeu.infer``."""
+        cleaned = text.strip()
+        if not cleaned:
+            raise ValueError("TTS text must not be empty")
+        applied_speed = _clamp_speed(speed)
+        with self._lock:
+            engine = self._engine
+            if engine is None:
+                raise TtsSynthesisError("VieNeuViBackend is not loaded; call load() first")
+            sample_rate_hz = self._sample_rate_hz
+            started = time.perf_counter()
+            try:
+                raw = engine.infer(
+                    cleaned,
+                    voice=self._voice_name,
+                    speed=applied_speed,
+                    apply_watermark=False,
+                )
+            except Exception as exc:
+                raise TtsSynthesisError(f"VieNeu synthesis failed: {exc}") from exc
+            total_ms = (time.perf_counter() - started) * 1000.0
+
+        samples, clipped_fraction, _ = _prepare_samples(np.asarray(raw))
+        if samples.size == 0:
+            raise TtsSynthesisError(f"VieNeu produced no audio for {cleaned!r}")
+        if on_chunk is not None:
+            try:
+                on_chunk(samples, sample_rate_hz)
+            except Exception:  # noqa: BLE001 - consumer failures must not kill the router
+                _LOGGER.exception("VieNeu on_chunk callback failed")
+        return _tts_result(
+            samples=samples,
+            clipped_fraction=clipped_fraction,
+            sample_rate_hz=sample_rate_hz,
+            target_lang="vi",
+            engine_name=self.engine_name,
+            voice_name=self._voice_name,
+            applied_speed=applied_speed,
+            ttfa_ms=total_ms,
+            total_synth_ms=total_ms,
+            chunks_count=1,
+        )
+
+
+class CpuTtsRouter:
+    """Route target languages to warmed CPU voices with adaptive-speed support."""
+
+    def __init__(
+        self,
+        *,
+        models_dir: Path | None = None,
+        vi_voice_engine: ViVoiceEngine = VI_VOICE_PIPER,
+        num_threads: int = DEFAULT_TTS_NUM_THREADS,
+        backends: Mapping[str, TtsVoiceBackend] | None = None,
+        vieneu_backend: TtsVoiceBackend | None = None,
+    ) -> None:
+        if num_threads < 1:
+            raise ValueError(f"num_threads must be positive, got {num_threads}")
+        self._models_dir = DEFAULT_TTS_MODELS_DIR if models_dir is None else Path(models_dir)
+        self._num_threads = int(num_threads)
+        self._vi_voice_engine = _require_vi_voice_engine(vi_voice_engine)
+        if backends is None:
+            self._backends: dict[str, TtsVoiceBackend] = {
+                lang: self._build_piper_backend(lang) for lang in SUPPORTED_TTS_LANGS
+            }
+        else:
+            missing = sorted(set(SUPPORTED_TTS_LANGS) - set(backends))
+            if missing:
+                raise ValueError(f"Missing TTS backends for languages: {missing}")
+            self._backends = {lang: backends[lang] for lang in SUPPORTED_TTS_LANGS}
+        self._vieneu: TtsVoiceBackend = (
+            vieneu_backend
+            if vieneu_backend is not None
+            else VieNeuViBackend(
+                runtime_dir=self._models_dir / "vieneu" / "runtime",
+                num_threads=self._num_threads,
+            )
+        )
+        self._lock = threading.Lock()
+        self._language_locks: dict[str, threading.Lock] = {
+            lang: threading.Lock() for lang in SUPPORTED_TTS_LANGS
+        }
+        self._loaded: set[str] = set()
+        self._completed = 0
+        self._failed = 0
+        self._last_ttfa_ms = 0.0
+        self._last_rtf = 0.0
+        self._prewarmed = False
+
+    # ------------------------------------------------------------- properties
+
+    @property
+    def vi_voice_engine(self) -> ViVoiceEngine:
+        with self._lock:
+            return self._vi_voice_engine
+
+    @property
+    def num_threads(self) -> int:
+        return self._num_threads
+
+    @property
+    def models_dir(self) -> Path:
+        return self._models_dir
+
+    def _build_piper_backend(self, language: str) -> SherpaPiperBackend:
+        voice = _PIPER_VOICES[language]
+        return SherpaPiperBackend(
+            model_dir=self._models_dir / voice.dirname,
+            model_file=voice.model_file,
+            language=language,
+            voice_name=voice.voice_name,
+            num_threads=self._num_threads,
+        )
+
+    def _select_backend_locked(self, language: str) -> TtsVoiceBackend:
+        if language == "vi" and self._vi_voice_engine == VI_VOICE_VIENEU:
+            return self._vieneu
+        return self._backends[language]
+
+    # ----------------------------------------------------------- lifecycle
+
+    def load(self, languages: Sequence[str] = SUPPORTED_TTS_LANGS) -> None:
+        """Load the requested Piper voices; load VieNeu only when it is selected."""
+        requested = tuple(dict.fromkeys(str(lang).strip().lower() for lang in languages))
+        invalid = [lang for lang in requested if lang not in SUPPORTED_TTS_LANGS]
+        if not requested:
+            raise ValueError("At least one TTS language must be requested")
+        if invalid:
+            raise ValueError(
+                f"Unsupported TTS languages {invalid}; expected subset of "
+                f"{list(SUPPORTED_TTS_LANGS)}"
+            )
+        with self._lock:
+            for language in requested:
+                backend = self._select_backend_locked(language)
+                if not backend.is_loaded:
+                    backend.load()
+                self._loaded.add(language)
+            if (
+                "vi" in requested
+                and self._vi_voice_engine == VI_VOICE_VIENEU
+                and not self._vieneu.is_loaded
+            ):
+                self._vieneu.load()
+
+    def unload(self) -> None:
+        """Unload every backend (idempotent) and reset readiness flags."""
+        with self._lock:
+            backends = list(self._backends.values()) + [self._vieneu]
+            self._loaded.clear()
+            self._prewarmed = False
+        seen: set[int] = set()
+        for backend in backends:
+            if id(backend) in seen:
+                continue
+            seen.add(id(backend))
+            backend.unload()
+
+    def prewarm(self) -> None:
+        """Synthesize one tiny phrase per loaded voice to remove ONNX cold start."""
+        with self._lock:
+            languages = tuple(sorted(self._loaded))
+            voices: list[tuple[str, TtsVoiceBackend, str]] = []
+            for language in languages:
+                voices.append((language, self._select_backend_locked(language), language))
+            if (
+                "vi" in languages
+                and self._vi_voice_engine == VI_VOICE_VIENEU
+                and self._vieneu.is_loaded
+            ):
+                voices.append(("vi", self._vieneu, "vi"))
+        for label, backend, language in voices:
+            try:
+                backend.synthesize(_PREWARM_PHRASES[language], speed=1.0)
+            except (TtsSynthesisError, ValueError) as exc:
+                raise TtsSynthesisError(
+                    f"TTS prewarm failed for {label}/{backend.engine_name}: {exc}"
+                ) from exc
+        with self._lock:
+            self._prewarmed = True
+
+    def set_vi_voice_engine(self, engine: ViVoiceEngine) -> None:
+        """Hot-swap the Vietnamese voice; lazy-load VieNeu when already running."""
+        value = _require_vi_voice_engine(engine)
+        with self._lock:
+            self._vi_voice_engine = value
+            if (
+                value == VI_VOICE_VIENEU
+                and "vi" in self._loaded
+                and not self._vieneu.is_loaded
+            ):
+                self._vieneu.load()
+
+    # ------------------------------------------------------------ synthesis
+
+    def synthesize(
+        self,
+        text: str,
+        target_lang: LanguageCode | str,
+        *,
+        speed: float = 1.0,
+        on_chunk: Callable[[np.ndarray, int], None] | None = None,
+    ) -> TtsSynthesisResult:
+        """Synthesize ``text`` in ``target_lang`` at a clamped adaptive speed."""
+        cleaned = text.strip()
+        if not cleaned:
+            raise ValueError("TTS text must not be empty")
+        language = _require_target_lang(target_lang)
+        applied_speed = _clamp_speed(speed)
+
+        with self._lock:
+            backend = self._select_backend_locked(language)
+        if not backend.is_loaded:
+            with self._lock:
+                backend = self._select_backend_locked(language)
+                if not backend.is_loaded:
+                    backend.load()
+                    self._loaded.add(language)
+
+        try:
+            with self._language_locks[language]:
+                result = backend.synthesize(cleaned, speed=applied_speed, on_chunk=on_chunk)
+        except Exception as exc:
+            with self._lock:
+                self._failed += 1
+            if isinstance(exc, (TtsSynthesisError, ValueError)):
+                raise
+            raise TtsSynthesisError(
+                f"TTS synthesis failed in {backend.engine_name} for {language}: {exc}"
+            ) from exc
+
+        with self._lock:
+            self._completed += 1
+            self._last_ttfa_ms = result.ttfa_ms
+            self._last_rtf = result.rtf
+        return result
+
+    # -------------------------------------------------------------- telemetry
+
+    def loaded_model_labels(self) -> tuple[str | None, str | None]:
+        """Return ``(ttsVi, ttsEnZh)`` labels for ``LoadedModelsDto``."""
+        with self._lock:
+            loaded = set(self._loaded)
+            engine = self._vi_voice_engine
+            vieneu_loaded = self._vieneu.is_loaded
+            piper_vi = self._backends["vi"].voice_name
+            piper_en = self._backends["en"].voice_name
+            piper_zh = self._backends["zh"].voice_name
+
+        if "vi" not in loaded:
+            tts_vi: str | None = None
+        elif engine == VI_VOICE_VIENEU and vieneu_loaded:
+            tts_vi = f"{ENGINE_VIENEU}:{DEFAULT_VIENEU_VOICE}"
+        else:
+            tts_vi = f"{ENGINE_SHERPA_PIPER}:{piper_vi}"
+
+        en_zh_parts: list[str] = []
+        if "en" in loaded:
+            en_zh_parts.append(piper_en)
+        if "zh" in loaded:
+            en_zh_parts.append(piper_zh)
+        tts_en_zh = (
+            f"{ENGINE_SHERPA_PIPER}:" + "+".join(en_zh_parts) if en_zh_parts else None
+        )
+        return tts_vi, tts_en_zh
+
+    def stats(self) -> TtsStats:
+        with self._lock:
+            return TtsStats(
+                loaded_languages=tuple(sorted(self._loaded)),
+                vi_voice_engine=self._vi_voice_engine,
+                num_threads=self._num_threads,
+                syntheses_completed=self._completed,
+                syntheses_failed=self._failed,
+                last_ttfa_ms=self._last_ttfa_ms,
+                last_rtf=self._last_rtf,
+                prewarmed=self._prewarmed,
+            )
+
+    # ------------------------------------------------------------- context
+
+    def __enter__(self) -> Self:
+        self.load()
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.unload()
+
+
+__all__ = [
+    "DEFAULT_TTS_MODELS_DIR",
+    "DEFAULT_TTS_NUM_THREADS",
+    "DEFAULT_VIENEU_RUNTIME_DIR",
+    "DEFAULT_VIENEU_STEPS",
+    "DEFAULT_VIENEU_VOICE",
+    "ENGINE_SHERPA_PIPER",
+    "ENGINE_VIENEU",
+    "SUPPORTED_TTS_LANGS",
+    "CpuTtsRouter",
+    "SherpaPiperBackend",
+    "TtsStats",
+    "TtsSynthesisError",
+    "TtsSynthesisResult",
+    "TtsVoiceBackend",
+    "ViVoiceEngine",
+    "VieNeuViBackend",
+]

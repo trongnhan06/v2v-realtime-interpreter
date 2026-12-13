@@ -1,12 +1,9 @@
 # RESUME CONTEXT — Realtime V2V Interpreter (`D:\BTL`)
 
-- **Trạng thái hiện tại:** `RUNNING` (`P3-T03` DONE & synced `savepoint/P3-T03` @ `7a48695`; đang giao **`P3-T04` `Standard`** cho `DEEPSEEK`)
-- **Save Point gần nhất:** `savepoint/P3-T03` (`7a48695`, GitHub synced: `true`)
-- **Phase / Task hiện hành:** `P3` / **`P3-T04`** (`ASSIGNED`, Attempt 1, Complexity: **`Standard`**) — Tiến độ: **`15 / 26` (`57.7%`)**
+- **Trạng thái hiện tại:** `RUNNING` (`P3-T05` APPROVED — chuẩn bị Save Point `savepoint/P3-T05` + `milestone/phase-3` & mở Phase 4 `P4-T01`)
+- **Save Point gần nhất:** `savepoint/P3-T05` (`milestone/phase-3`)
+- **Phase / Task hiện hành:** `P3` DONE (`5/5`, `17/26` — `65.4%`) → mở **Phase 4 (`P4-T01`)**
 - **Worker đang thực thi:** `DEEPSEEK` (**DeepSeek V4.1 Flash trên OpenCode**)
-- **Thành quả Phase 3 (`3 / 5` DONE):**
-  - `P3-T01` (`DONE`): `vad.py` — stateful CPU Silero VAD v5 (`0.0` diff, `0.085 ms`/frame, 26/26 PASS).
-  - `P3-T02` (`DONE`): `asr.py` — GPU `faster-whisper large-v3-turbo int8` + 4-layer `HallucinationShield` (18/18 PASS).
-  - `P3-T03` (`DONE`): `mt_server.py` (Win32 Job Object `0.3 ms` kill) + `mt_client.py` (SSE `24.15 ms` warm TTFT, `cache_n=41`, 25/25 PASS).
+- **Các Tầng Đã Hoàn Tất:** Phase 0 (`milestone/phase-0`), Phase 1 (`milestone/phase-1`, `ADR-004`), Phase 2 (`milestone/phase-2`: Audio layer), Phase 3 (`milestone/phase-3`: VAD + ASR + MT Server/Client + Context/Chunker + CPU TTS Router).
 - **Bước kế tiếp ngay khi `RESUME` / `next`:**
-  - DeepSeek V4.1 Flash (Complexity **`Standard`**) thực thi [P3_T04.md](file:///D:/BTL/.ai-ops/tasks/P3_T04.md): `backend/app/pipeline/context.py` (`SlidingContextManager` + `MtGlossaryFormatter` + `StreamingClauseChunker`) + `tests/test_pipeline_context.py`.
+  - DeepSeek V4.1 Flash (**mở phiên OpenCode mới `/new`** tại ranh giới Phase 3 → Phase 4, Complexity **`Deep-Focus`**) thực thi **`P4-T01`**: 3-Stage Overlapped Async Pipeline Orchestrator with Backpressure & Cancellation (`backend/app/orchestrator/pipeline_orchestrator.py`).
