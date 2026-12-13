@@ -18,6 +18,11 @@ public sealed class GlossaryDrawerController
     private const string InvalidIndexError = "Thuật ngữ cần xóa không còn tồn tại trong danh sách.";
     private const string NoValidLinesError =
         "Không tìm thấy dòng thuật ngữ hợp lệ. Hãy dùng dạng \"nguồn = đích\" hoặc \"nguồn => đích\".";
+    private const string NoProperNounsError =
+        "Không tìm thấy tên riêng hợp lệ. Hãy nhập các tên cách nhau bởi dấu phẩy hoặc xuống dòng.";
+    private const string ProperNounNotes = "Tên riêng — giữ nguyên";
+
+    private static readonly char[] ProperNounSeparators = [',', ';', '\r', '\n'];
 
     private readonly ISidecarApiClient _api;
     private readonly ILogger<GlossaryDrawerController> _logger;
@@ -147,6 +152,71 @@ public sealed class GlossaryDrawerController
         draft.Add(entry);
 
         await SaveAsync(draft, "Đã lưu và áp dụng nóng thuật ngữ.", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Pins a comma/semicolon/newline separated list of proper nouns as identity glossary entries
+    /// (<c>Name → Name</c>, source language <see cref="LanguageCode.Auto"/>) so ASR biasing and the
+    /// MT sentinel shield keep participant names verbatim, then hot-applies them with one PUT.
+    /// </summary>
+    public async Task AddProperNounsAsync(
+        string rawNames,
+        LanguageCode targetLang,
+        CancellationToken cancellationToken = default)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (targetLang == LanguageCode.Auto)
+        {
+            ErrorMessage = AutoTargetError;
+            RaiseStateChanged();
+            return;
+        }
+
+        List<string> names = [];
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string rawName in (rawNames ?? string.Empty).Split(ProperNounSeparators))
+        {
+            string name = rawName.Trim();
+            if (name.Length == 0 || !seen.Add(name))
+            {
+                continue;
+            }
+
+            names.Add(name);
+        }
+
+        if (names.Count == 0)
+        {
+            ErrorMessage = NoProperNounsError;
+            RaiseStateChanged();
+            return;
+        }
+
+        List<GlossaryEntryDto> draft = [.. _entries];
+        foreach (string name in names)
+        {
+            GlossaryEntryDto entry = new()
+            {
+                SourceTerm = name,
+                TargetTerm = name,
+                SourceLang = LanguageCode.Auto,
+                TargetLang = targetLang,
+                Notes = ProperNounNotes,
+            };
+
+            RemoveEquivalent(draft, entry);
+            draft.Add(entry);
+        }
+
+        await SaveAsync(
+                draft,
+                $"Đã ghim {names.Count} tên riêng (giữ nguyên khi dịch).",
+                cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>Removes the entry at <paramref name="index"/> and hot-applies the new list.</summary>

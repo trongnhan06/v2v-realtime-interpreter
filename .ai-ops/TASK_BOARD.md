@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`), `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode**), `ADR-004` (Model Lock-In), and **`ADR-005` (`v1.1` True-Realtime Hardening)**.
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `28 / 29` tasks completed (`96.6%`) — `v1.0-production` DONE, Phase 7 (`v1.1` Realtime Hardening, `2/3` — 1 final task left!)
+> **Progress:** `29 / 29` tasks completed (`100.0%`) — **ALL 8 PHASES DONE (`milestone/v1.1-realtime`)**
 
 ---
 
@@ -81,10 +81,10 @@
 
 ---
 
-## Phase 7 — `v1.1` True-Realtime Hardening & Live Field Fixes (`ADR-005`) (3 Tasks)
+## Phase 7 — `v1.1` True-Realtime Hardening & Live Field Fixes (`ADR-005`) (3 Tasks — DONE)
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P7-T01` | True-Realtime Continuous Latency Overhaul (`≤ 2.0 s`): Priority ASR Queue, Micro-Phrase VAD & Latency-Bounded TTS (`1.35x`) | `Deep-Focus` | `DONE` | 1 | `savepoint/P7-T01` | Approved; continuous 54s speech Processing TTFA `554.8/696.2ms`, Perceived Audio Lag `589.1/1401.4ms` (down from 10s!), 137/137 pytest PASS |
 | `P7-T02` | Dynamic Windows Default Audio Output Hot-Swap & 3-Layer Cross-Lingual Proper-Noun Shield (Thai/Foreign Names) | `Deep-Focus` | `DONE` | 1 | `savepoint/P7-T02` | Approved; live Windows default swap `73–85ms` FIFO-preserving + 3-layer sentinel shield (`4/4` live RTX 3050 Thai names verbatim EN/VI/ZH), 138/138 pytest PASS |
-| `P7-T03` | Newest-First Live Subtitles, System-Default Audio UI, Quick Proper-Noun Input & Smart 1-Click Launcher (`stop_interpreter.bat`) | `Standard` | `TODO` | 0 | — | Final `milestone/v1.1-realtime`, newest subtitle pinned on top, auto-reclaim stale ports on window-`X` close |
+| `P7-T03` | Newest-First Live Subtitles, System-Default Audio UI, Quick Proper-Noun Input & Smart 1-Click Launcher (`stop_interpreter.bat`) | `Standard` | `DONE` | 1 | `savepoint/P7-T03` | Approved (`milestone/v1.1-realtime`); newest-first #1 pinned, default Windows audio, quick names box, smart reclaim + `stop_interpreter.bat`, 155 xUnit + 130 pytest PASS |

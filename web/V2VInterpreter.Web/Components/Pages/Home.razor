@@ -72,6 +72,10 @@
         <span class="metric-label">TTFA p50</span>
         <span class="metric-value">@(SubtitleFeed.MedianTtfaMs is double medianMs ? $"{F0(medianMs)} ms" : "—")</span>
     </div>
+    <div class="metric">
+        <span class="metric-label">Độ trễ loa</span>
+        <span class="metric-value">@(SubtitleFeed.EstimatedAudioLagMs is double lagMs ? $"{F0(lagMs)} ms" : "—")</span>
+    </div>
 </section>
 
 <main class="workspace">

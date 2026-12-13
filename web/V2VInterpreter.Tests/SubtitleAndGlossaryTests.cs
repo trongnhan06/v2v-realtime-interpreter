@@ -298,6 +298,90 @@ public sealed class SubtitleAndGlossaryTests
         Assert.Equal(544.0, feed.MedianTtfaMs!.Value);
     }
 
+    [Fact]
+    public void DisplayItems_DefaultsToNewestFirst_WhileItemsStayChronological()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        foreach (string id in new[] { "u1", "u2", "u3" })
+        {
+            feed.ApplyEvent(FinalAsr(id, 1, "nguồn " + id));
+            feed.ApplyEvent(FinalMt(id, 2, "target " + id, 400));
+        }
+
+        Assert.True(feed.NewestFirst);
+        Assert.Equal(["u1", "u2", "u3"], feed.Items.Select(item => item.UtteranceId));
+        Assert.Equal(["u3", "u2", "u1"], feed.DisplayItems.Select(item => item.UtteranceId));
+    }
+
+    [Fact]
+    public void ToggleSortOrder_FlipsToOldestFirstAndRaisesStateChanged()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(FinalAsr("u1", 1, "a"));
+        feed.ApplyEvent(FinalAsr("u2", 2, "b"));
+
+        int notifications = 0;
+        feed.StateChanged += () => notifications++;
+
+        feed.ToggleSortOrder();
+
+        Assert.False(feed.NewestFirst);
+        Assert.Equal(["u1", "u2"], feed.DisplayItems.Select(item => item.UtteranceId));
+        Assert.Equal(1, notifications);
+
+        feed.ToggleSortOrder();
+
+        Assert.True(feed.NewestFirst);
+        Assert.Equal(["u2", "u1"], feed.DisplayItems.Select(item => item.UtteranceId));
+        Assert.Equal(2, notifications);
+    }
+
+    [Fact]
+    public void DisplayItems_EmptyFeed_IsEmptyInBothOrders()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        Assert.Empty(feed.DisplayItems);
+
+        feed.ToggleSortOrder();
+
+        Assert.Empty(feed.DisplayItems);
+    }
+
+    [Fact]
+    public void EstimatedAudioLagMs_IsNullUntilTheFirstLatencyBreakdown()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(Tts(1.0, 1.5));
+
+        Assert.Null(feed.EstimatedAudioLagMs);
+    }
+
+    [Fact]
+    public void EstimatedAudioLagMs_AddsQueuedTtsAudioToTheLatestTtfa()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(FinalMt("u1", 1, "a", 544));
+        feed.ApplyEvent(Tts(1.1, 1.5));
+
+        Assert.Equal(2044.0, feed.EstimatedAudioLagMs!.Value);
+    }
+
+    [Fact]
+    public void EstimatedAudioLagMs_TracksTheNewestLatencyAndDrainsWithTheQueue()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(FinalMt("u1", 1, "a", 544));
+        feed.ApplyEvent(Tts(1.0, 0.5));
+        Assert.Equal(1044.0, feed.EstimatedAudioLagMs!.Value);
+
+        feed.ApplyEvent(FinalMt("u2", 2, "b", 610.25));
+        feed.ApplyEvent(Tts(1.0, 0.0));
+
+        Assert.Equal(610.25, feed.EstimatedAudioLagMs!.Value);
+    }
+
     // ---------------------------------------------------------------- live glossary drawer
 
     [Fact]
@@ -487,6 +571,74 @@ public sealed class SubtitleAndGlossaryTests
         Assert.Empty(api.PutPayloads[0].Entries);
         Assert.Empty(controller.Entries);
         Assert.Contains("Đã xóa toàn bộ", controller.StatusMessage!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AddProperNounsAsync_SplitsTrimsDedupesAndSendsSinglePut()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryDrawerController controller = NewGlossary(api);
+
+        await controller.AddProperNounsAsync(
+            " Somchai Kittisak, Nattapong; nattapong\nPichaya \r\n",
+            LanguageCode.Vi);
+
+        Assert.Equal(1, api.UpdateGlossaryCalls);
+        Assert.Equal(
+            ["Somchai Kittisak", "Nattapong", "Pichaya"],
+            controller.Entries.Select(entry => entry.SourceTerm));
+        Assert.All(controller.Entries, entry =>
+        {
+            Assert.Equal(entry.SourceTerm, entry.TargetTerm);
+            Assert.Equal(LanguageCode.Auto, entry.SourceLang);
+            Assert.Equal(LanguageCode.Vi, entry.TargetLang);
+            Assert.Equal("Tên riêng — giữ nguyên", entry.Notes);
+        });
+        Assert.Contains("Đã ghim 3 tên riêng", controller.StatusMessage!, StringComparison.Ordinal);
+        Assert.Null(controller.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task AddProperNounsAsync_WithoutNames_ReportsErrorWithoutPut()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryDrawerController controller = NewGlossary(api);
+
+        await controller.AddProperNounsAsync(" , ; \r\n ", LanguageCode.En);
+
+        Assert.NotNull(controller.ErrorMessage);
+        Assert.Contains("tên riêng", controller.ErrorMessage!, StringComparison.Ordinal);
+        Assert.Equal(0, api.UpdateGlossaryCalls);
+        Assert.Empty(controller.Entries);
+    }
+
+    [Fact]
+    public async Task AddProperNounsAsync_AutoTargetLanguage_ReportsErrorWithoutPut()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryDrawerController controller = NewGlossary(api);
+
+        await controller.AddProperNounsAsync("Somchai", LanguageCode.Auto);
+
+        Assert.NotNull(controller.ErrorMessage);
+        Assert.Contains("Tự nhận diện", controller.ErrorMessage!, StringComparison.Ordinal);
+        Assert.Equal(0, api.UpdateGlossaryCalls);
+        Assert.Empty(controller.Entries);
+    }
+
+    [Fact]
+    public async Task AddProperNounsAsync_RepeatedPin_KeepsOneIdentityEntry()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryDrawerController controller = NewGlossary(api);
+
+        await controller.AddProperNounsAsync("Somchai", LanguageCode.Vi);
+        await controller.AddProperNounsAsync("somchai", LanguageCode.Vi);
+
+        GlossaryEntryDto entry = Assert.Single(controller.Entries);
+        Assert.Equal("somchai", entry.SourceTerm);
+        Assert.Equal("somchai", entry.TargetTerm);
+        Assert.Equal(2, api.UpdateGlossaryCalls);
     }
 
     // ---------------------------------------------------------------- transcript download parsing

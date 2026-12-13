@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    1-Click launcher cho "Phien Dich Tai Nghe Realtime" v1.0-production (localhost).
+    1-Click launcher cho "Phien Dich Tai Nghe Realtime" v1.1-realtime (localhost).
 
 .DESCRIPTION
     Khoi dong day du he thong 2 tang tren 1 may Windows 11:
@@ -185,6 +185,54 @@ function Wait-PortsFree {
     return $false
 }
 
+function Get-PortOwnerProcessIds {
+    param([int]$Port)
+    $ownerIds = New-Object System.Collections.Generic.List[int]
+    $connections = @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
+    foreach ($connection in $connections) {
+        $owner = [int]$connection.OwningProcess
+        if ($owner -gt 0 -and -not $ownerIds.Contains($owner)) {
+            $ownerIds.Add($owner)
+        }
+    }
+    return $ownerIds
+}
+
+function Test-IsOwnAppProcess {
+    param([int]$ProcessId)
+    $process = Get-CimInstance Win32_Process -Filter ("ProcessId = " + $ProcessId) -ErrorAction SilentlyContinue
+    if ($null -eq $process) {
+        return $false
+    }
+
+    $needles = @(
+        $RepoRoot.ToLowerInvariant(),
+        'app.main:app',
+        'v2vinterpreter.web.dll',
+        'models\llama-bin\llama-server.exe'
+    )
+
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if ($null -ne $process.ExecutablePath) {
+        $candidates.Add(([string]$process.ExecutablePath).ToLowerInvariant())
+    }
+    if ($null -ne $process.CommandLine) {
+        $candidates.Add(([string]$process.CommandLine).ToLowerInvariant())
+    }
+
+    foreach ($candidate in $candidates) {
+        if ($candidate.Length -eq 0) {
+            continue
+        }
+        foreach ($needle in $needles) {
+            if ($candidate.Contains($needle)) {
+                return $true
+            }
+        }
+    }
+    return $false
+}
+
 function Wait-SidecarReady {
     param([System.Diagnostics.Process]$Process, [int]$TimeoutSeconds)
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -268,7 +316,7 @@ function Stop-ProcessTree {
 # --------------------------------------------------------------------------------------
 Write-Host ""
 Write-Host "==============================================================" -ForegroundColor DarkCyan
-Write-Host "  PHIEN DICH TAI NGHE REALTIME - v1.0 (Localhost)" -ForegroundColor White
+Write-Host "  PHIEN DICH TAI NGHE REALTIME - v1.1 (Localhost)" -ForegroundColor White
 Write-Host "==============================================================" -ForegroundColor DarkCyan
 Write-Step "Buoc 1/4: Kiem tra moi truong (Python 3.12, 4 engine, .NET 8.0)"
 
@@ -308,10 +356,66 @@ foreach ($portToCheck in @($SidecarPort, $WebPort, $LlamaPort)) {
     }
 }
 if ($busyPorts.Count -gt 0) {
+    $ownProcessIds = New-Object System.Collections.Generic.List[int]
+    $foreignOwners = New-Object System.Collections.Generic.List[string]
+    $unattributedPorts = New-Object System.Collections.Generic.List[int]
+
     foreach ($busyPort in $busyPorts) {
-        Write-Fail ("Cong " + $busyPort + " dang bi chiem. Hay tat ung dung dang dung cong nay (Sidecar=8001, Web=5000, llama-server=8081) roi chay lai.")
+        $ownerIds = @(Get-PortOwnerProcessIds -Port $busyPort)
+        if ($ownerIds.Count -eq 0) {
+            $unattributedPorts.Add($busyPort)
+            continue
+        }
+        foreach ($ownerId in $ownerIds) {
+            if (Test-IsOwnAppProcess -ProcessId $ownerId) {
+                if (-not $ownProcessIds.Contains($ownerId)) {
+                    $ownProcessIds.Add($ownerId)
+                }
+            }
+            else {
+                $ownerName = '(khong ro)'
+                $ownerProcess = Get-Process -Id $ownerId -ErrorAction SilentlyContinue
+                if ($null -ne $ownerProcess) {
+                    $ownerName = $ownerProcess.ProcessName
+                }
+                $foreignOwners.Add(("cong " + $busyPort + " bi chiem boi " + $ownerName + " (PID " + $ownerId + ")"))
+            }
+        }
     }
-    exit 1
+
+    if ($foreignOwners.Count -gt 0 -or $unattributedPorts.Count -gt 0) {
+        foreach ($foreignOwner in $foreignOwners) {
+            Write-Fail $foreignOwner
+        }
+        foreach ($unattributedPort in $unattributedPorts) {
+            Write-Fail ("Cong " + $unattributedPort + " dang bi chiem boi tien trinh khong xac dinh duoc (khong thuoc D:\BTL).")
+        }
+        Write-Fail "Hay tat ung dung dang dung cong nay (Sidecar=8001, Web=5000, llama-server=8081) roi chay lai."
+        exit 1
+    }
+
+    Write-Step "Phat hien phien cu con sot - dang tu dong don sach (khoi phuc am luong pycaw)..."
+    $null = Invoke-HttpPost -Url $SessionStopUrl
+    foreach ($ownProcessId in $ownProcessIds) {
+        # cmd.exe owns the `>`/`2>&1` redirection so taskkill stderr (e.g. an
+        # access-denied conhost child) can never become a terminating PowerShell error.
+        $taskkillCommand = 'taskkill.exe /PID ' + $ownProcessId + ' /T /F >nul 2>&1'
+        $null = & cmd.exe /d /c $taskkillCommand
+        Start-Sleep -Milliseconds 150
+    }
+
+    $portsReleased = Wait-PortsFree -Ports ([int[]]$busyPorts.ToArray()) -TimeoutSeconds 8
+    if (-not $portsReleased) {
+        foreach ($ownProcessId in $ownProcessIds) {
+            Stop-Process -Id $ownProcessId -Force -ErrorAction SilentlyContinue
+        }
+        $portsReleased = Wait-PortsFree -Ports ([int[]]$busyPorts.ToArray()) -TimeoutSeconds 4
+    }
+    if (-not $portsReleased) {
+        Write-Fail "Khong giai phong duoc cac cong cu sau 8 giay. Hay chay stop_interpreter.bat roi thu lai."
+        exit 1
+    }
+    Write-Warn "Phat hien phien cu con sot -> da tu dong don sach de khoi dong lai."
 }
 Write-Ok "Python venv, 4 engine, .NET SDK va 3 cong (8001/5000/8081) deu san sang."
 

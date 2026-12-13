@@ -1100,3 +1100,42 @@ ext_actor).
 - **Việc vừa làm:** Nghiệm thu `P7-T02` (đọc `P7_T02_REPORT.md` + kiểm chứng độc lập 6 file `pytest` **138/138 PASS** trong 16.55 s gồm live RTX 3050 Thai-name test, `ruff` 0 lỗi, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`28 / 29` tasks — `96.6%`**). Live Windows Default Output Hot-Swap đạt **`72.75–85.27 ms`** giữ nguyên FIFO; 3-layer Proper-Noun Shield + streaming sentinel unmasker bảo toàn **`4/4`** tên người Thái (`Somchai Kittisak`, `Khun Nattapong`, `Pichaya`) nguyên vẹn trên EN→VI, VI→EN, EN→ZH!
 - **Files đã chạm:** `.ai-ops/reviews/P7_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — Lưu Save Point `savepoint/P7-T02` và giao **task chốt hạ `v1.1` `P7-T03`** (`Standard` → `milestone/v1.1-realtime`).
+
+
+### [2026-12-13 20:02] [GEMINI-NEON] [P7-T02] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P7-T02` tại commit `4e3c3c8` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `1aa57fe..4e3c3c8`).
+- **Save Point Tag:** `savepoint/P7-T02`
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — **`28 / 29` tasks (`96.6%`)**, chỉ còn 1 task cuối của `v1.1`!
+
+
+### [2026-12-13 20:03] [GEMINI-NEON] [P7-T03] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order chốt hạ `v1.1` **`Standard`** `tasks/P7_T03.md` (`29 / 29` → `milestone/v1.1-realtime`): (1) `LiveSubtitleFeedController` & `LiveSubtitlePanel.razor` đảo thứ tự mặc định **Mới nhất trên cùng** + highlight câu #1 + hiển thị `Độ trễ loa`; (2) `SessionControlController` & `SessionControlPanel.razor` mặc định `OutputDeviceId = null` (**"Theo mặc định hệ thống Windows (Tự động chuyển)"**) + nhãn `(1.0x–1.35x)`; (3) `GlossaryDrawerController` & `GlossaryDrawer.razor` thêm ô ghim nhanh **Tên riêng cần giữ nguyên** (`Somchai, Nattapong, Pichaya`); (4) nâng cấp `scripts/start_app.ps1` tự dọn tiến trình cũ thuộc `D:\BTL` khi lỡ đóng cửa sổ `X` + tạo `stop_interpreter.bat` + cập nhật `USER_GUIDE.md`/`README.md`.
+- **Files đã chạm:** `.ai-ops/tasks/P7_T03.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — Chuyển quyền thực thi sang `DEEPSEEK` cho `P7-T03` (`Standard`); nhắc mở phiên OpenCode mới `/new` sau 2 tasks `P7-T01`/`P7-T02`.
+
+
+### [2026-12-13 20:05] [DEEPSEEK-V4.1-FLASH] [P7-T03] [START]
+- **Việc vừa làm / Kế hoạch:** Nhận Work Order `P7-T03` (`Standard`, Attempt 1): (1) phụ đề **mới nhất trên cùng** + highlight câu #1 + `Độ trễ loa`; (2) `OutputDeviceId = null` ("Theo mặc định hệ thống Windows") + nhãn `(1.0x–1.35x)`; (3) ô ghim nhanh **Tên riêng**; (4) Smart Launcher tự dọn cổng cũ thuộc `D:\BTL` + `stop_interpreter.bat` + cập nhật `USER_GUIDE.md`/`README.md`.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005`
+- **Chỉ số nhanh:** Tests: 0/0 | Peak VRAM: — | Latency: — (môi trường: .NET 8.0.428, Python 3.12.10, RTX 3050 6144 MiB, driver 610.78)
+
+
+### [2026-12-13 20:12] [DEEPSEEK-V4.1-FLASH] [P7-T03] [CHECKPOINT]
+- **Việc vừa làm:** Hoàn tất tầng C# (`NewestFirst`/`DisplayItems`/`ToggleSortOrder`/`EstimatedAudioLagMs`, ô `Độ trễ loa`, mặc định `OutputDeviceId = null` + option hệ thống Windows + nhãn `1.0x–1.35x`, `AddProperNounsAsync` + ô ghim Tên riêng, CSS highlight) và launcher (`Test-IsOwnAppProcess`/`Get-PortOwnerProcessIds` tự dọn cổng cũ thuộc `D:\BTL`, banner `v1.1`, `stop_interpreter.bat` 1-Click Stop); cập nhật `tests/test_launcher.py`, `USER_GUIDE.md`, `README.md`.
+- **Files đã chạm:** 7 tệp `web/V2VInterpreter.Web/**`, 2 tệp `web/V2VInterpreter.Tests/**`, `scripts/start_app.ps1`, `stop_interpreter.bat`, `tests/test_launcher.py`, `USER_GUIDE.md`, `README.md`
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005`
+- **Chỉ số nhanh:** Tests: 155/155 xUnit + 13/13 launcher pytest pass | Peak VRAM: — | Latency: —
+
+
+### [2026-12-13 20:15] [DEEPSEEK-V4.1-FLASH] [P7-T03] [SUBMIT]
+- **Việc vừa làm:** Nộp `reports/P7_T03_REPORT.md` (Attempt 1, `READY_FOR_REVIEW`): hoàn tất 4 cải tiến `ADR-005` (newest-first + `Độ trễ loa`, `OutputDeviceId = null` + hot-swap Windows + nhãn `1.0x–1.35x`, ghim nhanh Tên riêng, Smart Launcher + `stop_interpreter.bat`), cập nhật `USER_GUIDE.md`/`README.md` `v1.1-realtime` và test gates.
+- **Files đã chạm:** `.ai-ops/reports/P7_T03_REPORT.md` + 15 tệp sản phẩm/tài liệu trong Allowed Files.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — `dotnet build -warnaserror` 0/0, `dotnet test` 155/155, `pytest` 130/130 + `ruff` 0 lỗi, live `-SmokeTest` PASS (exit 0, `0` zombie, 3 cổng trống) và live Smart-Reclaim PASS sau khi Sidecar cũ bị bỏ lại.
+- **Chỉ số nhanh:** Tests: 155/155 xUnit + 130/130 pytest | Peak VRAM: 2.38 GB (live smoke, ≤ 4.80 GB) | Latency: stop 4258 ms; hot-swap (P7-T02) 72.75–85.27 ms
+
+
+### [2026-12-13 20:23] [GEMINI-NEON] [P7-T03] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu task cuối `v1.1` **`P7-T03`** (kiểm chứng độc lập `dotnet build -warnaserror` 0 lỗi/0 cảnh báo, `dotnet test` **155/155 PASS**, `pytest` **130/130 PASS**, `ruff` 0 lỗi, live `start_interpreter.bat -SmokeTest -SkipBuild` + `stop_interpreter.bat -Silent` PASS trong `16 s` với `0` zombie, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 7 (`29 / 29` tasks — `milestone/v1.1-realtime`)**!
+- **Files đã chạm:** `.ai-ops/reviews/P7_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** HOÀN TẤT 100% — Tạo Save Point `savepoint/P7-T03` kèm thẻ phát hành **`milestone/v1.1-realtime`** và đồng bộ lên GitHub.

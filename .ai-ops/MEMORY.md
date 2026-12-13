@@ -167,3 +167,14 @@
   - `P6-T02`: Real dense soak (`benchmarks/soak_and_fault_test.py`, supports `--duration-minutes 30`) — 36 utterances/6 dirs TTFA `p50 583.9 / p95 611.1 ms`, VRAM drift `+4.0 MB`, `0` hallucinations, **5/5 live fault injections PASS** (`llama-server.exe` kill→restart PID, 20 WS churn, barge-in, live `pycaw` restore `1.0→0.25→1.0`, 10 C# Blazor circuits), plus `LiveSubtitleFeedController.cs` `TtsStatus` latency hardening.
   - `P6-T03`: 1-Click Windows Launcher (`start_interpreter.bat` + `scripts/start_app.ps1`, live `-SmokeTest` PASS in `12 s` with `0` zombies & clean port release), `USER_GUIDE.md` (Vietnamese end-user guide + 3-minute demo), updated `README.md`, `tests/test_launcher.py` (PowerShell 5.1 AST gate), **142/142 xUnit** + **108/108 release-gate pytest** PASS.
 - **Launch Note:** Kestrel binds both `127.0.0.1` and `[::1]` automatically when given `--urls http://localhost:5000` (do NOT pass `127.0.0.1:5000` simultaneously).
+
+
+
+---
+
+## 13. Phase 7 `v1.1-realtime` Hardening Summary (`ADR-005`, `P7-T01`..`P7-T03`)
+
+- **All 4 Field Defects Resolved & Verified (`29 / 29` tasks — `100%`, zero retries):**
+  - `P7-T01`: `_AsrPriorityInbox` (final-first, 1-slot coalesced partial), breath-pause VAD (`1.216 s / 128 ms`, `2.08 s` ceiling), `1.35x` WSOLA + `3.5 s` latency-bounded playback + deadline-aware TTS shedding → 54 s real continuous speech **Processing TTFA `554.8 / 696.2 ms`**, **Perceived Audio Lag `589.1 / 1401.4 ms`** (down from `~10 s`!).
+  - `P7-T02`: Pre-constructed generation-gate Windows Default Render Endpoint hot-swap (**`72.75–85.27 ms`** preserving FIFO + resampling) + 3-layer Proper-Noun Shield (`STATIC_SYSTEM_PROMPT` + `SessionProperNounTracker` + deterministic streaming ASCII sentinel unmasker `ZXQTERM1QXZ`, `4/4` live RTX 3050 Thai names verbatim across EN/VI/ZH).
+  - `P7-T03`: Newest-First pinned #1 live subtitles + honest `Độ trễ loa` telemetry + default `OutputDeviceId = null` ("Theo mặc định hệ thống Windows") + quick **"Tên riêng cần giữ nguyên"** box + smart stale-port reclaim in `start_app.ps1` + **`stop_interpreter.bat`** (**155/155 xUnit** + **130/130 pytest** PASS, live `-SmokeTest` PASS).

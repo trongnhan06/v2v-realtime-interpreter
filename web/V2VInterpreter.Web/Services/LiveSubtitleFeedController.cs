@@ -41,6 +41,26 @@ public sealed class LiveSubtitleFeedController
     /// <summary>Subtitle lines in arrival order: oldest first, the line being spoken/translated last.</summary>
     public IReadOnlyList<SubtitleUtteranceItem> Items => _items;
 
+    /// <summary>
+    /// Rendering order of the live feed. <c>true</c> (default) pins the line being spoken/translated
+    /// at position #1 on top so the operator never has to scroll; <c>false</c> restores oldest-first.
+    /// <see cref="Items"/> always keeps the chronological order used by the transcript export.
+    /// </summary>
+    public bool NewestFirst { get; set; } = true;
+
+    /// <summary>Items in render order: reversed when <see cref="NewestFirst"/> is enabled.</summary>
+    public IReadOnlyList<SubtitleUtteranceItem> DisplayItems => NewestFirst
+        ? _items.AsEnumerable().Reverse().ToList()
+        : _items;
+
+    /// <summary>
+    /// Honest end-to-end audio lag: the TTFA already paid for the latest line plus the TTS audio
+    /// still queued for playback. <c>null</c> until the first latency breakdown arrives.
+    /// </summary>
+    public double? EstimatedAudioLagMs => LatestLatency is { } latency
+        ? latency.TotalTtfaMs + (CurrentTtsQueueSeconds * 1000.0)
+        : null;
+
     /// <summary>Hard ceiling of retained subtitle lines.</summary>
     public int MaxItems { get; }
 
@@ -50,7 +70,7 @@ public sealed class LiveSubtitleFeedController
     /// <summary>True while the interpreter ducks the other meeting applications.</summary>
     public bool IsDuckingActive { get; private set; }
 
-    /// <summary>Current adaptive TTS speed multiplier (1.0x → 1.25x).</summary>
+    /// <summary>Current adaptive TTS speed multiplier (1.0x → 1.35x).</summary>
     public double CurrentTtsSpeedMultiplier { get; private set; } = 1.0;
 
     /// <summary>Seconds of audio still queued in the TTS player.</summary>
@@ -85,6 +105,13 @@ public sealed class LiveSubtitleFeedController
         {
             RaiseStateChanged();
         }
+    }
+
+    /// <summary>Flips the render order between newest-first and chronological, then rerenders.</summary>
+    public void ToggleSortOrder()
+    {
+        NewestFirst = !NewestFirst;
+        RaiseStateChanged();
     }
 
     /// <summary>Clears the visible feed, the TTFA window and the dedupe set while keeping telemetry.</summary>

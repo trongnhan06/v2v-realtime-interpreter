@@ -1,4 +1,4 @@
-# Phiên Dịch Tai Nghe Realtime — Personal Meeting Interpreter `v1.0-production`
+# Phiên Dịch Tai Nghe Realtime — Personal Meeting Interpreter `v1.1-realtime`
 
 Web App **localhost** dịch **song hướng Voice-to-Voice** giữa **Tiếng Việt ↔ Tiếng Anh ↔ Tiếng Trung** (đủ 6 chiều), chạy độc lập cạnh **Zoom / Microsoft Teams / Google Meet** hoặc dùng trong họp trực tiếp, với **Processing TTFA < 1 giây**, **100% mô hình Open-Source chạy nội bộ** (không cloud, không fine-tuning), tối ưu cho **NVIDIA RTX 3050 6GB + Intel Core i7-13620H**.
 
@@ -6,14 +6,15 @@ Web App **localhost** dịch **song hướng Voice-to-Voice** giữa **Tiếng V
 
 ## 1. Tính năng chính
 
-- **Dịch tai nghe tức thời:** phụ đề song ngữ + giọng đọc bản dịch trong tai nghe, trễ trung bình `~0.59 s` (đo thật).
+- **Dịch tai nghe tức thời:** phụ đề song ngữ **mới nhất luôn ghim trên cùng** + giọng đọc bản dịch trong tai nghe, trễ trung bình `~0.59 s` (đo thật), có ô **Độ trễ loa** trung thực (TTFA + âm thanh còn xếp hàng).
 - **3 nguồn âm thanh sạch:** WASAPI Per-Process Loopback (Zoom/Teams/Zalo), Browser Tab Capture (Meet/YouTube), Micro vật lý.
 - **3 chế độ thu / 6 chiều dịch:** `VI↔EN`, `VI↔ZH`, `EN↔ZH` chuyển hướng nóng giữa phiên.
-- **Âm thanh thông minh:** Auto-Ducking tự giảm âm ứng dụng họp (luôn khôi phục âm lượng gốc) + Adaptive TTS Speed `1.0x → 1.25x`.
-- **Chất lượng hội nghị:** Hallucination Shield 4 lớp (0 ảo giác trên clip im lặng), 3-sentence Sliding Context, **Live Glossary** áp dụng tức thì cho ASR + MT.
+- **Đầu ra theo hệ thống Windows:** `OutputDeviceId = null` → tự chuyển theo loa mặc định mới trong **`72.75–85.27 ms`** khi cắm/rút tai nghe hoặc đổi Bluetooth (`P7-T02`), vẫn cho phép ghim cố định 1 thiết bị.
+- **Âm thanh thông minh:** Auto-Ducking tự giảm âm ứng dụng họp (luôn khôi phục âm lượng gốc) + Adaptive TTS Speed `1.0x → 1.35x`.
+- **Chất lượng hội nghị:** Hallucination Shield 4 lớp (0 ảo giác trên clip im lặng), 3-sentence Sliding Context, **Live Glossary** áp dụng tức thì cho ASR + MT, ô ghim nhanh **Tên riêng cần giữ nguyên** (`Name → Name`).
 - **Barge-in:** ngắt bản dịch đang đọc bằng 1 nút.
-- **Xuất biên bản:** `.TXT` / `.MD` / `.SRT` (UTF-8).
-- **1-Click launcher** cho Windows 11, dọn sạch 100% tiến trình khi tắt.
+- **Xuất biên bản:** `.TXT` / `.MD` / `.SRT` (UTF-8, luôn xuôi thời gian).
+- **1-Click launcher + `stop_interpreter.bat`** cho Windows 11: tự dọn phiên cũ thuộc `D:\BTL`, từ chối an toàn cổng của app lạ, tắt sạch 100% tiến trình khi dừng.
 
 ---
 
@@ -55,9 +56,11 @@ Chi tiết quyết định kiến trúc: `.ai-ops/ADR/ADR-002` (stack) và `ADR-
 | VRAM drift sau soak mật độ cao | `+4.0 MB` | — |
 | **TTFA Siêu nhanh** (6 chiều, E2E `P6-T01`) | **p50 592 ms / p95 675 ms** | < 850 / < 1000 ms |
 | **TTFA soak** (36 lượt / 6 chiều, `P6-T02`) | **p50 583 ms / p95 611 ms** | < 850 / < 1000 ms |
+| **Độ trễ cảm nhận liên tục** (`P7-T01`) | **p50 589.1 ms / p95 1401.4 ms** | — |
+| **Hot-swap loa mặc định Windows** (`P7-T02`) | **72.75–85.27 ms** (FIFO nguyên vẹn) | < 85 ms (mục tiêu) |
 | Hallucination stress (im lặng / HVAC / gõ phím) | **0 ảo giác** | 0 |
 | **Fault-injection sống** | **5/5 PASS** | 5/5 |
-| Bộ kiểm thử | **142 xUnit** + **hàng trăm pytest** | 100% PASS |
+| Bộ kiểm thử | **155 xUnit** + **hàng trăm pytest** | 100% PASS |
 
 5 bài fault-injection sống: kill/auto-restart `llama-server.exe` (PID mới), 20 WebSocket churn + 10 bad frame, barge-in, khôi phục âm lượng `pycaw` `1.0 → 0.25 → 1.0`, 10 Blazor circuit connect/dispose sạch.
 
@@ -70,7 +73,8 @@ Chi tiết quyết định kiến trúc: `.ai-ops/ADR/ADR-002` (stack) và `ADR-
 1. Nhấp đúp **`start_interpreter.bat`** ở thư mục gốc.
 2. Chờ dòng `HE THONG DANG CHAY - SAN SANG PHIEN DICH` (lần đầu 40–90 giây).
 3. Trình duyệt tự mở `http://localhost:5000` → chọn nguồn âm thanh, hướng dịch → **Bắt đầu phiên**.
-4. Nhấn **`Ctrl + C`** ở cửa sổ đen để tắt an toàn (khôi phục âm lượng + 0 zombie).
+4. Tắt an toàn bằng **`Ctrl + C`** ở cửa sổ đen hoặc nhấp đúp **`stop_interpreter.bat`** (khôi phục âm lượng + 0 zombie).
+5. Lỡ đóng cửa sổ bằng nút `X`? Cứ mở lại `start_interpreter.bat`: launcher tự nhận diện & dọn phiên cũ thuộc `D:\BTL` trước khi khởi động (cổng của app lạ vẫn bị từ chối kèm tên + PID).
 
 Launcher hỗ trợ:
 
@@ -99,6 +103,7 @@ powershell -NoLogo -ExecutionPolicy Bypass -File D:\BTL\scripts\start_app.ps1 -S
 ```text
 D:\BTL
 ├── start_interpreter.bat        # 1-Click launcher (gọi scripts\start_app.ps1)
+├── stop_interpreter.bat         # 1-Click tắt sạch (Sidecar + Web + llama-server thuộc D:\BTL)
 ├── USER_GUIDE.md                # Hướng dẫn người dùng cuối (tiếng Việt)
 ├── scripts/
 │   ├── start_app.ps1            # Orchestrator PowerShell 5.1 (Sidecar :8001 + Web :5000)
@@ -109,7 +114,7 @@ D:\BTL
 ├── web/                         # C# .NET 8.0 solution
 │   ├── V2VInterpreter.Contracts # DTO camelCase dùng chung
 │   ├── V2VInterpreter.Web       # Blazor Interactive Server cockpit
-│   └── V2VInterpreter.Tests     # xUnit (142 test)
+│   └── V2VInterpreter.Tests     # xUnit (155 test)
 ├── tests/                       # pytest (launcher, E2E SLA, soak, REST/WS, pipeline…)
 ├── benchmarks/                  # Benchmark & báo cáo số liệu thật (JSON)
 ├── models/                      # Mô hình AI (git-ignored): ASR, MT, TTS, llama-bin
@@ -152,4 +157,4 @@ Biến môi trường hữu ích:
 
 ## 7. Trạng thái dự án
 
-`v1.0-production` — **26/26 tasks**, Phase 6 hoàn tất. Quy trình điều phối & biên bản kiểm duyệt nằm trong `.ai-ops/` (`STATE.json`, `PROGRESS_LOG.md`, `reports/`, `reviews/`).
+`v1.1-realtime` — **29/29 tasks** (Phase 7 hoàn tất: Continuous Perceived Audio Lag `P7-T01`, Dynamic Windows Default Audio Hot-Swap + 3-Layer Proper-Noun Shield `P7-T02`, UI/Launcher chốt hạ `P7-T03`). Quy trình điều phối & biên bản kiểm duyệt nằm trong `.ai-ops/` (`STATE.json`, `PROGRESS_LOG.md`, `reports/`, `reviews/`).

@@ -8,6 +8,12 @@
     </div>
 
     <div class="export-bar">
+        <button type="button"
+                class="button-ghost button-compact sort-toggle"
+                title="Đổi thứ tự hiển thị phụ đề"
+                @onclick="ToggleSortOrder">
+            @(Feed.NewestFirst ? "↓ Mới nhất trên cùng" : "↑ Cũ → Mới")
+        </button>
         <a class="button-ghost button-compact" href="@TxtHref" download>Xuất .TXT</a>
         <a class="button-ghost button-compact" href="@MdHref" download>Xuất .MD</a>
         <a class="button-ghost button-compact" href="@SrtHref" download>Xuất .SRT</a>
@@ -29,12 +35,19 @@
     }
     else
     {
+        IReadOnlyList<SubtitleUtteranceItem> displayItems = Feed.DisplayItems;
         <div class="subtitle-feed">
-            @foreach (SubtitleUtteranceItem item in Feed.Items)
+            @for (int index = 0; index < displayItems.Count; index++)
             {
-                <article class="@ItemClass(item)">
+                SubtitleUtteranceItem item = displayItems[index];
+                bool isLatest = Feed.NewestFirst && index == 0;
+                <article class="@ItemClass(item, isLatest)">
                     <header class="subtitle-meta">
                         <span class="subtitle-time">@item.Timestamp.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                        @if (isLatest)
+                        {
+                            <span class="latest-chip">Mới nhất</span>
+                        }
                         <span class="@StatusChipClass(item)">@(item.IsComplete ? "Hoàn tất" : "Đang dịch...")</span>
                         <span class="subtitle-pair">@Lang(item.SourceLang) → @Lang(item.TargetLang)</span>
                     </header>
@@ -92,8 +105,13 @@
 
     private void ClearFeed() => Feed.Clear();
 
-    private static string ItemClass(SubtitleUtteranceItem item)
-        => item.IsComplete ? "subtitle-item subtitle-item-complete" : "subtitle-item subtitle-item-draft";
+    private void ToggleSortOrder() => Feed.ToggleSortOrder();
+
+    private static string ItemClass(SubtitleUtteranceItem item, bool isLatest)
+    {
+        string state = item.IsComplete ? "subtitle-item subtitle-item-complete" : "subtitle-item subtitle-item-draft";
+        return isLatest ? state + " subtitle-item-latest" : state;
+    }
 
     private static string StatusChipClass(SubtitleUtteranceItem item)
         => item.IsComplete ? "status-chip status-final" : "status-chip status-draft";

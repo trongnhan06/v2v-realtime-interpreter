@@ -17,6 +17,21 @@
         <p class="hint-box hint-warn">AI Engine chưa sẵn sàng — từ điển sẽ đồng bộ ngay khi Sidecar bật lại.</p>
     }
 
+    <div class="glossary-proper-nouns">
+        <label class="field">
+            <span>Tên riêng cần giữ nguyên</span>
+            <input type="text"
+                   placeholder="VD: Somchai, Nattapong, Pichaya"
+                   @bind="_properNounsInput" />
+        </label>
+        <button type="button"
+                class="button-primary button-compact"
+                @onclick="AddProperNounsAsync"
+                disabled="@Drawer.IsBusy">
+            Ghim tên riêng
+        </button>
+    </div>
+
     @if (_isExpanded)
     {
         <div class="glossary-form">
@@ -156,6 +171,7 @@
     private string _targetTerm = string.Empty;
     private string _notes = string.Empty;
     private string _importText = string.Empty;
+    private string _properNounsInput = string.Empty;
     private LanguageCode _sourceLang = LanguageCode.Auto;
     private LanguageCode _targetLang = LanguageCode.Vi;
 
@@ -209,6 +225,16 @@
         if (Drawer.ErrorMessage is null)
         {
             _importText = string.Empty;
+        }
+    }
+
+    private async Task AddProperNounsAsync()
+    {
+        await Drawer.AddProperNounsAsync(_properNounsInput, _targetLang);
+
+        if (Drawer.ErrorMessage is null)
+        {
+            _properNounsInput = string.Empty;
         }
     }
 

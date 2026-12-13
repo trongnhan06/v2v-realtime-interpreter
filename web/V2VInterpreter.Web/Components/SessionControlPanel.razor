@@ -89,18 +89,16 @@
 
         <label class="field">
             <span>Tai nghe đầu ra</span>
+            <select @bind="Controller.OutputDeviceId">
+                <option value="">Theo mặc định hệ thống Windows (Tự động chuyển)</option>
+                @foreach (AudioDeviceDto device in Controller.OutputDevices)
+                {
+                    <option value="@device.Id">@DeviceLabel(device)</option>
+                }
+            </select>
             @if (Controller.OutputDevices.Count == 0)
             {
-                <span class="field-empty">Chưa tìm thấy thiết bị phát.</span>
-            }
-            else
-            {
-                <select @bind="Controller.OutputDeviceId">
-                    @foreach (AudioDeviceDto device in Controller.OutputDevices)
-                    {
-                        <option value="@device.Id">@DeviceLabel(device)</option>
-                    }
-                </select>
+                <span class="field-empty">Chưa tìm thấy thiết bị phát — vẫn có thể dùng loa mặc định của Windows.</span>
             }
         </label>
     </div>
@@ -164,7 +162,7 @@
 
         <label class="switch-row">
             <input type="checkbox" @bind="Controller.AdaptiveSpeedEnabled" />
-            <span>Tự tăng tốc đuổi kịp (1.0x–1.25x)</span>
+            <span>Tự tăng tốc đuổi kịp (1.0x–1.35x)</span>
         </label>
     </div>
 

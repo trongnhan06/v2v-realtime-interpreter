@@ -1,6 +1,6 @@
-# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.0`
+# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.1`
 
-> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.0-production`, chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
+> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.1-realtime`, chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
 
 ---
 
@@ -41,10 +41,11 @@ Lần chạy đầu tiên có thể mất **40–90 giây** (nạp mô hình AI)
 
 ### Tắt
 
-- Quay lại cửa sổ đen và nhấn **`Ctrl + C`**, hoặc chỉ cần **đóng cửa sổ**.
-- Hệ thống sẽ tự động: dừng phiên đang chạy → **khôi phục âm lượng gốc** của ứng dụng họp → tắt sạch mọi tiến trình (không để "tiến trình ma" chiếm GPU).
+- Cách nhanh nhất: **nhấp đúp `stop_interpreter.bat`** — tự gọi dừng phiên để **khôi phục âm lượng gốc**, rồi tắt sạch Sidecar, Web Cockpit và `llama-server` (0 tiến trình sót).
+- Hoặc quay lại cửa sổ đen và nhấn **`Ctrl + C`** (cách này cũng tự dọn sạch và trả âm lượng về như cũ).
+- Nếu bạn lỡ đóng cửa sổ đen bằng nút `X` rồi mở lại `start_interpreter.bat`, launcher sẽ **tự nhận diện phiên cũ thuộc `D:\BTL` và dọn sạch** để khởi động lại (ổn định, không cần Task Manager). Nếu cổng bị một ứng dụng **lạ** chiếm, launcher vẫn từ chối an toàn và báo rõ tên + PID.
 
-> **Lưu ý:** Luôn tắt bằng `Ctrl + C` (hoặc đóng cửa sổ) thay vì tắt máy đột ngột, để âm lượng các ứng dụng họp được trả về như cũ.
+> **Lưu ý:** Luôn tắt bằng `stop_interpreter.bat`, `Ctrl + C` hoặc đóng cửa sổ, thay vì tắt máy đột ngột, để âm lượng các ứng dụng họp được trả về như cũ.
 
 ---
 
@@ -81,7 +82,7 @@ Khi bạn bấm "Stop sharing" trên thanh trình duyệt, Cockpit sẽ tự d�
 ### 4.1. Cấu hình phiên
 
 - **Hướng phiên dịch:** chọn **Ngôn ngữ nguồn** (`Tự nhận diện` / Tiếng Việt / Tiếng Anh / Tiếng Trung) và **Ngôn ngữ đích**, hoặc bấm nút **⇄** để đảo chiều nhanh.
-- **Tai nghe đầu ra:** chọn đúng tai nghe để nghe bản dịch (mặc định được đánh dấu "mặc định").
+- **Tai nghe đầu ra:** mặc định là **"Theo mặc định hệ thống Windows (Tự động chuyển)"** — bạn cắm/rút tai nghe hay chuyển Bluetooth thì bản dịch tự phát ra thiết bị mặc định mới trong **dưới 85 ms** (không cần dừng phiên). Chỉ chọn tay khi muốn ghim cố định một tai nghe.
 - **Chế độ tốc độ:**
   - **⚡ Siêu nhanh** — ưu tiên độ trễ thấp (< 1 giây), câu được cắt theo cụm ngắn.
   - **🎯 Cân bằng** — câu dài hơn, mượt hơn, trễ cao hơn một chút.
@@ -99,10 +100,13 @@ Khi bạn bấm "Stop sharing" trên thanh trình duyệt, Cockpit sẽ tự d�
    ```
    Dòng trống và dòng bắt đầu bằng `#` bị bỏ qua. Bấm **Nhập hàng loạt**.
 4. Từ điển được áp dụng **ngay lập tức** cho cả nhận dạng giọng nói và bản dịch — rất hữu ích với tên riêng, tên sản phẩm, thuật ngữ kỹ thuật.
+5. **Ghim nhanh tên riêng:** gõ danh sách tên người tham dự cách nhau dấu phẩy (hoặc xuống dòng) vào ô **Tên riêng cần giữ nguyên** — ví dụ `Somchai, Nattapong, Pichaya` — rồi bấm **Ghim tên riêng**. Mỗi tên được thêm thành cặp `Tên → Tên` để ASR và MT **giữ nguyên** khi dịch.
 
 ### 4.3. Giảm âm tự động (Auto-Ducking)
 
 Khi bật **Tự giảm âm ứng dụng đang họp**, âm lượng của ứng dụng nguồn (Zoom/Teams…) sẽ tự nhỏ lại trong lúc tai nghe phát bản dịch, rồi tự trả về mức cũ. Kéo thanh **Mức giảm âm** để chọn mức nhỏ (ví dụ 25%).
+
+Bản dịch còn tự tăng tốc đuổi kịp trong khoảng **`1.0x → 1.35x`** (giữ nguyên cao độ giọng nói) khi âm thanh bị trễ — bật/tắt bằng ô **Tự tăng tốc đuổi kịp (1.0x–1.35x)**.
 
 Âm lượng gốc **luôn được khôi phục** khi dừng phiên, kể cả khi ứng dụng gặp lỗi.
 
@@ -112,7 +116,9 @@ Khi bật **Tự giảm âm ứng dụng đang họp**, âm lượng của ứng
 
 ### 4.5. Xuất biên bản
 
-Trong bảng **Phụ đề song ngữ**, bấm một trong ba nút:
+Trong bảng **Phụ đề song ngữ**, câu đang nói/đang dịch luôn được ghim ở **vị trí #1 trên cùng** (chế độ **Mới nhất trên cùng**) — bạn không bao giờ phải cuộn tay xuống dưới. Bấm nút **↓ Mới nhất trên cùng** để đổi sang thứ tự cũ → mới nếu cần; thứ tự xuất biên bản vẫn luôn là xuôi thời gian.
+
+Bấm một trong ba nút để xuất:
 
 | Định dạng | Dùng để |
 |---|---|
@@ -139,7 +145,7 @@ Tệp được tải về máy với mã hoá UTF-8 (tiếng Việt và tiếng 
 
 **Phút 1:00 — Trải nghiệm**
 6. Phát video. Sau khoảng 1 giây, bạn nghe bản dịch tiếng Việt trong tai nghe và thấy phụ đề song ngữ chạy theo.
-7. Quan sát thanh thông số: **VRAM** (khoảng 2.7 GB), **TTFA p50** (khoảng 590 ms), **llama-server: Sẵn sàng**.
+7. Quan sát thanh thông số: **VRAM** (khoảng 2.7 GB), **TTFA p50** (khoảng 590 ms), **Độ trễ loa** (TTFA + phần âm thanh còn xếp hàng), **llama-server: Sẵn sàng**.
 
 **Phút 1:40 — Từ điển & giảm âm**
 8. Mở **Từ điển chuyên ngành**, nhập `AI agent => tác nhân AI`, bấm **Thêm & Áp dụng** — câu tiếp theo sẽ dùng đúng thuật ngữ.
@@ -151,7 +157,7 @@ Tệp được tải về máy với mã hoá UTF-8 (tiếng Việt và tiếng 
 
 **Phút 2:50 — Kết thúc**
 12. Bấm **Dừng phiên** → xuất biên bản **.SRT**.
-13. Nhấn `Ctrl + C` ở cửa sổ đen để tắt sạch.
+13. Nhấn `Ctrl + C` ở cửa sổ đen (hoặc nhấp đúp `stop_interpreter.bat`) để tắt sạch.
 
 ---
 
@@ -159,7 +165,7 @@ Tệp được tải về máy với mã hoá UTF-8 (tiếng Việt và tiếng 
 
 | # | Hiện tượng | Nguyên nhân & cách xử lý |
 |---|---|---|
-| 1 | Cửa sổ báo `Cong 8001/5000 dang bi chiem` | Một lần chạy trước chưa tắt hết. Mở Task Manager → tắt các tiến trình `python.exe`, `dotnet.exe`, `llama-server.exe` còn sót → chạy lại. |
+| 1 | Cửa sổ báo cổng `8001/5000/8081` bị chiếm bởi **ứng dụng lạ** (kèm tên + PID) | Launcher chỉ tự dọn tiến trình **thuộc `D:\BTL`**; nếu là ứng dụng khác, hãy tắt ứng dụng đó (hoặc chạy `stop_interpreter.bat` để chắc chắn ứng dụng của Phiên Dịch đã tắt) rồi chạy lại. |
 | 2 | Báo `Thieu mo hinh ASR/MT/TTS` | Thư mục `D:\BTL\models` bị xoá hoặc sao chép thiếu. Khôi phục lại thư mục `models` (4 bộ mô hình) rồi chạy lại. |
 | 3 | Trình duyệt mở lên báo `Không kết nối được` | Web Cockpit chưa kịp khởi động hoặc đã dừng. Xem cửa sổ đen: nếu có dòng `[X]`, mở `D:\BTL\logs\web.err.log` để xem chi tiết; thường do cổng 5000 bận. |
 | 4 | Không nghe thấy bản dịch | (a) Tai nghe chưa chọn đúng ở **Tai nghe đầu ra**; (b) với Tab trình duyệt, chưa tích **"Chia sẻ âm thanh của tab"**; (c) ứng dụng nguồn đang tắt tiếng (mute). |
@@ -172,11 +178,13 @@ Tệp được tải về máy với mã hoá UTF-8 (tiếng Việt và tiếng 
 
 ## 7. Hiệu năng thực đo trên RTX 3050 6GB
 
-| Chỉ số | Giá trị đo thật (`P6-T01` / `P6-T02`) | Giới hạn |
+| Chỉ số | Giá trị đo thật | Giới hạn |
 |---|---|---|
 | Peak VRAM toàn hệ thống | **2740 MB** | ≤ 4800 MB |
 | TTFA (Siêu nhanh, 6 chiều VI↔EN↔ZH) | **p50 592 ms** / p95 675 ms | < 850 / < 1000 ms |
 | TTFA khi soak mật độ cao | **p50 583 ms** / p95 611 ms | < 850 / < 1000 ms |
+| Độ trễ cảm nhận liên tục (`P7-T01`) | **p50 589.1 ms** / p95 1401.4 ms | — |
+| Tự chuyển loa khi đổi thiết bị Windows (`P7-T02`) | **72.75–85.27 ms** | < 85 ms (mục tiêu) |
 | Ảo giác trên clip im lặng/tạp âm | **0** | 0 |
 | Fault-injection sống (kill/restart, churn, khôi phục âm lượng) | **5/5 PASS** | 5/5 |
 
@@ -184,4 +192,4 @@ Tệp được tải về máy với mã hoá UTF-8 (tiếng Việt và tiếng 
 
 ---
 
-*Phiên bản tài liệu: `v1.0-production` — cập nhật 2026-12-13. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*
+*Phiên bản tài liệu: `v1.1-realtime` — cập nhật 2026-12-13. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*

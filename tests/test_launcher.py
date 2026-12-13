@@ -1,8 +1,9 @@
-"""Release-gate tests for the P6-T03 1-Click launcher and delivery documentation.
+"""Release-gate tests for the 1-Click launcher, the 1-Click stop and delivery documentation.
 
 The suite is deterministic and offline: it validates the PowerShell 5.1 AST of
-``scripts/start_app.ps1``, the batch wrapper contract, the end-user guide and
-the README against the real ``v1.0-production`` architecture and metrics.
+``scripts/start_app.ps1``, the smart stale-session reclaim, the two batch wrappers,
+the end-user guide and the README against the real ``v1.1-realtime`` architecture
+and metrics.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 BATCH_PATH = ROOT / "start_interpreter.bat"
+STOP_PATH = ROOT / "stop_interpreter.bat"
 SCRIPT_PATH = ROOT / "scripts" / "start_app.ps1"
 USER_GUIDE_PATH = ROOT / "USER_GUIDE.md"
 README_PATH = ROOT / "README.md"
@@ -55,11 +57,11 @@ def _powershell_parse_errors(path: Path) -> list[str]:
 
 
 def test_launcher_and_docs_exist_as_clean_utf8_files() -> None:
-    for path in (BATCH_PATH, SCRIPT_PATH, USER_GUIDE_PATH, README_PATH):
+    for path in (BATCH_PATH, STOP_PATH, SCRIPT_PATH, USER_GUIDE_PATH, README_PATH):
         assert path.is_file(), f"missing delivery file: {path}"
     assert len(_read(SCRIPT_PATH).splitlines()) > 200
     assert _read(USER_GUIDE_PATH).startswith("# HƯỚNG DẪN SỬ DỤNG")
-    assert "v1.0-production" in _read(README_PATH)
+    assert "v1.1-realtime" in _read(README_PATH)
 
 
 @requires_powershell
@@ -115,8 +117,22 @@ def test_start_app_guarantees_cleanup_of_both_process_trees() -> None:
     )
 
 
+def test_start_app_reclaims_only_own_stale_processes_on_busy_ports() -> None:
+    script = _read(SCRIPT_PATH)
+    assert "function Test-IsOwnAppProcess" in script
+    assert "Get-CimInstance Win32_Process" in script
+    assert "function Get-PortOwnerProcessIds" in script
+    assert "Get-NetTCPConnection -State Listen -LocalPort $Port" in script
+    assert "taskkill.exe /PID ' + $ownProcessId + ' /T /F >nul 2>&1" in script
+    assert "Stop-Process -Id $ownProcessId -Force" in script
+    assert "Invoke-HttpPost -Url $SessionStopUrl" in script
+    assert "Wait-PortsFree -Ports ([int[]]$busyPorts.ToArray()) -TimeoutSeconds 8" in script
+    assert "Phat hien phien cu con sot -> da tu dong don sach de khoi dong lai." in script
+    assert "v1.1 (Localhost)" in script
+
+
 def test_launcher_never_uses_node_tooling_or_posix_shellisms() -> None:
-    combined = (_read(SCRIPT_PATH) + "\n" + _read(BATCH_PATH)).lower()
+    combined = (_read(SCRIPT_PATH) + "\n" + _read(BATCH_PATH) + "\n" + _read(STOP_PATH)).lower()
     for forbidden in ("npm", "vite", "yarn", "pnpm", "node_modules", "&&", "||", "rm -rf", "grep"):
         assert forbidden not in combined, f"launcher must not contain {forbidden!r}"
     assert "node " not in combined
@@ -133,16 +149,38 @@ def test_batch_wrapper_launches_powershell_and_never_pauses_in_smoke_mode() -> N
     assert "exit /b %EXIT_CODE%" in batch
 
 
+def test_stop_wrapper_stops_only_own_stack_and_restores_volume() -> None:
+    batch = _read(STOP_PATH)
+    assert batch.startswith("@echo off")
+    assert "setlocal" in batch
+    assert "chcp 65001 >nul" in batch
+    assert "-Silent" in batch
+    assert "api/session/stop" in batch
+    assert "Get-NetTCPConnection -State Listen -LocalPort $port" in batch
+    assert "app.main:app" in batch
+    assert "v2vinterpreter.web.dll" in batch
+    assert "taskkill.exe /PID $ownerId /T /F" in batch
+    assert "[OK] Da tat sach toan bo ung dung Phien Dich (0 tien trinh sot)." in batch
+    assert 'if not defined SILENT pause' in batch
+
+
 def test_user_guide_covers_the_complete_end_user_workflow() -> None:
     guide = _read(USER_GUIDE_PATH)
     for required in (
         "start_interpreter.bat",
+        "stop_interpreter.bat",
+        "v1.1-realtime",
         "Ứng dụng Windows",
         "Tab trình duyệt",
         "Micro",
         "Tự giảm âm",
         "Ngắt câu đang đọc",
         "Từ điển chuyên ngành",
+        "Tên riêng cần giữ nguyên",
+        "Theo mặc định hệ thống Windows",
+        "Mới nhất trên cùng",
+        "Độ trễ loa",
+        "1.0x → 1.35x",
         ".SRT",
         "Demo 3 phút",
         "Xử lý sự cố thường gặp",
@@ -157,12 +195,15 @@ def test_user_guide_covers_the_complete_end_user_workflow() -> None:
 def test_readme_documents_the_shipped_architecture_and_real_metrics() -> None:
     readme = _read(README_PATH)
     for required in (
-        "v1.0-production",
+        "v1.1-realtime",
         "Blazor Interactive Server",
         "127.0.0.1:8001",
         "http://localhost:5000",
         "start_interpreter.bat",
+        "stop_interpreter.bat",
         "USER_GUIDE.md",
+        "1.0x → 1.35x",
+        "72.75–85.27 ms",
         "2740",
         "592",
         "583",
@@ -179,7 +220,7 @@ def test_delivery_files_contain_no_placeholders() -> None:
         "Not" + "Implemented" + "Exception",
         "Not" + "Implemented" + "Error",
     )
-    for path in (BATCH_PATH, SCRIPT_PATH, USER_GUIDE_PATH, README_PATH):
+    for path in (BATCH_PATH, STOP_PATH, SCRIPT_PATH, USER_GUIDE_PATH, README_PATH):
         text = _read(path)
         for marker in markers:
             assert marker not in text, f"{path.name} contains placeholder {marker!r}"

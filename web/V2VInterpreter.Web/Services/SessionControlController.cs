@@ -63,7 +63,7 @@ public sealed class SessionControlController : IDisposable
     /// <summary>Microphone device id.</summary>
     public int? InputDeviceId { get; set; }
 
-    /// <summary>Headphone output device id.</summary>
+    /// <summary>Headphone output device id; <c>null</c> follows the Windows default output (auto hot-swap).</summary>
     public int? OutputDeviceId { get; set; }
 
     /// <summary>Spoken language of the meeting.</summary>
@@ -498,10 +498,19 @@ public sealed class SessionControlController : IDisposable
                 ?? InputDevices.FirstOrDefault()?.Id;
         }
 
-        if (!preserveSelection || OutputDeviceId is null || !OutputDevices.Any(device => device.Id == OutputDeviceId))
+        // Playback always follows the Windows default output (OutputDeviceId = null) unless the
+        // operator explicitly pinned a headset. A pin is only kept while that device is still
+        // present; unplugging it falls back to the Windows default so playback never goes silent.
+        if (preserveSelection && OutputDeviceId is not null)
         {
-            OutputDeviceId = OutputDevices.FirstOrDefault(device => device.IsDefault)?.Id
-                ?? OutputDevices.FirstOrDefault()?.Id;
+            if (!OutputDevices.Any(device => device.Id == OutputDeviceId))
+            {
+                OutputDeviceId = null;
+            }
+        }
+        else
+        {
+            OutputDeviceId = null;
         }
     }
 

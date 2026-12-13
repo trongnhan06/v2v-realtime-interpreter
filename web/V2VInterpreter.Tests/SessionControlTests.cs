@@ -33,11 +33,53 @@ public sealed class SessionControlTests
         Assert.Contains("processes", harness.Timeline);
         Assert.Contains("status", harness.Timeline);
         Assert.Equal(7, harness.Controller.InputDeviceId);
-        Assert.Equal(3, harness.Controller.OutputDeviceId);
+        Assert.Null(harness.Controller.OutputDeviceId);
         Assert.Equal(111, harness.Controller.TargetProcessPid);
         Assert.True(harness.Controller.IsInitialized);
         Assert.Null(harness.Controller.ErrorMessage);
         Assert.Equal(SessionState.Idle, harness.Controller.CurrentSessionState);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_DefaultsOutputToWindowsSystemDefault()
+    {
+        Harness harness = new();
+
+        await harness.Controller.InitializeAsync();
+
+        Assert.Null(harness.Controller.OutputDeviceId);
+        Assert.Null(harness.Controller.BuildConfig().OutputDeviceId);
+        Assert.Equal(3, harness.Controller.OutputDevices[0].Id);
+    }
+
+    [Fact]
+    public async Task RefreshDevices_KeepsPinnedOutputWhileDeviceStillPresent()
+    {
+        Harness harness = new();
+        await harness.Controller.InitializeAsync();
+        harness.Controller.OutputDeviceId = 3;
+
+        await harness.Controller.RefreshDevicesAndProcessesAsync();
+
+        Assert.Equal(3, harness.Controller.OutputDeviceId);
+    }
+
+    [Fact]
+    public async Task RefreshDevices_UnpluggedPinnedOutput_FallsBackToWindowsDefault()
+    {
+        Harness harness = new();
+        await harness.Controller.InitializeAsync();
+        harness.Controller.OutputDeviceId = 3;
+        harness.Api.Devices = new AudioDevicesResponse
+        {
+            Inputs = harness.Api.Devices.Inputs,
+            Outputs = [],
+        };
+
+        await harness.Controller.RefreshDevicesAndProcessesAsync();
+
+        Assert.Null(harness.Controller.OutputDeviceId);
+        Assert.Null(harness.Controller.BuildConfig().OutputDeviceId);
     }
 
     [Fact]
