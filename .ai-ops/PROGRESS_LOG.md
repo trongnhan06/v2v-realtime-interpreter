@@ -903,3 +903,43 @@ ext_actor sang NEON.
 - **Việc vừa làm:** Nghiệm thu `P5-T03` (đọc `P5_T03_REPORT.md` + `LiveSubtitleFeedController.cs`, `GlossaryDrawerController.cs`, `Program.cs`, `Home.razor`, `LiveSubtitlePanel.razor` + kiểm chứng độc lập `dotnet --version` `8.0.428`, `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo trong 0.76 s, `dotnet test --configuration Release` 134/134 PASS trong 120 ms, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 5 (`23 / 26` tasks — `88.5%`)**. Toàn bộ tầng Web C# .NET 8.0 Blazor Interactive Server (`http://localhost:5000`) đã hoàn thiện 100%.
 - **Files đã chạm:** `.ai-ops/reviews/P5_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P5-T03` kèm mốc **`milestone/phase-5`** và mở **Phase 6 — End-to-End Integration, Soak Testing & 1-Click Delivery (`P6-T01`)**.
+
+
+### [2026-12-13 16:06] [GEMINI-NEON] [P5-T03] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P5-T03` kèm thẻ mốc **`milestone/phase-5`** tại commit `87e36ae` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `5eb68e6..87e36ae`).
+- **Save Point Tag:** `savepoint/P5-T03` (`milestone/phase-5`)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **Phase 5 hoàn tất 100%** (`23 / 26` tasks — `88.5%`); sẵn sàng bước vào chặng cuối **Phase 6**.
+
+
+### [2026-12-13 16:07] [GEMINI-NEON] [P6-T01] [NEON-ASSIGN]
+- **Việc vừa làm:** Khởi động **Phase 6 — End-to-End Integration, Soak Testing & 1-Click Delivery** bằng Work Order **`Standard`** `tasks/P6_T01.md`: xây dựng & chạy `benchmarks/verify_e2e_sla.py` trên phần cứng thật RTX 3050 qua 100% FastAPI Sidecar (`build_production_runtime`) kiểm chứng đủ 6 chiều `VI↔EN↔ZH` (`ultraFast` TTFA `p50 < 850 ms / p95 < 1000 ms`, Peak VRAM `≤ 4800 MB`), 3 chiều `balanced` đổi nóng, 3 clip stress không lời (`0` ảo giác), Glossary + Export `.txt`/`.md`/`.srt`, và **C# .NET 8.0 ↔ Python Sidecar Live Round-Trip** (`SidecarLiveRoundTripTests.cs`), kèm `tests/test_e2e_sla.py`.
+- **Files đã chạm:** `.ai-ops/tasks/P6_T01.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P6-T01` (`Standard`); nhắc người dùng gõ `/new` trong OpenCode vì vừa qua ranh giới Phase 5 → Phase 6.
+
+
+### [2026-12-13 16:07] [DEEPSEEK-V4.1-FLASH] [P6-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp ngữ cảnh P6-T01; xây enchmarks/verify_e2e_sla.py chạy E2E thật trên Sidecar uild_production_runtime (6 chiều ultraFast + 3 chiều balanced + 3 clip stress + Glossary/Export + C# Live Round-Trip), kèm 	ests/test_e2e_sla.py và SidecarLiveRoundTripTests.cs.
+- **Files đã chạm:** Chưa chạm (append-only log).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Attempt 1, Complexity Standard.
+- **Chỉ số nhanh:** GPU RTX 3050 6144 MiB (0 MiB đang dùng) | .NET SDK pin 8.0.428 | 0 llama-server.
+
+
+### [2026-12-13 16:20] [DEEPSEEK-V4.1-FLASH] [P6-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Chạy E2E thật erify_e2e_sla.py --run-csharp-roundtrip qua 100% FastAPI Sidecar + 4 engine thật; sửa nhịp replay WAV về 32 ms/khung đúng cadence trình duyệt (nhịp 6 ms làm nghẽn hàng đợi partial ASR — artifact benchmark, không phải lỗi sản phẩm) và tăng 	imeout_keep_alive + retry transport cho REST.
+- **Files đã chạm:** enchmarks/verify_e2e_sla.py, enchmarks/e2e_sla_report.json, 	ests/test_e2e_sla.py, web/V2VInterpreter.Tests/SidecarLiveRoundTripTests.cs.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — sla_gates.all_passed=True; ultraFast p50 592.83 ms / p95 675.56 ms; 6/6 chiều; audio_valid_rate 1.0; balanced 3/3; stress 0 ảo giác; Peak VRAM 2740.05 MB; C# live round-trip PASS; 0 zombie.
+- **Chỉ số nhanh:** Tests: 16/16 pytest + 138/138 xUnit pass | Peak VRAM: 2.74 GB | Latency: p50 592.83 ms / p95 675.56 ms
+
+
+### [2026-12-13 16:21] [DEEPSEEK-V4.1-FLASH] [P6-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp .ai-ops/reports/P6_T01_REPORT.md với bằng chứng thật: E2E exit 0 (ll_passed=True), pytest 16/16, ruff 0 lỗi, dotnet build -warnaserror 0 warn/0 err, offline dotnet test 138/138, C# live round-trip PASS, 0 zombie.
+- **Files đã chạm:** enchmarks/verify_e2e_sla.py, enchmarks/e2e_sla_report.json, 	ests/test_e2e_sla.py, web/V2VInterpreter.Tests/SidecarLiveRoundTripTests.cs, .ai-ops/reports/P6_T01_REPORT.md, .ai-ops/PROGRESS_LOG.md, .ai-ops/STATE.json (chỉ 
+ext_actor).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — ultraFast p50 592.83 ms / p95 675.56 ms; 6/6 chiều; audio_valid_rate 1.0; balanced 3/3; 0 ảo giác; Peak VRAM 2740.05 MB; VRAM sau teardown 233.53 MB.
+- **Chỉ số nhanh:** Tests: 16/16 pytest + 138/138 xUnit pass | Peak VRAM: 2.74 GB | Latency: p50 592.83 ms / p95 675.56 ms
+
+
+### [2026-12-13 16:25] [GEMINI-NEON] [P6-T01] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P6-T01` (đọc `P6_T01_REPORT.md` + `benchmarks/e2e_sla_report.json` + `SidecarLiveRoundTripTests.cs` + kiểm chứng độc lập `pytest tests/test_e2e_sla.py` 16/16 PASS trong 0.37 s, `ruff` 0 lỗi, `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo, `dotnet test` 138/138 PASS trong 154 ms, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`24 / 26` tasks — `92.3%`**). Real RTX 3050 6-dir `ultraFast` TTFA đạt **`p50 592.83 ms` / `p95 675.56 ms`**, Peak VRAM **`2740.05 MB`**, `0` ảo giác, Live C#↔Python Round-Trip PASS.
+- **Files đã chạm:** `.ai-ops/reviews/P6_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P6-T01` và giao **`P6-T02`** (`Deep-Focus`).

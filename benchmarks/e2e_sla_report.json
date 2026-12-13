@@ -1,0 +1,468 @@
+{
+  "schema_version": "p6-t01-e2e-sla-v1",
+  "generated_at": "2026-12-13T09:17:32.335961+00:00",
+  "status": "ok",
+  "base_url": "http://127.0.0.1:8001",
+  "engines": {
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "faster_whisper": "1.2.1",
+    "ctranslate2": "4.9.2",
+    "sherpa_onnx": "1.13.4",
+    "onnxruntime": "1.32.0",
+    "fastapi": "0.168.0",
+    "uvicorn": "0.56.0"
+  },
+  "session": {
+    "start": {
+      "state": "running",
+      "sessionId": "b1b086717312",
+      "config": {
+        "sourceMode": "browserTab",
+        "targetProcessPid": null,
+        "inputDeviceId": null,
+        "outputDeviceId": null,
+        "sourceLang": "vi",
+        "targetLang": "en",
+        "speedMode": "ultraFast",
+        "autoDuckingEnabled": false,
+        "duckingLevel": 0.3,
+        "adaptiveSpeedEnabled": false
+      },
+      "startedAt": "2026-12-13T09:17:40.311059Z",
+      "errorMessage": null
+    },
+    "stop": {
+      "status": 200,
+      "state": "idle"
+    }
+  },
+  "warmup": {
+    "direction": "en->vi",
+    "total_ttfa_ms": 918.44,
+    "audio_valid": true
+  },
+  "ultra_fast": {
+    "turns": [
+      {
+        "direction": "vi->en",
+        "clip": "vi_01",
+        "source_text": "Chào mọi người, chúng ta bắt đầu cuộc họp nhé!",
+        "translated_text": "Good morning. => Good morning everyone.\nEveryone. => Everyone, please.\nThank you for joining. => Thank you for coming.",
+        "capture_ms": 32.0,
+        "asr_ms": 394.85,
+        "mt_ttft_ms": 33.24,
+        "tts_ttfa_ms": 77.43,
+        "total_ttfa_ms": 675.09,
+        "tts_samples": 165265,
+        "tts_chunks": 4,
+        "audio_peak_abs": 0.738216,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "vi->en",
+        "clip": "vi_02",
+        "source_text": "Mọi người nhìn thấy màn hình chia sẻ của tôi chứ?",
+        "translated_text": "Does everyone see my shared screen?",
+        "capture_ms": 32.0,
+        "asr_ms": 384.0,
+        "mt_ttft_ms": 40.77,
+        "tts_ttfa_ms": 81.92,
+        "total_ttfa_ms": 565.72,
+        "tts_samples": 48384,
+        "tts_chunks": 1,
+        "audio_peak_abs": 0.537657,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "vi->zh",
+        "clip": "vi_01",
+        "source_text": "Chào mọi người, chúng ta bắt đầu cuộc họp nhé!",
+        "translated_text": "大家好，让我们开始会议吧！",
+        "capture_ms": 32.0,
+        "asr_ms": 380.58,
+        "mt_ttft_ms": 56.94,
+        "tts_ttfa_ms": 123.79,
+        "total_ttfa_ms": 616.66,
+        "tts_samples": 54272,
+        "tts_chunks": 2,
+        "audio_peak_abs": 0.57023,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "vi->zh",
+        "clip": "vi_02",
+        "source_text": "Mọi người nhìn thấy màn hình chia sẻ của tôi chứ?",
+        "translated_text": "大家能看到我的共享屏幕吗？",
+        "capture_ms": 32.0,
+        "asr_ms": 390.6,
+        "mt_ttft_ms": 45.64,
+        "tts_ttfa_ms": 147.79,
+        "total_ttfa_ms": 631.81,
+        "tts_samples": 61952,
+        "tts_chunks": 2,
+        "audio_peak_abs": 0.559828,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "en->vi",
+        "clip": "en_01",
+        "source_text": "Good morning.",
+        "translated_text": "Chào buổi sáng.",
+        "capture_ms": 32.0,
+        "asr_ms": 552.53,
+        "mt_ttft_ms": 41.62,
+        "tts_ttfa_ms": 32.01,
+        "total_ttfa_ms": 676.13,
+        "tts_samples": 60672,
+        "tts_chunks": 4,
+        "audio_peak_abs": 0.59027,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "en->vi",
+        "clip": "en_02",
+        "source_text": "Sorry, your audio is breaking up a little.",
+        "translated_text": "Xin lỗi, âm thanh của bạn có vẻ bị chia rẽ một chút.",
+        "capture_ms": 32.0,
+        "asr_ms": 393.82,
+        "mt_ttft_ms": 30.93,
+        "tts_ttfa_ms": 113.97,
+        "total_ttfa_ms": 640.8,
+        "tts_samples": 55808,
+        "tts_chunks": 2,
+        "audio_peak_abs": 0.827979,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "en->zh",
+        "clip": "en_01",
+        "source_text": "Good morning.",
+        "translated_text": "早上好。",
+        "capture_ms": 32.0,
+        "asr_ms": 345.63,
+        "mt_ttft_ms": 35.95,
+        "tts_ttfa_ms": 42.76,
+        "total_ttfa_ms": 457.28,
+        "tts_samples": 67084,
+        "tts_chunks": 3,
+        "audio_peak_abs": 0.63314,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "en->zh",
+        "clip": "en_02",
+        "source_text": "Sorry, your audio is breaking up a little.",
+        "translated_text": "抱歉，您的音频播放出现了一些中断。",
+        "capture_ms": 32.0,
+        "asr_ms": 373.16,
+        "mt_ttft_ms": 27.11,
+        "tts_ttfa_ms": 97.31,
+        "total_ttfa_ms": 548.86,
+        "tts_samples": 71984,
+        "tts_chunks": 2,
+        "audio_peak_abs": 0.532846,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "zh->vi",
+        "clip": "zh_01",
+        "source_text": "各位好,请先看一下今天的议程。",
+        "translated_text": "Xin chào mọi người. Xin hãy xem qua danh sách các điểm nghị trình của ngày hôm nay trước đã.",
+        "capture_ms": 32.0,
+        "asr_ms": 370.09,
+        "mt_ttft_ms": 32.07,
+        "tts_ttfa_ms": 50.45,
+        "total_ttfa_ms": 519.51,
+        "tts_samples": 89088,
+        "tts_chunks": 3,
+        "audio_peak_abs": 0.671647,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "zh->vi",
+        "clip": "zh_02",
+        "source_text": "不好意思",
+        "translated_text": "Xin lỗi.",
+        "capture_ms": 32.0,
+        "asr_ms": 344.13,
+        "mt_ttft_ms": 34.29,
+        "tts_ttfa_ms": 22.17,
+        "total_ttfa_ms": 453.36,
+        "tts_samples": 41984,
+        "tts_chunks": 3,
+        "audio_peak_abs": 0.676327,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "zh->en",
+        "clip": "zh_01",
+        "source_text": "各位好,请先看一下今天的议程。",
+        "translated_text": "Hello everyone. Please take a look at today’s agenda first.",
+        "capture_ms": 32.0,
+        "asr_ms": 376.95,
+        "mt_ttft_ms": 38.96,
+        "tts_ttfa_ms": 38.18,
+        "total_ttfa_ms": 569.0,
+        "tts_samples": 78336,
+        "tts_chunks": 2,
+        "audio_peak_abs": 0.616739,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      },
+      {
+        "direction": "zh->en",
+        "clip": "zh_02",
+        "source_text": "不好意思",
+        "translated_text": "Sorry.",
+        "capture_ms": 32.0,
+        "asr_ms": 556.07,
+        "mt_ttft_ms": 31.63,
+        "tts_ttfa_ms": 23.05,
+        "total_ttfa_ms": 634.32,
+        "tts_samples": 64754,
+        "tts_chunks": 3,
+        "audio_peak_abs": 0.621242,
+        "audio_valid": true,
+        "speed_mode": "ultraFast"
+      }
+    ],
+    "ttfa_p50_ms": 592.83,
+    "ttfa_p95_ms": 675.56,
+    "ttfa_stats": {
+      "count": 12,
+      "min_ms": 453.36,
+      "mean_ms": 582.38,
+      "p50_ms": 592.83,
+      "p95_ms": 675.56,
+      "max_ms": 676.13
+    },
+    "audio_valid_rate": 1.0,
+    "direction_count": 6
+  },
+  "balanced": {
+    "turns": [
+      {
+        "direction": "en->vi",
+        "clip": "en_05",
+        "source_text": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+        "translated_text": "Chương trình triển khai sản phẩm vào tối qua đã thất bại, vì cụm Kubernetes không còn đủ bộ nhớ để thực hiện công việc nữa.",
+        "capture_ms": 32.0,
+        "asr_ms": 400.25,
+        "mt_ttft_ms": 35.95,
+        "tts_ttfa_ms": 83.68,
+        "total_ttfa_ms": 641.38,
+        "tts_samples": 129536,
+        "tts_chunks": 2,
+        "audio_peak_abs": 0.663859,
+        "audio_valid": true,
+        "speed_mode": "balanced"
+      },
+      {
+        "direction": "vi->en",
+        "clip": "vi_05",
+        "source_text": "Chúng ta cần cập nhật API Getaway trước khi triển khai cluster Kubernetes lên Produce.",
+        "translated_text": "We need to update the API Getaway before deploying the Kubernetes cluster on Produce.",
+        "capture_ms": 32.0,
+        "asr_ms": 415.17,
+        "mt_ttft_ms": 46.13,
+        "tts_ttfa_ms": 139.12,
+        "total_ttfa_ms": 707.29,
+        "tts_samples": 106897,
+        "tts_chunks": 2,
+        "audio_peak_abs": 0.563046,
+        "audio_valid": true,
+        "speed_mode": "balanced"
+      },
+      {
+        "direction": "zh->en",
+        "clip": "zh_05",
+        "source_text": "我们需要在本周五之前完成API网关的升级,并通知所有客户。",
+        "translated_text": "We need to complete the upgrade of the API gateway by this Friday, and notify all customers about this.",
+        "capture_ms": 32.0,
+        "asr_ms": 443.37,
+        "mt_ttft_ms": 48.5,
+        "tts_ttfa_ms": 155.98,
+        "total_ttfa_ms": 746.5,
+        "tts_samples": 134173,
+        "tts_chunks": 2,
+        "audio_peak_abs": 0.591322,
+        "audio_valid": true,
+        "speed_mode": "balanced"
+      }
+    ],
+    "ttfa_stats": {
+      "count": 3,
+      "min_ms": 641.38,
+      "mean_ms": 698.39,
+      "p50_ms": 707.29,
+      "p95_ms": 742.58,
+      "max_ms": 746.5
+    },
+    "valid": true
+  },
+  "stress_gate": {
+    "clips": [
+      {
+        "clip": "stress_01_silence",
+        "final_events": 0,
+        "hallucinated": false
+      },
+      {
+        "clip": "stress_02_hvac_hum",
+        "final_events": 0,
+        "hallucinated": false
+      },
+      {
+        "clip": "stress_03_keyboard_clicks",
+        "final_events": 0,
+        "hallucinated": false
+      }
+    ],
+    "clip_count": 3,
+    "hallucinations": 0
+  },
+  "glossary": {
+    "put_status": 200,
+    "get_status": 200,
+    "roundtrip_ok": true,
+    "entries": [
+      {
+        "sourceTerm": "Kubernetes",
+        "targetTerm": "Kubernetes",
+        "sourceLang": "en",
+        "targetLang": "vi",
+        "notes": null
+      },
+      {
+        "sourceTerm": "latency",
+        "targetTerm": "độ trễ",
+        "sourceLang": "en",
+        "targetLang": "vi",
+        "notes": null
+      }
+    ]
+  },
+  "exports": {
+    "txt": {
+      "status": 200,
+      "bytes": 2810,
+      "valid": true,
+      "filename": "attachment; filename=\"transcript-b1b086717312.txt\""
+    },
+    "md": {
+      "status": 200,
+      "bytes": 3010,
+      "valid": true,
+      "filename": "attachment; filename=\"transcript-b1b086717312.md\""
+    },
+    "srt": {
+      "status": 200,
+      "bytes": 2926,
+      "valid": true,
+      "filename": "attachment; filename=\"transcript-b1b086717312.srt\""
+    }
+  },
+  "csharp_roundtrip": {
+    "attempted": true,
+    "passed": true,
+    "exit_code": 0,
+    "duration_ms": 5512.99,
+    "output_tail": "Determining projects to restore...\n  All projects are up-to-date for restore.\n  V2VInterpreter.Contracts -> D:\\BTL\\web\\V2VInterpreter.Contracts\\bin\\Release\\net8.0\\V2VInterpreter.Contracts.dll\n  V2VInterpreter.Web -> D:\\BTL\\web\\V2VInterpreter.Web\\bin\\Release\\net8.0\\V2VInterpreter.Web.dll\n  V2VInterpreter.Tests -> D:\\BTL\\web\\V2VInterpreter.Tests\\bin\\Release\\net8.0\\V2VInterpreter.Tests.dll\nTest run for D:\\BTL\\web\\V2VInterpreter.Tests\\bin\\Release\\net8.0\\V2VInterpreter.Tests.dll (.NETCoreApp,Version=v8.0)\nA total of 1 test files matched the specified pattern.\nPassed!  - Failed:     0, Passed:     4, Skipped:     0, Total:     4, Duration: 2 s - V2VInterpreter.Tests.dll (net8.0)"
+  },
+  "hardware": {
+    "gpu_name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+    "peak_vram_mb": 2740.05,
+    "baseline_vram_mb": 143.0,
+    "delta_vram_mb": 2597.05,
+    "budget_mb": 4800.0,
+    "within_budget": true,
+    "avg_cpu_percent": 20.37,
+    "peak_cpu_percent": 100.0,
+    "samples": 2707,
+    "vram_after_teardown_mb": 233.53
+  },
+  "cleanup": {
+    "zombie_llama_processes": 0,
+    "vram_after_mb": 233.53,
+    "session_stopped": true
+  },
+  "sla_gates": {
+    "all_passed": true,
+    "gates": {
+      "ultra_fast_ttfa_p50": {
+        "passed": true,
+        "detail": "p50=592.83 ms (limit < 850.0)"
+      },
+      "ultra_fast_ttfa_p95": {
+        "passed": true,
+        "detail": "p95=675.56 ms (limit < 1000.0)"
+      },
+      "ultra_fast_six_directions": {
+        "passed": true,
+        "detail": "directions=['en->vi', 'en->zh', 'vi->en', 'vi->zh', 'zh->en', 'zh->vi'] expected=['en->vi', 'en->zh', 'vi->en', 'vi->zh', 'zh->en', 'zh->vi']"
+      },
+      "ultra_fast_audio_valid_rate": {
+        "passed": true,
+        "detail": "audio_valid_rate=1.0"
+      },
+      "balanced_three_directions": {
+        "passed": true,
+        "detail": "directions=['en->vi', 'vi->en', 'zh->en'] valid=True"
+      },
+      "stress_zero_hallucinations": {
+        "passed": true,
+        "detail": "hallucinations=0 clips=3"
+      },
+      "system_peak_vram": {
+        "passed": true,
+        "detail": "peak_vram_mb=2740.05 (limit <= 4800.0)"
+      },
+      "transcript_exports": {
+        "passed": true,
+        "detail": "txt/md/srt must all be HTTP 200, non-empty, UTF-8; srt needs '-->'"
+      },
+      "csharp_live_roundtrip": {
+        "passed": true,
+        "detail": "passed=True exit_code=0"
+      },
+      "zero_zombie_llama_processes": {
+        "passed": true,
+        "detail": "zombie_llama_processes=0"
+      }
+    },
+    "failures": []
+  },
+  "health": {
+    "status": "ok",
+    "sidecarVersion": "0.1.0",
+    "sessionState": "idle",
+    "llamaServerReady": true,
+    "loadedModels": {
+      "asr": "faster-whisper-large-v3-turbo:int8",
+      "mt": "HY-MT1.5-1.8B-Q4_K_M",
+      "ttsVi": "sherpa_piper:vi_VN-vais1000-medium",
+      "ttsEnZh": "sherpa_piper:en_US-lessac-medium+zh_CN-huayan-medium"
+    },
+    "telemetry": {
+      "timestamp": "2026-12-13T16:17:40.275029+07:00",
+      "gpuName": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "vramUsedMb": 2526.05,
+      "vramTotalMb": 6144.0,
+      "vramBudgetMb": 4800.0,
+      "cpuPercent": 0.0,
+      "ramUsedGb": 13.31,
+      "ramTotalGb": 15.71
+    }
+  }
+}

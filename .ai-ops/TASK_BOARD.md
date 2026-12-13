@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `23 / 26` tasks completed (`88.5%`) — Phase 0–5 DONE, opening final Phase 6 (`0/3`)
+> **Progress:** `24 / 26` tasks completed (`92.3%`) — Phase 0–5 DONE, Phase 6 in progress (`1/3`)
 
 ---
 
@@ -75,6 +75,6 @@
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
-| `P6-T01` | End-to-End Pipeline & Blazor-to-Sidecar SLA Verification (VI↔EN↔ZH, p50 < 850ms, p95 < 1000ms, ≤ 4.8 GB) | `Standard` | `TODO` | 0 | — | Automated E2E across all 6 language directions, both speed modes, and C#↔Python contract round-trip |
+| `P6-T01` | End-to-End Pipeline & Blazor-to-Sidecar SLA Verification (VI↔EN↔ZH, p50 < 850ms, p95 < 1000ms, ≤ 4.8 GB) | `Standard` | `DONE` | 1 | `savepoint/P6-T01` | Approved; real RTX 3050 6-dir `ultraFast` TTFA `592.8/675.6ms`, Peak VRAM `2740MB`, 0 hallucinations, Live C#↔Python PASS, 16 pytest + 138 xUnit PASS |
 | `P6-T02` | 30-Minute Stability Soak Test & Fault-Injection Hardening | `Deep-Focus` | `TODO` | 0 | — | Verifies zero VRAM leak, zero hallucination spam, volume restoration, Blazor circuit cleanup & zero zombies |
 | `P6-T03` | 1-Click Windows Launcher (`start_interpreter.bat` / `scripts/start_app.ps1`: Sidecar `:8001` + `dotnet run` `:5000`) & Demo Guide | `Standard` | `TODO` | 0 | — | Final Milestone `milestone/v1.0-production`, full `pytest` + `dotnet build`/`dotnet test` gate, non-technical Vietnamese user guide |
