@@ -143,3 +143,15 @@
   - `api/websockets.py` & `main.py`: `WS /ws/events` (immediate initial `telemetry` + periodic telemetry + orchestrator `SidecarEventDto` fanout with slow-client drop-oldest isolation), `WS /ws/audio-in` (binary 1024-byte `16 kHz` mono PCM16LE ingress for `browserTab` mode), strict CORS allowing `http://localhost:5000` & `http://127.0.0.1:5000`, FastAPI `lifespan` guaranteed `runtime.shutdown()`, import-safe (`0 MB` VRAM delta on import).
 - **Sidecar Launch Command (for Phase 5–6):** `D:\BTL\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir D:\BTL\backend --host 127.0.0.1 --port 8001`
 - **Phase 5 .NET 8.0 Reminder:** Always run `dotnet` from `D:\BTL\web` (or targeting `D:\BTL\web\V2VInterpreter.sln`) so `web/global.json` pins SDK **`8.0.428`**; always format numbers with `CultureInfo.InvariantCulture` (workstation culture is `vi-VN` decimal comma); ZERO Node.js/React/Vite/TypeScript (`ADR-002`).
+
+
+
+---
+
+## 11. Phase 5 C# .NET 8.0 Blazor Interactive Server Web Cockpit Summary (`milestone/phase-5`, `P5-T01`..`P5-T03`)
+
+- **Complete `web/V2VInterpreter.Web/` Stack (`net8.0`, SDK `8.0.428` pinned via `web/global.json`, 134/134 xUnit tests PASS, `0` warnings with `-warnaserror`, ZERO Node.js/npm/CDN):**
+  - `Options/SidecarOptions.cs` + `Services/SidecarApiClient.cs` (all 11 frozen `camelCase` REST endpoints via `SidecarJson.Options` + `SidecarApiException` + `ExportTranscriptAsync`) + `Services/SidecarEventStreamClient.cs` (Scoped `IAsyncDisposable`, `/ws/events`, 1 MiB multi-frame, capped backoff reconnect).
+  - `wwwroot/js/{pcm16WorkletProcessor,tabAudioCapture}.js` (only 2 vanilla JS files: phase-continuous 16 kHz mono Int16 512-sample `AudioWorklet` → direct binary `ws://127.0.0.1:8001/ws/audio-in`, `GainNode(0)` sink for Chromium stability, zero speaker echo) + `Services/BrowserTabAudioInterop.cs` + `Services/SessionControlController.cs` (rollback on cancel, hot `PATCH`, barge-in) + `Components/SessionControlPanel.razor`.
+  - `Services/LiveSubtitleFeedController.cs` (4-stage merge, `MaxItems = 200`, 20-sample `MedianTtfaMs`, Ducking/TTS/Telemetry) + `Services/GlossaryDrawerController.cs` (live `PUT /api/glossary`, dedupe, bulk `=>`/`=`) + `Program.cs` Minimal API `GET /downloads/transcript?format=txt|md|srt` + `Components/{LiveSubtitlePanel,GlossaryDrawer,Pages/Home}.razor`.
+- **Web App Launch Command (for Phase 6):** `dotnet run --project D:\BTL\web\V2VInterpreter.Web\V2VInterpreter.Web.csproj --configuration Release --urls http://localhost:5000` (with cwd `D:\BTL\web`).

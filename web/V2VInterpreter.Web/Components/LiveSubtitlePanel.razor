@@ -1,0 +1,123 @@
+@inject LiveSubtitleFeedController Feed
+@implements IAsyncDisposable
+
+<section class="panel panel-subtitles" aria-label="Phụ đề song ngữ trực tiếp">
+    <div class="panel-heading">
+        <h2>Phụ đề song ngữ trực tiếp</h2>
+        <span class="stream-badge">@StreamLabel</span>
+    </div>
+
+    <div class="export-bar">
+        <a class="button-ghost button-compact" href="@TxtHref" download>Xuất .TXT</a>
+        <a class="button-ghost button-compact" href="@MdHref" download>Xuất .MD</a>
+        <a class="button-ghost button-compact" href="@SrtHref" download>Xuất .SRT</a>
+        <button type="button" class="button-ghost button-compact" @onclick="ClearFeed">Xóa màn hình</button>
+    </div>
+
+    @if (!SidecarOnline)
+    {
+        <p class="hint-box hint-warn">
+            AI Engine chưa sẵn sàng tại <code>127.0.0.1:8001</code>. Bản dịch sẽ xuất hiện ngay khi Sidecar chạy.
+        </p>
+    }
+
+    @if (Feed.Items.Count == 0)
+    {
+        <p class="empty-hint">
+            Chưa có phụ đề. Khung này hiển thị bản dịch trực tiếp ngay khi pipeline AI Engine được kích hoạt.
+        </p>
+    }
+    else
+    {
+        <div class="subtitle-feed">
+            @foreach (SubtitleUtteranceItem item in Feed.Items)
+            {
+                <article class="@ItemClass(item)">
+                    <header class="subtitle-meta">
+                        <span class="subtitle-time">@item.Timestamp.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                        <span class="@StatusChipClass(item)">@(item.IsComplete ? "Hoàn tất" : "Đang dịch...")</span>
+                        <span class="subtitle-pair">@Lang(item.SourceLang) → @Lang(item.TargetLang)</span>
+                    </header>
+
+                    <div class="subtitle-row">
+                        <span class="lang-tag">@Lang(item.SourceLang)</span>
+                        <p class="subtitle-source">@item.SourceText</p>
+                    </div>
+
+                    <div class="subtitle-row">
+                        <span class="lang-tag lang-tag-target">@Lang(item.TargetLang)</span>
+                        <p class="subtitle-target">@(string.IsNullOrWhiteSpace(item.TranslatedText) ? "…" : item.TranslatedText)</p>
+                    </div>
+
+                    @if (item.Latency is { } latency)
+                    {
+                        <p class="latency-line">
+                            TTFA @F0(latency.TotalTtfaMs) ms · ASR @F0(latency.AsrMs) · MT @F0(latency.MtTtftMs) · TTS @F0(latency.TtsTtfaMs)
+                        </p>
+                    }
+                </article>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter]
+    public string StreamLabel { get; set; } = "Luồng sự kiện: ngoại tuyến";
+
+    [Parameter]
+    public bool SidecarOnline { get; set; }
+
+    private const string TxtHref = "/downloads/transcript?format=txt";
+    private const string MdHref = "/downloads/transcript?format=md";
+    private const string SrtHref = "/downloads/transcript?format=srt";
+
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        Feed.StateChanged += OnFeedStateChanged;
+    }
+
+    private void OnFeedStateChanged()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        });
+    }
+
+    private void ClearFeed() => Feed.Clear();
+
+    private static string ItemClass(SubtitleUtteranceItem item)
+        => item.IsComplete ? "subtitle-item subtitle-item-complete" : "subtitle-item subtitle-item-draft";
+
+    private static string StatusChipClass(SubtitleUtteranceItem item)
+        => item.IsComplete ? "status-chip status-final" : "status-chip status-draft";
+
+    private static string Lang(LanguageCode? language) => language switch
+    {
+        LanguageCode.Vi => "VI",
+        LanguageCode.En => "EN",
+        LanguageCode.Zh => "ZH",
+        LanguageCode.Auto => "AUTO",
+        _ => "—",
+    };
+
+    private static string F0(double value) => value.ToString("0", CultureInfo.InvariantCulture);
+
+    public ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        _disposed = true;
+        Feed.StateChanged -= OnFeedStateChanged;
+        return ValueTask.CompletedTask;
+    }
+}

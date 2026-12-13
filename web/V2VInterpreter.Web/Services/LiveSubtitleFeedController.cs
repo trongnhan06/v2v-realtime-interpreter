@@ -1,0 +1,241 @@
+using Microsoft.Extensions.Logging;
+using V2VInterpreter.Contracts;
+
+namespace V2VInterpreter.Web.Services;
+
+/// <summary>
+/// Circuit-scoped state machine of the live bilingual subtitle feed. Merges the four streaming
+/// sidecar events of one utterance into a single <see cref="SubtitleUtteranceItem"/>, keeps a
+/// hard memory ceiling (<see cref="MaxItems"/>) and derives the live telemetry shown by the
+/// cockpit (ducking, TTS speed/queue, latest latency and the median TTFA of the last 20 lines).
+/// </summary>
+public sealed class LiveSubtitleFeedController
+{
+    /// <summary>Default ring size: twenty minutes of dense speech without unbounded RAM growth.</summary>
+    public const int DefaultMaxItems = 200;
+
+    /// <summary>Number of recent final translations used by <see cref="MedianTtfaMs"/>.</summary>
+    public const int TtfaWindowSize = 20;
+
+    private readonly ILogger<LiveSubtitleFeedController> _logger;
+    private readonly List<SubtitleUtteranceItem> _items = [];
+    private readonly Queue<double> _ttfaSamples = new(TtfaWindowSize);
+    private double? _medianTtfaMs;
+
+    public LiveSubtitleFeedController(ILogger<LiveSubtitleFeedController> logger, int maxItems = DefaultMaxItems)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _logger = logger;
+        MaxItems = Math.Max(1, maxItems);
+    }
+
+    /// <summary>Raised after every observable mutation so components can rerender.</summary>
+    public event Action? StateChanged;
+
+    /// <summary>Subtitle lines in arrival order: oldest first, the line being spoken/translated last.</summary>
+    public IReadOnlyList<SubtitleUtteranceItem> Items => _items;
+
+    /// <summary>Hard ceiling of retained subtitle lines.</summary>
+    public int MaxItems { get; }
+
+    /// <summary>Number of retained lines whose translation is final.</summary>
+    public int FinalizedCount => _items.Count(item => item.IsTranslationFinal);
+
+    /// <summary>True while the interpreter ducks the other meeting applications.</summary>
+    public bool IsDuckingActive { get; private set; }
+
+    /// <summary>Current adaptive TTS speed multiplier (1.0x → 1.25x).</summary>
+    public double CurrentTtsSpeedMultiplier { get; private set; } = 1.0;
+
+    /// <summary>Seconds of audio still queued in the TTS player.</summary>
+    public double CurrentTtsQueueSeconds { get; private set; }
+
+    /// <summary>Most recent live hardware snapshot received from the sidecar.</summary>
+    public TelemetrySnapshotDto? LatestTelemetry { get; private set; }
+
+    /// <summary>Most recent per-stage latency breakdown received from the sidecar.</summary>
+    public LatencyBreakdownDto? LatestLatency { get; private set; }
+
+    /// <summary>Median <c>totalTtfaMs</c> of the last <see cref="TtfaWindowSize"/> final translations.</summary>
+    public double? MedianTtfaMs => _medianTtfaMs;
+
+    /// <summary>Merges one sidecar event into the feed; side-band fields are applied for every event type.</summary>
+    public void ApplyEvent(SidecarEventDto sidecarEvent)
+    {
+        ArgumentNullException.ThrowIfNull(sidecarEvent);
+
+        bool changed = ApplySideBandFields(sidecarEvent);
+        changed |= sidecarEvent.EventType switch
+        {
+            SidecarEventType.PartialAsr => ApplySubtitleEvent(sidecarEvent),
+            SidecarEventType.FinalAsr => ApplySubtitleEvent(sidecarEvent),
+            SidecarEventType.PartialMt => ApplySubtitleEvent(sidecarEvent),
+            SidecarEventType.FinalMt => ApplySubtitleEvent(sidecarEvent),
+            _ => false,
+        };
+
+        if (changed)
+        {
+            RaiseStateChanged();
+        }
+    }
+
+    /// <summary>Clears the visible feed and the TTFA window while keeping the latest hardware telemetry.</summary>
+    public void Clear()
+    {
+        _items.Clear();
+        _ttfaSamples.Clear();
+        _medianTtfaMs = null;
+        LatestLatency = null;
+        RaiseStateChanged();
+    }
+
+    private bool ApplySideBandFields(SidecarEventDto sidecarEvent)
+    {
+        bool changed = false;
+
+        if (sidecarEvent.Telemetry is not null)
+        {
+            LatestTelemetry = sidecarEvent.Telemetry;
+            changed = true;
+        }
+
+        if (sidecarEvent.DuckingActive.HasValue)
+        {
+            IsDuckingActive = sidecarEvent.DuckingActive.Value;
+            changed = true;
+        }
+
+        if (sidecarEvent.TtsSpeedMultiplier.HasValue)
+        {
+            CurrentTtsSpeedMultiplier = sidecarEvent.TtsSpeedMultiplier.Value;
+            changed = true;
+        }
+
+        if (sidecarEvent.TtsQueueSeconds.HasValue)
+        {
+            CurrentTtsQueueSeconds = sidecarEvent.TtsQueueSeconds.Value;
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private bool ApplySubtitleEvent(SidecarEventDto sidecarEvent)
+    {
+        bool hasSubtitleContent = !string.IsNullOrWhiteSpace(sidecarEvent.SourceText)
+            || !string.IsNullOrWhiteSpace(sidecarEvent.TranslatedText)
+            || sidecarEvent.Latency is not null;
+
+        if (!hasSubtitleContent)
+        {
+            return false;
+        }
+
+        bool isSourceStage = sidecarEvent.EventType is SidecarEventType.PartialAsr or SidecarEventType.FinalAsr;
+        bool isFinalStage = sidecarEvent.EventType is SidecarEventType.FinalAsr or SidecarEventType.FinalMt;
+        string key = string.IsNullOrWhiteSpace(sidecarEvent.UtteranceId)
+            ? $"seq-{sidecarEvent.Sequence}"
+            : sidecarEvent.UtteranceId;
+
+        SubtitleUtteranceItem? item = _items.Find(candidate =>
+            string.Equals(candidate.UtteranceId, key, StringComparison.Ordinal));
+
+        if (item is null)
+        {
+            item = new SubtitleUtteranceItem(key, sidecarEvent.Timestamp, sidecarEvent.Sequence);
+            _items.Add(item);
+
+            while (_items.Count > MaxItems)
+            {
+                _items.RemoveAt(0);
+            }
+        }
+
+        item.LastSequence = sidecarEvent.Sequence;
+
+        if (sidecarEvent.SourceLang.HasValue)
+        {
+            item.SourceLang = sidecarEvent.SourceLang;
+        }
+
+        if (sidecarEvent.TargetLang.HasValue)
+        {
+            item.TargetLang = sidecarEvent.TargetLang;
+        }
+
+        if (!string.IsNullOrWhiteSpace(sidecarEvent.SourceText))
+        {
+            item.SourceText = sidecarEvent.SourceText;
+        }
+
+        if (!string.IsNullOrWhiteSpace(sidecarEvent.TranslatedText))
+        {
+            item.TranslatedText = sidecarEvent.TranslatedText;
+        }
+
+        bool isFinal = sidecarEvent.IsFinal ?? isFinalStage;
+        if (isFinal)
+        {
+            if (isSourceStage)
+            {
+                item.IsSourceFinal = true;
+            }
+            else
+            {
+                item.IsTranslationFinal = true;
+            }
+        }
+
+        if (sidecarEvent.Latency is not null)
+        {
+            item.Latency = sidecarEvent.Latency;
+            LatestLatency = sidecarEvent.Latency;
+
+            if (sidecarEvent.EventType == SidecarEventType.FinalMt)
+            {
+                RecordTtfaSample(sidecarEvent.Latency.TotalTtfaMs);
+            }
+        }
+
+        return true;
+    }
+
+    private void RecordTtfaSample(double totalTtfaMs)
+    {
+        _ttfaSamples.Enqueue(totalTtfaMs);
+        while (_ttfaSamples.Count > TtfaWindowSize)
+        {
+            _ttfaSamples.Dequeue();
+        }
+
+        double[] sorted = [.. _ttfaSamples];
+        Array.Sort(sorted);
+        int count = sorted.Length;
+        _medianTtfaMs = count % 2 == 1
+            ? sorted[count / 2]
+            : (sorted[(count / 2) - 1] + sorted[count / 2]) / 2.0;
+    }
+
+    private void RaiseStateChanged()
+    {
+        Action? handlers = StateChanged;
+        if (handlers is null)
+        {
+            return;
+        }
+
+        foreach (Action handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Một listener của luồng phụ đề đã ném lỗi và bị cô lập.");
+            }
+        }
+    }
+}

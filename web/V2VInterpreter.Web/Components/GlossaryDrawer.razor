@@ -1,0 +1,239 @@
+@inject GlossaryDrawerController Drawer
+@implements IAsyncDisposable
+
+<section class="panel panel-glossary" aria-label="Từ điển chuyên ngành sống">
+    <div class="panel-heading">
+        <h2>Từ điển chuyên ngành</h2>
+        <div class="glossary-head-actions">
+            <span class="badge-count">@Drawer.Entries.Count mục</span>
+            <button type="button" class="button-ghost button-compact" @onclick="ToggleExpanded">
+                @(_isExpanded ? "Thu gọn" : "Mở rộng")
+            </button>
+        </div>
+    </div>
+
+    @if (!SidecarOnline)
+    {
+        <p class="hint-box hint-warn">AI Engine chưa sẵn sàng — từ điển sẽ đồng bộ ngay khi Sidecar bật lại.</p>
+    }
+
+    @if (_isExpanded)
+    {
+        <div class="glossary-form">
+            <div class="glossary-grid">
+                <label class="field">
+                    <span>Thuật ngữ nguồn</span>
+                    <input type="text" @bind="_sourceTerm" placeholder="Kubernetes" />
+                </label>
+                <label class="field">
+                    <span>Bản dịch chuẩn</span>
+                    <input type="text" @bind="_targetTerm" placeholder="Kubernetes" />
+                </label>
+            </div>
+
+            <div class="glossary-grid">
+                <label class="field">
+                    <span>Ngôn ngữ nguồn</span>
+                    <select @bind="_sourceLang">
+                        <option value="@LanguageCode.Auto">Tự nhận diện</option>
+                        <option value="@LanguageCode.Vi">Tiếng Việt</option>
+                        <option value="@LanguageCode.En">Tiếng Anh</option>
+                        <option value="@LanguageCode.Zh">Tiếng Trung</option>
+                    </select>
+                </label>
+                <label class="field">
+                    <span>Ngôn ngữ đích</span>
+                    <select @bind="_targetLang">
+                        <option value="@LanguageCode.Vi">Tiếng Việt</option>
+                        <option value="@LanguageCode.En">Tiếng Anh</option>
+                        <option value="@LanguageCode.Zh">Tiếng Trung</option>
+                    </select>
+                </label>
+            </div>
+
+            <label class="field">
+                <span>Ghi chú (tùy chọn)</span>
+                <input type="text" @bind="_notes" placeholder="Nhóm thuật ngữ DevOps" />
+            </label>
+
+            <button type="button" class="button-primary" @onclick="AddEntryAsync" disabled="@Drawer.IsBusy">
+                @(Drawer.IsBusy ? "Đang áp dụng..." : "Thêm & Áp dụng")
+            </button>
+        </div>
+    }
+
+    <label class="field glossary-search">
+        <span>Tìm thuật ngữ</span>
+        <input type="search"
+               placeholder="Tìm theo nguồn, đích hoặc ghi chú"
+               @bind="Drawer.SearchQuery"
+               @bind:event="oninput" />
+    </label>
+
+    @if (Drawer.FilteredEntries.Count == 0)
+    {
+        <p class="empty-hint">Chưa có thuật ngữ nào khớp bộ lọc hiện tại.</p>
+    }
+    else
+    {
+        <ul class="glossary-list">
+            @foreach (GlossaryEntryDto entry in Drawer.FilteredEntries)
+            {
+                <li class="glossary-item">
+                    <div class="glossary-term">
+                        <span class="lang-tag">@Lang(entry.SourceLang)</span>
+                        <strong>@entry.SourceTerm</strong>
+                        <span class="glossary-arrow">→</span>
+                        <span class="lang-tag lang-tag-target">@Lang(entry.TargetLang)</span>
+                        <strong>@entry.TargetTerm</strong>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(entry.Notes))
+                    {
+                        <p class="glossary-notes">@entry.Notes</p>
+                    }
+
+                    <button type="button"
+                            class="button-ghost button-compact"
+                            @onclick="() => RemoveEntryAsync(entry)"
+                            disabled="@Drawer.IsBusy">
+                        Xóa
+                    </button>
+                </li>
+            }
+        </ul>
+    }
+
+    <div class="glossary-import">
+        <div class="panel-heading">
+            <h3>Nhập nhanh nhiều dòng</h3>
+            <button type="button" class="button-ghost button-compact" @onclick="ToggleImport">
+                @(_isImportOpen ? "Ẩn" : "Mở")
+            </button>
+        </div>
+
+        @if (_isImportOpen)
+        {
+            <p class="panel-hint">
+                Mỗi dòng một thuật ngữ: <code>nguồn = đích</code> hoặc <code>nguồn =&gt; đích</code>.
+                Dòng trống và dòng bắt đầu bằng <code>#</code> sẽ bị bỏ qua.
+            </p>
+            <textarea class="glossary-textarea"
+                      rows="6"
+                      placeholder="Kubernetes = Kubernetes&#10;SLO => Cam kết mức dịch vụ"
+                      @bind="_importText"></textarea>
+            <div class="action-bar">
+                <button type="button" class="button-primary" @onclick="ImportLinesAsync" disabled="@Drawer.IsBusy">
+                    Nhập hàng loạt
+                </button>
+                <button type="button" class="button-danger" @onclick="ClearAllAsync" disabled="@Drawer.IsBusy">
+                    Xóa toàn bộ
+                </button>
+            </div>
+        }
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Drawer.StatusMessage))
+    {
+        <p class="status-line">@Drawer.StatusMessage</p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Drawer.ErrorMessage))
+    {
+        <p class="error-line">@Drawer.ErrorMessage</p>
+    }
+</section>
+
+@code {
+    [Parameter]
+    public bool SidecarOnline { get; set; }
+
+    private bool _isExpanded;
+    private bool _isImportOpen;
+    private bool _initialized;
+    private bool _disposed;
+    private string _sourceTerm = string.Empty;
+    private string _targetTerm = string.Empty;
+    private string _notes = string.Empty;
+    private string _importText = string.Empty;
+    private LanguageCode _sourceLang = LanguageCode.Auto;
+    private LanguageCode _targetLang = LanguageCode.Vi;
+
+    protected override void OnInitialized()
+    {
+        Drawer.StateChanged += OnDrawerStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _initialized)
+        {
+            return;
+        }
+
+        _initialized = true;
+        await Drawer.InitializeAsync();
+    }
+
+    private void OnDrawerStateChanged()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        });
+    }
+
+    private void ToggleExpanded() => _isExpanded = !_isExpanded;
+
+    private void ToggleImport() => _isImportOpen = !_isImportOpen;
+
+    private async Task AddEntryAsync()
+    {
+        await Drawer.AddEntryAsync(_sourceTerm, _targetTerm, _sourceLang, _targetLang, _notes);
+
+        if (Drawer.ErrorMessage is null)
+        {
+            _sourceTerm = string.Empty;
+            _targetTerm = string.Empty;
+            _notes = string.Empty;
+        }
+    }
+
+    private async Task ImportLinesAsync()
+    {
+        await Drawer.ImportLinesAsync(_importText, _sourceLang, _targetLang);
+
+        if (Drawer.ErrorMessage is null)
+        {
+            _importText = string.Empty;
+        }
+    }
+
+    private Task RemoveEntryAsync(GlossaryEntryDto entry) => Drawer.RemoveEntryAsync(entry);
+
+    private Task ClearAllAsync() => Drawer.ClearAllAsync();
+
+    private static string Lang(LanguageCode language) => language switch
+    {
+        LanguageCode.Vi => "VI",
+        LanguageCode.En => "EN",
+        LanguageCode.Zh => "ZH",
+        LanguageCode.Auto => "AUTO",
+        _ => "—",
+    };
+
+    public ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        _disposed = true;
+        Drawer.StateChanged -= OnDrawerStateChanged;
+        return ValueTask.CompletedTask;
+    }
+}

@@ -1,0 +1,683 @@
+using System.Globalization;
+using System.Net;
+using Microsoft.Extensions.Logging.Abstractions;
+using V2VInterpreter.Contracts;
+using V2VInterpreter.Web.Services;
+using Xunit;
+
+namespace V2VInterpreter.Tests;
+
+/// <summary>
+/// Deterministic tests for the live subtitle feed, the live glossary drawer and the transcript
+/// download parser. No sidecar, browser or audio device is required: every dependency is faked.
+/// </summary>
+public sealed class SubtitleAndGlossaryTests
+{
+    private static readonly DateTimeOffset FixedTimestamp =
+        DateTimeOffset.Parse("2026-12-13T16:00:00+07:00", CultureInfo.InvariantCulture);
+
+    // ---------------------------------------------------------------- live subtitle feed
+
+    [Fact]
+    public void ApplyEvent_MergesAllFourStagesIntoOneLine_AndKeepsSourceText()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        feed.ApplyEvent(PartialAsr("u1", 1, "Chào buổi sáng"));
+        feed.ApplyEvent(FinalAsr("u1", 2, "Chào buổi sáng"));
+        feed.ApplyEvent(PartialMt("u1", 3, "Good morning"));
+        feed.ApplyEvent(FinalMt("u1", 4, "Good morning", 544));
+
+        SubtitleUtteranceItem item = Assert.Single(feed.Items);
+        Assert.Equal("u1", item.UtteranceId);
+        Assert.Equal("Chào buổi sáng", item.SourceText);
+        Assert.Equal("Good morning", item.TranslatedText);
+        Assert.True(item.IsSourceFinal);
+        Assert.True(item.IsTranslationFinal);
+        Assert.True(item.IsComplete);
+        Assert.Equal(4, item.LastSequence);
+        Assert.NotNull(item.Latency);
+        Assert.Equal(544, item.Latency!.TotalTtfaMs);
+    }
+
+    [Fact]
+    public void ApplyEvent_MultipleUtterances_KeepArrivalOrder()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        foreach (string id in new[] { "u1", "u2", "u3" })
+        {
+            feed.ApplyEvent(FinalAsr(id, 1, "nguồn " + id));
+            feed.ApplyEvent(FinalMt(id, 2, "target " + id, 400));
+        }
+
+        Assert.Equal(["u1", "u2", "u3"], feed.Items.Select(item => item.UtteranceId));
+    }
+
+    [Fact]
+    public void ApplyEvent_MaxItems_TrimsOldestLines()
+    {
+        LiveSubtitleFeedController feed = new(NullLogger<LiveSubtitleFeedController>.Instance, maxItems: 3);
+
+        for (int index = 1; index <= 5; index++)
+        {
+            string id = "u" + index.ToString(CultureInfo.InvariantCulture);
+            feed.ApplyEvent(FinalAsr(id, index, "nguồn " + id));
+            feed.ApplyEvent(FinalMt(id, index + 100, "target " + id, 500));
+        }
+
+        Assert.Equal(["u3", "u4", "u5"], feed.Items.Select(item => item.UtteranceId));
+    }
+
+    [Fact]
+    public void ApplyEvent_NullUtteranceId_FallsBackToSequenceKey()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        feed.ApplyEvent(PartialAsr(null, 7, "Xin chào"));
+        feed.ApplyEvent(FinalAsr(null, 7, "Xin chào"));
+        feed.ApplyEvent(FinalMt(null, 7, "Hello", 600));
+
+        SubtitleUtteranceItem item = Assert.Single(feed.Items);
+        Assert.Equal("seq-7", item.UtteranceId);
+        Assert.Equal("Xin chào", item.SourceText);
+        Assert.Equal("Hello", item.TranslatedText);
+    }
+
+    [Fact]
+    public void ApplyEvent_SideBandFields_UpdateDuckingTtsAndTelemetry()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        feed.ApplyEvent(Ducking(true));
+        feed.ApplyEvent(Tts(1.15, 1.5));
+        feed.ApplyEvent(Telemetry(sample: 2738.05));
+
+        Assert.True(feed.IsDuckingActive);
+        Assert.Equal(1.15, feed.CurrentTtsSpeedMultiplier);
+        Assert.Equal(1.5, feed.CurrentTtsQueueSeconds);
+        Assert.NotNull(feed.LatestTelemetry);
+        Assert.Equal(2738.05, feed.LatestTelemetry!.VramUsedMb);
+    }
+
+    [Fact]
+    public void ApplyEvent_DuckingEventWithoutText_DoesNotCreateSubtitleLine()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        feed.ApplyEvent(Ducking(false));
+
+        Assert.Empty(feed.Items);
+        Assert.False(feed.IsDuckingActive);
+    }
+
+    [Fact]
+    public void MedianTtfaMs_OddSampleCount_ReturnsMiddleValue()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        feed.ApplyEvent(FinalMt("u1", 1, "a", 300));
+        feed.ApplyEvent(FinalMt("u2", 2, "b", 100));
+        feed.ApplyEvent(FinalMt("u3", 3, "c", 200));
+
+        Assert.NotNull(feed.MedianTtfaMs);
+        Assert.Equal(200.0, feed.MedianTtfaMs!.Value);
+    }
+
+    [Fact]
+    public void MedianTtfaMs_EvenSampleCount_ReturnsAverageOfMiddlePair()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        feed.ApplyEvent(FinalMt("u1", 1, "a", 400));
+        feed.ApplyEvent(FinalMt("u2", 2, "b", 200));
+        feed.ApplyEvent(FinalMt("u3", 3, "c", 100));
+        feed.ApplyEvent(FinalMt("u4", 4, "d", 300));
+
+        Assert.NotNull(feed.MedianTtfaMs);
+        Assert.Equal(250.0, feed.MedianTtfaMs!.Value);
+    }
+
+    [Fact]
+    public void MedianTtfaMs_SlidingWindow_KeepsLastTwentySamples()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        for (int sample = 1; sample <= 25; sample++)
+        {
+            feed.ApplyEvent(FinalMt(
+                "u" + sample.ToString(CultureInfo.InvariantCulture),
+                sample,
+                "target",
+                sample));
+        }
+
+        Assert.NotNull(feed.MedianTtfaMs);
+        Assert.Equal(15.5, feed.MedianTtfaMs!.Value);
+    }
+
+    [Fact]
+    public void Clear_ResetsFeedAndWindow_ButKeepsLatestTelemetry()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(Telemetry(2750.5));
+        feed.ApplyEvent(FinalMt("u1", 1, "a", 500));
+        Assert.NotNull(feed.MedianTtfaMs);
+
+        feed.Clear();
+
+        Assert.Empty(feed.Items);
+        Assert.Null(feed.MedianTtfaMs);
+        Assert.Null(feed.LatestLatency);
+        Assert.NotNull(feed.LatestTelemetry);
+        Assert.Equal(2750.5, feed.LatestTelemetry!.VramUsedMb);
+    }
+
+    [Fact]
+    public void RaiseStateChanged_IsolatesThrowingListeners()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        int secondListenerCalls = 0;
+
+        feed.StateChanged += () => throw new InvalidOperationException("broken listener");
+        feed.StateChanged += () => secondListenerCalls++;
+
+        feed.ApplyEvent(FinalAsr("u1", 1, "Xin chào"));
+
+        Assert.Equal(1, secondListenerCalls);
+        Assert.Single(feed.Items);
+    }
+
+    [Fact]
+    public void FinalizedCount_CountsOnlyCompletedTranslations()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+
+        feed.ApplyEvent(FinalAsr("u1", 1, "a"));
+        feed.ApplyEvent(FinalMt("u1", 2, "b", 500));
+        feed.ApplyEvent(FinalAsr("u2", 3, "c"));
+        feed.ApplyEvent(FinalMt("u2", 4, "d", 500));
+        feed.ApplyEvent(FinalAsr("u3", 5, "e"));
+        feed.ApplyEvent(PartialMt("u3", 6, "f"));
+
+        Assert.Equal(2, feed.FinalizedCount);
+
+        feed.Clear();
+        Assert.Equal(0, feed.FinalizedCount);
+    }
+
+    [Fact]
+    public void MaxItems_BelowOne_IsClampedToOne()
+    {
+        LiveSubtitleFeedController feed = new(NullLogger<LiveSubtitleFeedController>.Instance, maxItems: 0);
+
+        feed.ApplyEvent(FinalAsr("u1", 1, "a"));
+        feed.ApplyEvent(FinalAsr("u2", 2, "b"));
+
+        Assert.Equal(1, feed.MaxItems);
+        SubtitleUtteranceItem item = Assert.Single(feed.Items);
+        Assert.Equal("u2", item.UtteranceId);
+    }
+
+    [Fact]
+    public void ApplyEvent_FinalMt_UpdatesLatestLatencyBreakdown()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        LatencyBreakdownDto latency = new()
+        {
+            CaptureMs = 32,
+            AsrMs = 220,
+            MtTtftMs = 195,
+            TtsTtfaMs = 97,
+            TotalTtfaMs = 544,
+        };
+
+        feed.ApplyEvent(new SidecarEventDto
+        {
+            EventType = SidecarEventType.FinalMt,
+            Timestamp = FixedTimestamp,
+            UtteranceId = "u1",
+            Sequence = 1,
+            SourceLang = LanguageCode.En,
+            TargetLang = LanguageCode.Vi,
+            TranslatedText = "Hello",
+            IsFinal = true,
+            Latency = latency,
+        });
+
+        Assert.Same(latency, feed.LatestLatency);
+        Assert.NotNull(feed.MedianTtfaMs);
+        Assert.Equal(544.0, feed.MedianTtfaMs!.Value);
+    }
+
+    // ---------------------------------------------------------------- live glossary drawer
+
+    [Fact]
+    public async Task InitializeAsync_LoadsEntriesFromSidecar()
+    {
+        RecordingSidecarApi api = new();
+        api.Glossary = Payload(
+            Entry("Kubernetes", "Kubernetes", notes: "DevOps"),
+            Entry("SLO", "Cam kết mức dịch vụ", notes: null));
+        GlossaryDrawerController controller = NewGlossary(api);
+
+        await controller.InitializeAsync();
+
+        Assert.True(controller.IsInitialized);
+        Assert.Equal(1, api.GetGlossaryCalls);
+        Assert.Equal(["Kubernetes", "SLO"], controller.Entries.Select(entry => entry.SourceTerm));
+        Assert.Null(controller.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task AddEntryAsync_TrimsAndReplacesCaseInsensitiveDuplicate_WithSinglePut()
+    {
+        RecordingSidecarApi api = new();
+        api.Glossary = Payload(Entry("kubernetes", "K8s"));
+        GlossaryDrawerController controller = NewGlossary(api);
+        await controller.InitializeAsync();
+
+        await controller.AddEntryAsync("  Kubernetes ", " Kubernetes ", LanguageCode.En, LanguageCode.Vi, "  ghi chú  ");
+
+        GlossaryEntryDto stored = Assert.Single(controller.Entries);
+        Assert.Equal("Kubernetes", stored.SourceTerm);
+        Assert.Equal("Kubernetes", stored.TargetTerm);
+        Assert.Equal("ghi chú", stored.Notes);
+        Assert.Equal(1, api.UpdateGlossaryCalls);
+        Assert.Single(api.PutPayloads[0].Entries);
+        Assert.Equal("Đã lưu và áp dụng nóng thuật ngữ.", controller.StatusMessage);
+    }
+
+    [Fact]
+    public async Task AddEntryAsync_InvalidInput_NeverCallsTheSidecar()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryDrawerController controller = NewGlossary(api);
+
+        await controller.AddEntryAsync("   ", "Target", LanguageCode.En, LanguageCode.Vi, null);
+        Assert.False(string.IsNullOrWhiteSpace(controller.ErrorMessage));
+
+        await controller.AddEntryAsync("Source", "   ", LanguageCode.En, LanguageCode.Vi, null);
+        Assert.False(string.IsNullOrWhiteSpace(controller.ErrorMessage));
+
+        await controller.AddEntryAsync("Source", "Target", LanguageCode.En, LanguageCode.Auto, null);
+        Assert.False(string.IsNullOrWhiteSpace(controller.ErrorMessage));
+
+        await controller.AddEntryAsync("Source", "Target", LanguageCode.En, LanguageCode.En, null);
+        Assert.False(string.IsNullOrWhiteSpace(controller.ErrorMessage));
+
+        Assert.Equal(0, api.UpdateGlossaryCalls);
+        Assert.Empty(controller.Entries);
+    }
+
+    [Fact]
+    public async Task AddEntryAsync_SidecarFailure_SetsVietnameseErrorAndKeepsEntries()
+    {
+        RecordingSidecarApi api = new();
+        api.UpdateFailure = new SidecarApiException(
+            HttpStatusCode.BadGateway,
+            "api/glossary",
+            "glossary store unavailable",
+            "{}");
+        api.Glossary = Payload(Entry("Kubernetes", "Kubernetes"));
+        GlossaryDrawerController controller = NewGlossary(api);
+        await controller.InitializeAsync();
+
+        await controller.AddEntryAsync("SLO", "Cam kết mức dịch vụ", LanguageCode.En, LanguageCode.Vi, null);
+
+        Assert.NotNull(controller.ErrorMessage);
+        Assert.Contains("Không áp dụng được từ điển", controller.ErrorMessage!, StringComparison.Ordinal);
+        Assert.Contains("glossary store unavailable", controller.ErrorMessage!, StringComparison.Ordinal);
+        Assert.Equal(["Kubernetes"], controller.Entries.Select(entry => entry.SourceTerm));
+        Assert.Null(controller.StatusMessage);
+    }
+
+    [Fact]
+    public async Task RemoveEntryAsync_ByEntryWhileFiltered_RemovesTheClickedTerm()
+    {
+        RecordingSidecarApi api = new();
+        api.Glossary = Payload(
+            Entry("Kubernetes", "Kubernetes"),
+            Entry("SLO", "Cam kết mức dịch vụ"));
+        GlossaryDrawerController controller = NewGlossary(api);
+        await controller.InitializeAsync();
+
+        controller.SearchQuery = "kuber";
+        GlossaryEntryDto filtered = Assert.Single(controller.FilteredEntries);
+
+        await controller.RemoveEntryAsync(filtered);
+
+        Assert.Equal(["SLO"], controller.Entries.Select(entry => entry.SourceTerm));
+        Assert.Equal(1, api.UpdateGlossaryCalls);
+        Assert.Single(api.PutPayloads[0].Entries);
+    }
+
+    [Fact]
+    public async Task RemoveEntryAsync_WithInvalidIndex_ReportsErrorWithoutPut()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryDrawerController controller = NewGlossary(api);
+
+        await controller.RemoveEntryAsync(5);
+
+        Assert.NotNull(controller.ErrorMessage);
+        Assert.Equal(0, api.UpdateGlossaryCalls);
+    }
+
+    [Fact]
+    public async Task ImportLinesAsync_ParsesBothSeparatorsAndSendsOnePut()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryDrawerController controller = NewGlossary(api);
+        const string raw = "Kubernetes = Kubernetes\nSLO => Cam kết mức dịch vụ\n\n# ghi chú bị bỏ qua\ndòng không hợp lệ";
+
+        await controller.ImportLinesAsync(raw, LanguageCode.En, LanguageCode.Vi);
+
+        Assert.Equal(1, api.UpdateGlossaryCalls);
+        Assert.Equal(
+            ["Kubernetes", "SLO"],
+            controller.Entries.Select(entry => entry.SourceTerm));
+        Assert.Equal("Cam kết mức dịch vụ", controller.Entries[1].TargetTerm);
+        Assert.Contains("Đã nhập 2 thuật ngữ", controller.StatusMessage!, StringComparison.Ordinal);
+        Assert.Contains("bỏ qua 1 dòng", controller.StatusMessage!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ImportLinesAsync_WithoutValidLines_ReportsErrorWithoutPut()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryDrawerController controller = NewGlossary(api);
+
+        await controller.ImportLinesAsync("# chỉ có ghi chú\ndòng không có dấu phân cách", LanguageCode.En, LanguageCode.Vi);
+
+        Assert.NotNull(controller.ErrorMessage);
+        Assert.Equal(0, api.UpdateGlossaryCalls);
+        Assert.Empty(controller.Entries);
+    }
+
+    [Fact]
+    public async Task FilteredEntries_MatchesEveryFieldCaseInsensitively()
+    {
+        RecordingSidecarApi api = new();
+        api.Glossary = Payload(
+            Entry("Kubernetes", "Kubernetes", notes: "DevOps"),
+            Entry("SLO", "Cam kết mức dịch vụ", notes: "Vận hành"),
+            Entry("Latency", "Độ trễ", notes: "Hiệu năng"));
+        GlossaryDrawerController controller = NewGlossary(api);
+        await controller.InitializeAsync();
+
+        Assert.Equal(
+            ["Kubernetes", "SLO", "Latency"],
+            controller.FilteredEntries.Select(entry => entry.SourceTerm));
+
+        controller.SearchQuery = "KUBER";
+        Assert.Equal(["Kubernetes"], controller.FilteredEntries.Select(entry => entry.SourceTerm));
+
+        controller.SearchQuery = "vận HÀNH";
+        Assert.Equal(["SLO"], controller.FilteredEntries.Select(entry => entry.SourceTerm));
+
+        controller.SearchQuery = "độ trễ";
+        Assert.Equal(["Latency"], controller.FilteredEntries.Select(entry => entry.SourceTerm));
+
+        controller.SearchQuery = string.Empty;
+        Assert.Equal(
+            ["Kubernetes", "SLO", "Latency"],
+            controller.FilteredEntries.Select(entry => entry.SourceTerm));
+    }
+
+    [Fact]
+    public async Task ClearAllAsync_SendsEmptyListAndReportsSuccess()
+    {
+        RecordingSidecarApi api = new();
+        api.Glossary = Payload(Entry("Kubernetes", "Kubernetes"));
+        GlossaryDrawerController controller = NewGlossary(api);
+        await controller.InitializeAsync();
+
+        await controller.ClearAllAsync();
+
+        Assert.Equal(1, api.UpdateGlossaryCalls);
+        Assert.Empty(api.PutPayloads[0].Entries);
+        Assert.Empty(controller.Entries);
+        Assert.Contains("Đã xóa toàn bộ", controller.StatusMessage!, StringComparison.Ordinal);
+    }
+
+    // ---------------------------------------------------------------- transcript download parsing
+
+    [Fact]
+    public void TryParseFormat_HandlesDefaultsAndRejectsUnsupportedValues()
+    {
+        Assert.True(TranscriptDownloadHelper.TryParseFormat(null, out TranscriptExportFormat nullFormat));
+        Assert.Equal(TranscriptExportFormat.Txt, nullFormat);
+
+        Assert.True(TranscriptDownloadHelper.TryParseFormat(string.Empty, out TranscriptExportFormat emptyFormat));
+        Assert.Equal(TranscriptExportFormat.Txt, emptyFormat);
+
+        Assert.True(TranscriptDownloadHelper.TryParseFormat("md", out TranscriptExportFormat mdFormat));
+        Assert.Equal(TranscriptExportFormat.Md, mdFormat);
+
+        Assert.True(TranscriptDownloadHelper.TryParseFormat("MD", out TranscriptExportFormat upperFormat));
+        Assert.Equal(TranscriptExportFormat.Md, upperFormat);
+
+        Assert.True(TranscriptDownloadHelper.TryParseFormat(" Srt ", out TranscriptExportFormat paddedFormat));
+        Assert.Equal(TranscriptExportFormat.Srt, paddedFormat);
+
+        Assert.False(TranscriptDownloadHelper.TryParseFormat("pdf", out _));
+        Assert.False(TranscriptDownloadHelper.TryParseFormat("../etc", out _));
+    }
+
+    // ---------------------------------------------------------------- fixtures
+
+    private static LiveSubtitleFeedController NewFeed()
+        => new(NullLogger<LiveSubtitleFeedController>.Instance);
+
+    private static GlossaryDrawerController NewGlossary(ISidecarApiClient api)
+        => new(api, NullLogger<GlossaryDrawerController>.Instance);
+
+    private static SidecarEventDto PartialAsr(string? id, int sequence, string text) => new()
+    {
+        EventType = SidecarEventType.PartialAsr,
+        Timestamp = FixedTimestamp,
+        UtteranceId = id,
+        Sequence = sequence,
+        SourceLang = LanguageCode.Vi,
+        TargetLang = LanguageCode.En,
+        SourceText = text,
+        IsFinal = false,
+    };
+
+    private static SidecarEventDto FinalAsr(string? id, int sequence, string text) => new()
+    {
+        EventType = SidecarEventType.FinalAsr,
+        Timestamp = FixedTimestamp,
+        UtteranceId = id,
+        Sequence = sequence,
+        SourceLang = LanguageCode.Vi,
+        TargetLang = LanguageCode.En,
+        SourceText = text,
+        IsFinal = true,
+    };
+
+    private static SidecarEventDto PartialMt(string? id, int sequence, string translated) => new()
+    {
+        EventType = SidecarEventType.PartialMt,
+        Timestamp = FixedTimestamp,
+        UtteranceId = id,
+        Sequence = sequence,
+        TargetLang = LanguageCode.En,
+        TranslatedText = translated,
+        IsFinal = false,
+    };
+
+    private static SidecarEventDto FinalMt(string? id, int sequence, string translated, double totalTtfaMs) => new()
+    {
+        EventType = SidecarEventType.FinalMt,
+        Timestamp = FixedTimestamp,
+        UtteranceId = id,
+        Sequence = sequence,
+        TargetLang = LanguageCode.En,
+        TranslatedText = translated,
+        IsFinal = true,
+        Latency = new LatencyBreakdownDto
+        {
+            CaptureMs = 32,
+            AsrMs = 220,
+            MtTtftMs = totalTtfaMs - 350,
+            TtsTtfaMs = 98,
+            TotalTtfaMs = totalTtfaMs,
+        },
+    };
+
+    private static SidecarEventDto Ducking(bool active) => new()
+    {
+        EventType = SidecarEventType.DuckingState,
+        Timestamp = FixedTimestamp,
+        Sequence = 1,
+        DuckingActive = active,
+    };
+
+    private static SidecarEventDto Tts(double speed, double queueSeconds) => new()
+    {
+        EventType = SidecarEventType.TtsStatus,
+        Timestamp = FixedTimestamp,
+        Sequence = 2,
+        TtsSpeedMultiplier = speed,
+        TtsQueueSeconds = queueSeconds,
+    };
+
+    private static SidecarEventDto Telemetry(double sample) => new()
+    {
+        EventType = SidecarEventType.Telemetry,
+        Timestamp = FixedTimestamp,
+        Sequence = 3,
+        Telemetry = new TelemetrySnapshotDto
+        {
+            Timestamp = FixedTimestamp,
+            GpuName = "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+            VramUsedMb = sample,
+            VramTotalMb = 6144,
+            VramBudgetMb = 4800,
+            CpuPercent = 31.5,
+            RamUsedGb = 7.4,
+            RamTotalGb = 15.71,
+        },
+    };
+
+    private static GlossaryEntryDto Entry(string source, string target, string? notes = null) => new()
+    {
+        SourceTerm = source,
+        TargetTerm = target,
+        SourceLang = LanguageCode.En,
+        TargetLang = LanguageCode.Vi,
+        Notes = notes,
+    };
+
+    private static GlossaryPayload Payload(params GlossaryEntryDto[] entries) => new() { Entries = entries };
+
+    private sealed class RecordingSidecarApi : ISidecarApiClient
+    {
+        public GlossaryPayload Glossary { get; set; } = new() { Entries = [] };
+
+        public List<GlossaryPayload> PutPayloads { get; } = [];
+
+        public int GetGlossaryCalls { get; private set; }
+
+        public int UpdateGlossaryCalls => PutPayloads.Count;
+
+        public Exception? UpdateFailure { get; set; }
+
+        public Task<GlossaryPayload> GetGlossaryAsync(CancellationToken cancellationToken = default)
+        {
+            GetGlossaryCalls++;
+            return Task.FromResult(Glossary);
+        }
+
+        public Task<GlossaryPayload> UpdateGlossaryAsync(
+            GlossaryPayload payload,
+            CancellationToken cancellationToken = default)
+        {
+            PutPayloads.Add(payload);
+
+            if (UpdateFailure is not null)
+            {
+                return Task.FromException<GlossaryPayload>(UpdateFailure);
+            }
+
+            Glossary = payload;
+            return Task.FromResult(payload);
+        }
+
+        public Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(new HealthResponse
+            {
+                Status = "ok",
+                SidecarVersion = "0.1.0",
+                SessionState = SessionState.Idle,
+                LlamaServerReady = true,
+                LoadedModels = new LoadedModelsDto(),
+                Telemetry = new TelemetrySnapshotDto
+                {
+                    Timestamp = FixedTimestamp,
+                    GpuName = "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+                    VramUsedMb = 0,
+                    VramTotalMb = 6144,
+                    VramBudgetMb = 4800,
+                    CpuPercent = 0,
+                    RamUsedGb = 0,
+                    RamTotalGb = 15.71,
+                },
+            });
+
+        public Task<AudioDevicesResponse> GetAudioDevicesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(new AudioDevicesResponse { Inputs = [], Outputs = [] });
+
+        public Task<AudioProcessesResponse> GetAudioProcessesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(new AudioProcessesResponse { Processes = [] });
+
+        public Task<SessionStatusResponse> GetSessionStatusAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(SessionStatus(SessionState.Idle));
+
+        public Task<SessionStatusResponse> StartSessionAsync(
+            SessionConfigDto config,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(SessionStatus(SessionState.Running));
+
+        public Task<SessionStatusResponse> StopSessionAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(SessionStatus(SessionState.Idle));
+
+        public Task<SessionStatusResponse> UpdateSessionConfigAsync(
+            SessionConfigDto config,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(SessionStatus(SessionState.Running));
+
+        public Task<SessionStatusResponse> CancelCurrentUtteranceAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(SessionStatus(SessionState.Running));
+
+        public Task<TranscriptExportFile> ExportTranscriptAsync(
+            TranscriptExportFormat format,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new TranscriptExportFile(
+                [],
+                "text/plain; charset=utf-8",
+                "transcript.txt"));
+
+        private static SessionStatusResponse SessionStatus(SessionState state) => new()
+        {
+            State = state,
+            SessionId = "sess-test",
+            Config = new SessionConfigDto
+            {
+                SourceMode = AudioSourceMode.ProcessLoopback,
+                TargetProcessPid = 1,
+                InputDeviceId = 1,
+                OutputDeviceId = 1,
+                SourceLang = LanguageCode.En,
+                TargetLang = LanguageCode.Vi,
+                SpeedMode = SpeedMode.UltraFast,
+                AutoDuckingEnabled = true,
+                DuckingLevel = 0.3,
+                AdaptiveSpeedEnabled = true,
+            },
+            StartedAt = FixedTimestamp,
+        };
+    }
+}

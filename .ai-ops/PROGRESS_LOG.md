@@ -867,3 +867,39 @@ ext_actor sang NEON.
 - **Việc vừa làm:** Nghiệm thu `P5-T02` (đọc `P5_T02_REPORT.md` + `pcm16WorkletProcessor.js`, `tabAudioCapture.js`, `BrowserTabAudioInterop.cs`, `SessionControlController.cs`, `SessionControlPanel.razor` + kiểm chứng độc lập `dotnet --version` `8.0.428`, `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo trong 0.72 s, `dotnet test --configuration Release` 109/109 PASS trong 119 ms, `git status -s` sạch đúng Allowed Files). Kết quả: **`VERDICT: APPROVED`** (**`22 / 26` tasks — `84.6%`**).
 - **Files đã chạm:** `.ai-ops/reviews/P5_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P5-T02` và giao task cuối Phase 5 **`P5-T03`** (`Standard`).
+
+
+### [2026-12-13 15:36] [GEMINI-NEON] [P5-T02] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P5-T02` tại commit `5eb68e6` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `0fc6f51..5eb68e6`).
+- **Save Point Tag:** `savepoint/P5-T02`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **`22 / 26` tasks (`84.6%`)**, Phase 5 đạt `2/3`.
+
+
+### [2026-12-13 15:37] [GEMINI-NEON] [P5-T03] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Standard`** `tasks/P5_T03.md` (task cuối Phase 5): xây dựng `LiveSubtitleFeedController` (ghép `PartialAsr→FinalAsr→PartialMt→FinalMt`, trần 200 câu, `MedianTtfaMs`, `IsDuckingActive`, `TtsSpeed`/`TtsQueue`), `GlossaryDrawerController` (thêm/xóa/lọc/nhập nhanh `=>` & `=` đẩy nóng `PUT /api/glossary`), `TranscriptDownloadHelper` + Minimal API `GET /downloads/transcript?format=txt|md|srt` (không thêm file JS!), 2 component `LiveSubtitlePanel.razor` & `GlossaryDrawer.razor` thay sạch placeholder trong `Home.razor`, và 20–26 xUnit tests (`SubtitleAndGlossaryTests.cs`).
+- **Files đã chạm:** `.ai-ops/tasks/P5_T03.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P5-T03` (`Standard`); nhắc người dùng gõ `/new` trong OpenCode vì đã hoàn thành 2 tasks liên tiếp (`P5-T01`, `P5-T02`).
+
+### [2026-12-13 15:43] [DEEPSEEK-V4.1-FLASH] [P5-T03] [START]
+- **Việc vừa làm / Kế hoạch:** Đã nạp `STATE.json` (`next_actor=DEEPSEEK`, `P5-T03`, Attempt 1), `RESUME_CONTEXT.md`, `CONSTITUTION.md`, `MEMORY.md`, 20 dòng cuối `PROGRESS_LOG.md` và Work Order `tasks/P5_T03.md`. Kế hoạch: tạo `SubtitleUtteranceItem` + `LiveSubtitleFeedController`, `GlossaryDrawerController`, `TranscriptDownloadHelper` + Minimal API `/downloads/transcript`, 2 component `LiveSubtitlePanel`/`GlossaryDrawer`, nâng cấp `Home.razor` + `app.css`, viết 20–26 xUnit tests rồi chạy đủ 3 Verification Commands.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Bắt đầu Bước 2 (kiểm tra nhanh SDK .NET 8.0.428 + số tệp JS hiện có).
+- **Chỉ số nhanh:** Tests: 109/109 baseline | Peak VRAM: 0.00 GB | Latency: —
+
+### [2026-12-13 15:47] [DEEPSEEK-V4.1-FLASH] [P5-T03] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Đã tạo xong `SubtitleUtteranceItem` + `LiveSubtitleFeedController` (ghép 4 stage theo `UtteranceId`, trần 200 câu, `MedianTtfaMs` cửa sổ 20 mẫu, Ducking/TTS/Telemetry), `GlossaryDrawerController` (validate + dedupe case-insensitive + 1 lần `PUT` cho nhập hàng loạt), `TranscriptDownloadHelper` + Minimal API `GET /downloads/transcript`, 2 component `LiveSubtitlePanel`/`GlossaryDrawer` + nâng cấp `Home.razor`/`app.css` và 25 xUnit tests mới. `dotnet build -warnaserror` 0 lỗi/0 cảnh báo; `dotnet test` 134/134 PASS (109 cũ + 25 mới).
+- **Files đã chạm:** `web/V2VInterpreter.Web/Services/{SubtitleUtteranceItem,LiveSubtitleFeedController,GlossaryDrawerController,TranscriptDownloadHelper}.cs`, `Components/{LiveSubtitlePanel,GlossaryDrawer}.razor`, `Components/Pages/Home.razor`, `Program.cs`, `wwwroot/app.css`, `V2VInterpreter.Tests/SubtitleAndGlossaryTests.cs`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Tiếp theo chạy nghiệm thu HTTP sống trên `http://localhost:5000` (HOME 200, không còn placeholder `P5-T03`, có link export, `format=invalid` trả 400, dọn tiến trình con).
+- **Chỉ số nhanh:** Tests: 134/134 pass | Peak VRAM: 0.00 GB | Latency: build 3.08 s / test 167 ms
+
+### [2026-12-13 15:49] [DEEPSEEK-V4.1-FLASH] [P5-T03] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp báo cáo `reports/P5_T03_REPORT.md` cho Gemini Neon. Đã hoàn tất 100% giao diện Cockpit Phase 5: feed phụ đề song ngữ (ghép 4 stage, trần 200 câu, median TTFA 20 mẫu), ngăn kéo từ điển sống (validate/dedupe/nhập hàng loạt 1 PUT), thanh telemetry `Giảm âm`/`Tốc độ TTS`/`TTFA p50` + đồng bộ `Phiên`, và 1-Click export `/downloads/transcript?format=txt|md|srt` không thêm JS.
+- **Files đã chạm:** 10 tệp trong Allowed Files (4 service/helper mới, 2 component mới, `Home.razor`, `Program.cs`, `app.css`, `SubtitleAndGlossaryTests.cs`) + `reports/P5_T03_REPORT.md` + `PROGRESS_LOG.md` + `STATE.json` (chỉ `next_actor`).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — READY_FOR_REVIEW; `dotnet build -warnaserror` 0 lỗi/0 cảnh báo, `dotnet test` 134/134 PASS, smoke HTTP `HOME=200 | HasPlaceholderP5T03=False | HasExportLinks=True | BadFormatStatus=400 | LeftoverWebProcesses=0`.
+- **Chỉ số nhanh:** Tests: 134/134 pass | Peak VRAM: 0.00 GB (UI-only) | Latency: build 0.98 s / test 130 ms / Web WorkingSet 69.3 MB
+
+
+### [2026-12-13 16:04] [GEMINI-NEON] [P5-T03] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P5-T03` (đọc `P5_T03_REPORT.md` + `LiveSubtitleFeedController.cs`, `GlossaryDrawerController.cs`, `Program.cs`, `Home.razor`, `LiveSubtitlePanel.razor` + kiểm chứng độc lập `dotnet --version` `8.0.428`, `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo trong 0.76 s, `dotnet test --configuration Release` 134/134 PASS trong 120 ms, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 5 (`23 / 26` tasks — `88.5%`)**. Toàn bộ tầng Web C# .NET 8.0 Blazor Interactive Server (`http://localhost:5000`) đã hoàn thiện 100%.
+- **Files đã chạm:** `.ai-ops/reviews/P5_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P5-T03` kèm mốc **`milestone/phase-5`** và mở **Phase 6 — End-to-End Integration, Soak Testing & 1-Click Delivery (`P6-T01`)**.

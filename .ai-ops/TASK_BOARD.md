@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `22 / 26` tasks completed (`84.6%`) — Phase 0–4 DONE, Phase 5 in progress (`2/3`)
+> **Progress:** `23 / 26` tasks completed (`88.5%`) — Phase 0–5 DONE, opening final Phase 6 (`0/3`)
 
 ---
 
@@ -61,13 +61,13 @@
 
 ---
 
-## Phase 5 — C# .NET 8.0 Blazor Interactive Server Web Cockpit (`http://localhost:5000`) (3 Tasks)
+## Phase 5 — C# .NET 8.0 Blazor Interactive Server Web Cockpit (`http://localhost:5000`) (3 Tasks — DONE)
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P5-T01` | C# .NET 8.0 Blazor Interactive Server App (`web/V2VInterpreter.Web`), Sidecar REST/WS Client (`IAsyncDisposable`) & Companion Shell | `Standard` | `DONE` | 1 | `savepoint/P5-T01` | Approved; `net8.0` (`8.0.428`), 11 REST + `/ws/events` `IAsyncDisposable`, Companion Shell, `dotnet build -warnaserror` 0 warn/err, 87/87 xUnit PASS |
 | `P5-T02` | Blazor JS Interop Browser Tab Capture (`getDisplayMedia` + `AudioWorklet` 16kHz) & Session Control Panel | `Standard` | `DONE` | 1 | `savepoint/P5-T02` | Approved; 2 vanilla JS files (`AudioWorklet` 16kHz 512-sample → `/ws/audio-in`) + rollback/hot-config/barge-in UI, 109/109 xUnit PASS |
-| `P5-T03` | Live SignalR Bilingual Subtitle Stream, Live Glossary Drawer, Ducking Slider, Telemetry Strip & Export UI + `dotnet test` | `Standard` | `TODO` | 0 | — | Full realtime SignalR UI + xUnit service/UI tests (`dotnet test` 100% PASS) |
+| `P5-T03` | Live SignalR Bilingual Subtitle Stream, Live Glossary Drawer, Ducking Slider, Telemetry Strip & Export UI + `dotnet test` | `Standard` | `DONE` | 1 | `savepoint/P5-T03` | Approved (`milestone/phase-5`); live subtitle ring (200), live glossary hot-update, `/downloads/transcript`, 134/134 xUnit PASS |
 
 ---
 

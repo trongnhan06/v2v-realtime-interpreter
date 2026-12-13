@@ -4,6 +4,7 @@
 @inject ISidecarApiClient Api
 @inject ISidecarEventStreamClient EventStream
 @inject SessionControlController SessionControl
+@inject LiveSubtitleFeedController SubtitleFeed
 @inject ILogger<Home> Logger
 
 <PageTitle>Phiên Dịch Realtime</PageTitle>
@@ -59,54 +60,32 @@
         <span class="metric-label">Phiên</span>
         <span class="metric-value">@SessionLabel</span>
     </div>
+    <div class="metric">
+        <span class="metric-label">Giảm âm</span>
+        <span class="metric-value">@(SubtitleFeed.IsDuckingActive ? "Đang giảm âm" : "Bình thường")</span>
+    </div>
+    <div class="metric">
+        <span class="metric-label">Tốc độ TTS</span>
+        <span class="metric-value">@F2(SubtitleFeed.CurrentTtsSpeedMultiplier)x · @F1(SubtitleFeed.CurrentTtsQueueSeconds) s</span>
+    </div>
+    <div class="metric">
+        <span class="metric-label">TTFA p50</span>
+        <span class="metric-value">@(SubtitleFeed.MedianTtfaMs is double medianMs ? $"{F0(medianMs)} ms" : "—")</span>
+    </div>
 </section>
 
 <main class="workspace">
     <SessionControlPanel SidecarOnline="@IsSidecarOnline" />
 
-    <section class="panel panel-subtitles" aria-label="Phụ đề song ngữ trực tiếp và từ điển chuyên ngành">
-        <div class="panel-heading">
-            <h2>Phụ đề song ngữ trực tiếp</h2>
-            <span class="stream-badge">@StreamLabel</span>
-        </div>
-
-        @if (_lastEvent is not null && HasSubtitle(_lastEvent))
-        {
-            <div class="subtitle-block">
-                <div class="subtitle-row">
-                    <span class="lang-tag">@LanguageLabel(_lastEvent.SourceLang)</span>
-                    <p class="subtitle-source">@_lastEvent.SourceText</p>
-                </div>
-                <div class="subtitle-row">
-                    <span class="lang-tag lang-tag-target">@LanguageLabel(_lastEvent.TargetLang)</span>
-                    <p class="subtitle-target">@_lastEvent.TranslatedText</p>
-                </div>
-                @if (_lastEvent.Latency is { } latency)
-                {
-                    <p class="latency-line">
-                        TTFA: @F0(latency.TotalTtfaMs) ms · ASR @F0(latency.AsrMs) ms · MT @F0(latency.MtTtftMs) ms · TTS @F0(latency.TtsTtfaMs) ms
-                    </p>
-                }
-            </div>
-        }
-        else
-        {
-            <p class="empty-hint">
-                Chưa có phụ đề. Khung này hiển thị bản dịch trực tiếp ngay khi pipeline AI Engine được kích hoạt.
-            </p>
-        }
-
-        <div class="glossary-slot">
-            <h3>Từ điển chuyên ngành</h3>
-            <p class="panel-hint">Quản lý thuật ngữ sống sẽ được kích hoạt ở bước <strong>P5-T03</strong>.</p>
-        </div>
-    </section>
+    <div class="workspace-main">
+        <LiveSubtitlePanel StreamLabel="@StreamLabel" SidecarOnline="@IsSidecarOnline" />
+        <GlossaryDrawer SidecarOnline="@IsSidecarOnline" />
+    </div>
 </main>
 
 @code {
     private HealthResponse? _health;
     private TelemetrySnapshotDto? _telemetry;
-    private SidecarEventDto? _lastEvent;
     private SidecarConnectionState _streamState = SidecarConnectionState.Disconnected;
     private string? _healthError;
     private bool _isChecking;
@@ -145,7 +124,13 @@
         ? "Chưa rõ"
         : _health.LlamaServerReady ? "Sẵn sàng" : "Chưa sẵn sàng";
 
-    private string SessionLabel => SessionStateLabel(_health?.SessionState ?? SessionState.Idle);
+    private string SessionLabel => SessionStateLabel(SessionControl.CurrentSessionState);
+
+    protected override void OnInitialized()
+    {
+        SessionControl.StateChanged += OnSessionControlStateChanged;
+        SubtitleFeed.StateChanged += OnSubtitleFeedStateChanged;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -209,13 +194,13 @@
                 return;
             }
 
-            _lastEvent = sidecarEvent;
             if (sidecarEvent.Telemetry is not null)
             {
                 _telemetry = sidecarEvent.Telemetry;
             }
 
             SessionControl.ApplySidecarEvent(sidecarEvent);
+            SubtitleFeed.ApplyEvent(sidecarEvent);
             StateHasChanged();
         });
     }
@@ -234,18 +219,27 @@
         });
     }
 
-    private static bool HasSubtitle(SidecarEventDto sidecarEvent)
-        => !string.IsNullOrWhiteSpace(sidecarEvent.SourceText)
-           || !string.IsNullOrWhiteSpace(sidecarEvent.TranslatedText);
-
-    private static string LanguageLabel(LanguageCode? language) => language switch
+    private void OnSessionControlStateChanged()
     {
-        LanguageCode.Vi => "VI",
-        LanguageCode.En => "EN",
-        LanguageCode.Zh => "ZH",
-        LanguageCode.Auto => "AUTO",
-        _ => "—",
-    };
+        _ = InvokeAsync(() =>
+        {
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        });
+    }
+
+    private void OnSubtitleFeedStateChanged()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        });
+    }
 
     private static string SessionStateLabel(SessionState state) => state switch
     {
@@ -261,6 +255,8 @@
 
     private static string F1(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
 
+    private static string F2(double value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+
     public async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -269,6 +265,8 @@
         }
 
         _disposed = true;
+        SessionControl.StateChanged -= OnSessionControlStateChanged;
+        SubtitleFeed.StateChanged -= OnSubtitleFeedStateChanged;
         EventStream.EventReceived -= OnSidecarEvent;
         EventStream.ConnectionStateChanged -= OnConnectionStateChanged;
 
