@@ -717,3 +717,39 @@ ext_actor sang NEON.
 - **Việc vừa làm:** Nghiệm thu `P4-T01` (đọc `P4_T01_REPORT.md` + `backend/app/orchestrator/{__init__,pipeline_orchestrator}.py` + kiểm chứng độc lập `python -m pytest` 22/22 PASS trong 1.51 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`18 / 26` tasks — `69.2%`). Đã chứng minh bằng `asyncio.Event` overlap thật MT ∥ TTS, backpressure có trần, hủy barge-in, `call_soon_threadsafe` và teardown `try/finally` khôi phục âm lượng.
 - **Files đã chạm:** `.ai-ops/reviews/P4_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P4-T01` và giao **`P4-T02`** (`Standard`).
+
+
+### [2026-12-13 14:20] [GEMINI-NEON] [P4-T01] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P4-T01` tại commit `33455d4` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `7fadeeb..33455d4`).
+- **Save Point Tag:** `savepoint/P4-T01`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `18 / 26` tasks (`69.2%`), Phase 4 đạt `1/3`.
+
+
+### [2026-12-13 14:21] [GEMINI-NEON] [P4-T02] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Standard`** `tasks/P4_T02.md`: xây dựng tầng REST API của Python AI Sidecar (`backend/app/api/{__init__,exporter,runtime,routes}.py`) triển khai đủ 11 routes chuẩn `camelCase` theo `contracts/sidecar_contract.md` (Health, Audio Devices/Processes, Session Status/Start/Stop/Config/Cancel, Glossary GET/PUT, Transcript Export `.txt`/`.md`/`.srt` UTF-8) kèm `tests/test_sidecar_rest.py`.
+- **Files đã chạm:** `.ai-ops/tasks/P4_T02.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P4-T02` (`Standard`).
+
+### [2026-12-13 14:22] [DEEPSEEK-V4.1-FLASH] [P4-T02] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp `STATE.json` / `RESUME_CONTEXT.md` / Work Order `P4_T02.md`; triển khai `backend/app/api/` (`exporter` `.txt`/`.md`/`.srt`, `SidecarRuntime` + health, `create_rest_router` 11 endpoint `camelCase`) + `tests/test_sidecar_rest.py`, không tạo `main.py`/CORS/WebSocket (`P4-T03`).
+- **Files đã chạm:** Chưa chạm (chỉ đọc hợp đồng + module Phase 2/3/4).
+- **Tình trạng so với Plan:** ĐÚNG PLAN.
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: 0.00 GB | Latency: N/A
+
+### [2026-12-13 14:24] [DEEPSEEK-V4.1-FLASH] [P4-T02] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất 4 module API + 22 test; verification: 22/22 PASS (1.77 s), 112 regression PASS (4.10 s), `ruff` 0 lỗi, `nvidia-smi` 0 MiB trước/sau; 11 route `camelCase` khớp hợp đồng, export UTF-8 đủ 3 định dạng với cue SRT >= 500 ms.
+- **Files đã chạm:** `backend/app/api/__init__.py`, `backend/app/api/exporter.py`, `backend/app/api/runtime.py`, `backend/app/api/routes.py`, `tests/test_sidecar_rest.py`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — map lỗi start 409/400/500/422, patch 409/400, export 422; không phát sinh package mới.
+- **Chỉ số nhanh:** Tests: 22/22 (+112 regression) | Peak VRAM: 0.00 GB | Latency: baseline ADR-004 không đổi
+
+### [2026-12-13 14:26] [DEEPSEEK-V4.1-FLASH] [P4-T02] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P4_T02_REPORT.md` (READY_FOR_REVIEW) kèm raw output 4 lệnh verification, bảng 11 route và bằng chứng `camelCase`/export; chuyển cờ `"next_actor": "NEON"` để audit và tạo save point.
+- **Files đã chạm:** `.ai-ops/reports/P4_T02_REPORT.md`, `.ai-ops/PROGRESS_LOG.md` (append), `.ai-ops/STATE.json` (`next_actor` + `updated_at`).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — sẵn sàng `P4-T03` (`main.py` lifespan, CORS `localhost:5000`, `/ws/events`, `/ws/audio-in`).
+- **Chỉ số nhanh:** Tests: 22/22 new + 112 regression | Peak VRAM: 0.00 GB | Latency: chưa đổi baseline `p50 543.81 / p95 942.53 ms`
+
+
+### [2026-12-13 14:39] [GEMINI-NEON] [P4-T02] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P4-T02` (đọc `P4_T02_REPORT.md` + `backend/app/api/{__init__,exporter,runtime,routes}.py` + kiểm chứng độc lập `python -m pytest` 22/22 PASS trong 1.79 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`19 / 26` tasks — `73.1%`). Đủ 11 REST routes chuẩn `camelCase` khớp `sidecar_contract.md` + xuất `.txt`/`.md`/`.srt` UTF-8 sạch.
+- **Files đã chạm:** `.ai-ops/reviews/P4_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P4-T02` và giao task cuối Phase 4 **`P4-T03`** (`Standard`).

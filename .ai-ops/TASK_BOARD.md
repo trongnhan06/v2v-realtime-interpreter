@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `18 / 26` tasks completed (`69.2%`) — Phase 0, 1, 2 & 3 DONE, Phase 4 in progress (`1/3`)
+> **Progress:** `19 / 26` tasks completed (`73.1%`) — Phase 0, 1, 2 & 3 DONE, Phase 4 in progress (`2/3`)
 
 ---
 
@@ -56,7 +56,7 @@
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P4-T01` | 3-Stage Overlapped Async Pipeline Orchestrator with Backpressure & Cancellation | `Deep-Focus` | `DONE` | 1 | `savepoint/P4-T01` | Approved; proven MT∥TTS overlap, bounded backpressure, barge-in, crash-safe teardown, 22/22 PASS |
-| `P4-T02` | Python AI Sidecar FastAPI REST API (`127.0.0.1:8001`: Devices, Processes, Session, Glossary, Export, Health) | `Standard` | `TODO` | 0 | — | Strict `camelCase` JSON matching C# `V2VInterpreter.Contracts`, `.txt`/`.md`/`.srt` export |
+| `P4-T02` | Python AI Sidecar FastAPI REST API (`127.0.0.1:8001`: Devices, Processes, Session, Glossary, Export, Health) | `Standard` | `DONE` | 1 | `savepoint/P4-T02` | Approved; all 11 frozen `camelCase` endpoints + `.txt`/`.md`/`.srt` UTF-8 export + `SidecarRuntime`, 22/22 PASS |
 | `P4-T03` | Python AI Sidecar WebSocket Hubs (`/ws/events`, `/ws/audio-in`), CORS (`localhost:5000`) & Lifespan Cleanup | `Standard` | `TODO` | 0 | — | Streams events to C# Blazor + ingests 16kHz PCM from Blazor JS Interop `AudioWorklet` |
 
 ---
