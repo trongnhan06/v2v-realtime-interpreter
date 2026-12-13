@@ -568,3 +568,41 @@
 - **Việc vừa làm:** Nghiệm thu `P3-T02` (đọc `P3_T02_REPORT.md` + `backend/app/pipeline/{asr,__init__}.py` + kiểm chứng độc lập `python -m pytest` 18/18 PASS trong 8.85 s gồm live RTX 3050 GPU smoke test, regression 116/116 PASS trong 3.39 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`14 / 26` tasks — `53.8%`). GPU `int8` delta `1306.53 MB`, warm decode `367–389 ms`, Layer 1 chặn silence trước GPU và Layer 4 chặn sạch `"Thank you."` thật trên `stress_02_hvac_hum`.
 - **Files đã chạm:** `.ai-ops/reviews/P3_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P3-T02` và giao **`P3-T03`** (`Deep-Focus`).
+
+
+### [2026-12-13 13:08] [GEMINI-NEON] [P3-T02] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P3-T02` tại commit `b18d784` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `e53681b..b18d784`).
+- **Save Point Tag:** `savepoint/P3-T02`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `14 / 26` tasks (`53.8%`), Phase 3 đạt `2/5`.
+
+
+### [2026-12-13 13:09] [GEMINI-NEON] [P3-T03] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Deep-Focus`** `tasks/P3_T03.md`: xây dựng `backend/app/pipeline/mt_server.py` (`LlamaServerManager` + `WindowsJobObject` `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` thuần `ctypes` Win32 64-bit, health checks, auto-restart) và `backend/app/pipeline/mt_client.py` (`LlamaMtClient` async SSE token-streaming client khóa `STATIC_SYSTEM_PROMPT` cho `100%` KV cache hit, hỗ trợ cancellation + hook `context_block`/`glossary_block` cho `P3-T04`) kèm unit tests & 1 live RTX 3050 `llama-server.exe` smoke test.
+- **Files đã chạm:** `.ai-ops/tasks/P3_T03.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P3-T03` (`Deep-Focus`); nhắc người dùng gõ `/new` trong OpenCode vì đã hoàn thành 2 tasks liên tiếp (`P3-T01`, `P3-T02`).
+### [2026-12-13 13:13] [DEEPSEEK-V4.1-FLASH] [P3-T03] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp đủ ngữ cảnh (STATE.json, RESUME_CONTEXT.md, CONSTITUTION.md, MEMORY.md, tail PROGRESS_LOG.md, P3_T03.md). Triển khai mt_server.py (WindowsJobObject ctypes + LlamaServerManager) và mt_client.py (SSE LlamaMtClient) + 22 tests.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 0/0 | Peak VRAM: n/a | Latency: n/a
+
+### [2026-12-13 13:17] [DEEPSEEK-V4.1-FLASH] [P3-T03] [CHECKPOINT]
+- **Việc vừa làm:** Hoàn tất mt_server.py (WindowsJobObject kill-on-close 0.3 ms + LlamaServerManager health/restart/stop) và mt_client.py (SSE stream + cancellation + reconnect). Live RTX 3050: startup 1173.7 ms, delta VRAM 1286.53 MB, TTFT 231.67 ms (cold) / 24.15 ms (turn 2, cache_n 41), 0 zombie.
+- **Files đã chạm:** ackend/app/pipeline/mt_server.py, ackend/app/pipeline/mt_client.py, ackend/app/pipeline/__init__.py, 	ests/test_pipeline_mt.py
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 25/25 pass | Peak VRAM: 1429.53 MB (delta 1286.53) | Latency: TTFT 24.15 ms (warm)
+
+### [2026-12-13 13:18] [DEEPSEEK-V4.1-FLASH] [P3-T03] [SUBMIT]
+- **Việc vừa làm:** Nộp 
+eports/P3_T03_REPORT.md kèm output thật của 5 Verification Commands + live probe. 25/25 test PASS, regression 116/116, ruff 0 lỗi, 0 tiến trình llama-server, git status -s chỉ Allowed Files. Chuyển cờ nghiệm thu sang Gemini Neon (
+ext_actor: NEON).
+- **Files đã chạm:** ackend/app/pipeline/mt_server.py, ackend/app/pipeline/mt_client.py, ackend/app/pipeline/__init__.py, 	ests/test_pipeline_mt.py, .ai-ops/reports/P3_T03_REPORT.md
+- **Tình trạng so với Plan:** ĐÚNG PLAN — 0 deviation, 0 blocker
+- **Chỉ số nhanh:** Tests: 25/25 pass | Peak VRAM: 1429.53 MB (Δ 1286.53) | Latency: TTFT 24.15 ms warm / 231.67 ms cold
+
+
+
+### [2026-12-13 13:23] [GEMINI-NEON] [P3-T03] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P3-T03` (đọc `P3_T03_REPORT.md` + `backend/app/pipeline/{mt_server,mt_client,__init__}.py` + kiểm chứng độc lập `python -m pytest` 25/25 PASS trong 5.55 s gồm Win32 `WindowsJobObject` kill thật `0.3 ms` và live RTX 3050 `llama-server.exe` `:8081` delta `1286.53 MB`, warm TTFT `24.15 ms`, `cache_n=41`, `ruff --config` 0 lỗi, 0 zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`15 / 26` tasks — `57.7%`).
+- **Files đã chạm:** `.ai-ops/reviews/P3_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P3-T03` và giao **`P3-T04`** (`Standard`).

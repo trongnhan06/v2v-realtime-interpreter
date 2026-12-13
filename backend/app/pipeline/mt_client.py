@@ -1,0 +1,398 @@
+"""Async SSE token-streaming machine-translation client for the MT stage.
+
+:class:`LlamaMtClient` talks to the isolated ``llama-server.exe`` started by
+:class:`app.pipeline.mt_server.LlamaServerManager` over ``POST
+/v1/chat/completions`` with ``stream: true``. It yields one
+:class:`MtTokenEvent` per non-empty ``choices[0].delta.content`` chunk, then a
+final event carrying the trimmed translation, TTFT/total timings and the KV
+prompt-cache counters reported in ``timings.cache_n``.
+
+Two invariants come from ``ADR-004`` and matter for latency:
+
+* ``messages[0]`` is always the module-level :data:`STATIC_SYSTEM_PROMPT`, kept
+  byte-for-byte identical between turns so ``llama.cpp`` can reuse the prompt
+  KV cache (``cache_prompt: true``).
+* The client is cancellation-safe: barge-in cancels the consuming task, the
+  HTTP stream is closed by the surrounding ``async with`` and the cancellation
+  is counted and re-raised instead of being swallowed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from typing import Any, Final
+
+import httpx
+
+from app.core.schemas import LanguageCode
+from app.pipeline.mt_server import LlamaServerManager
+
+STATIC_SYSTEM_PROMPT: Final[str] = (
+    "You are a professional simultaneous meeting interpreter. Translate faithfully in a "
+    "natural spoken register. Output only the translation: no explanations, no quotes, "
+    "no markdown, no notes."
+)
+
+_SUPPORTED_TARGETS: Final[frozenset[str]] = frozenset({"vi", "en", "zh"})
+_TARGET_NAME_EN: Final[dict[str, str]] = {
+    "vi": "Vietnamese",
+    "en": "English",
+    "zh": "Chinese",
+}
+_TARGET_NAME_ZH: Final[dict[str, str]] = {
+    "vi": "越南语",
+    "en": "英语",
+    "zh": "中文",
+}
+_HY_PROMPT_EN: Final[str] = (
+    "Translate the following segment into {target}, without additional explanation."
+)
+_HY_PROMPT_ZH: Final[str] = "将以下文本翻译为{target}，注意只需要输出翻译后的结果，不要额外解释："
+_MAX_ERROR_DETAIL_CHARS: Final[int] = 300
+_DONE_MARKER: Final[str] = "[DONE]"
+
+
+class MtTranslationError(RuntimeError):
+    """Raised when ``llama-server`` answers with an HTTP/SSE error for one turn."""
+
+
+@dataclass(frozen=True, slots=True)
+class MtTokenEvent:
+    """One streamed MT chunk (final event carries ``delta=""``)."""
+
+    delta: str
+    accumulated_text: str
+    is_final: bool
+    ttft_ms: float
+    total_ms: float
+    tokens_received: int
+    cache_n: int
+    prompt_cache_hit: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MtStreamResult:
+    """Aggregated outcome of one completed translation turn."""
+
+    text: str
+    target_lang: str
+    ttft_ms: float
+    total_ms: float
+    tokens_received: int
+    cache_n: int
+    prompt_cache_hit: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MtClientStats:
+    """Cumulative request counters of one :class:`LlamaMtClient`."""
+
+    requests_started: int
+    requests_completed: int
+    requests_cancelled: int
+    requests_failed: int
+    cache_hits: int
+    last_ttft_ms: float
+    last_total_ms: float
+
+
+@dataclass(slots=True)
+class _StreamState:
+    """Mutable per-turn accumulator shared by the (retried) stream attempts."""
+
+    parts: list[str] = field(default_factory=list)
+    ttft_ms: float | None = None
+    tokens_received: int = 0
+    cache_n: int = 0
+
+
+def _resolve_target(target_lang: LanguageCode | str) -> str:
+    value = (
+        target_lang.value if isinstance(target_lang, LanguageCode) else str(target_lang).strip()
+    )
+    value = value.lower()
+    if value not in _SUPPORTED_TARGETS:
+        raise ValueError(
+            f"Unsupported target language {target_lang!r}; expected one of "
+            f"{sorted(_SUPPORTED_TARGETS)}"
+        )
+    return value
+
+
+def build_mt_messages(
+    source_text: str,
+    target_lang: LanguageCode | str,
+    *,
+    context_block: str | None = None,
+    glossary_block: str | None = None,
+) -> list[dict[str, str]]:
+    """Build the two-message prompt with the frozen system-prompt KV anchor."""
+    text = source_text.strip()
+    if not text:
+        raise ValueError("source_text must not be empty")
+    target = _resolve_target(target_lang)
+    if target == "zh":
+        instruction = _HY_PROMPT_ZH.format(target=_TARGET_NAME_ZH[target])
+    else:
+        instruction = _HY_PROMPT_EN.format(target=_TARGET_NAME_EN[target])
+    sections = [instruction]
+    glossary = (glossary_block or "").strip()
+    if glossary:
+        sections.append(f"Glossary (use these exact translations):\n{glossary}")
+    context = (context_block or "").strip()
+    if context:
+        sections.append(
+            "Previous meeting context (reference only, do not translate it):\n" + context
+        )
+        sections.append("Translate only the following sentence:")
+    sections.append(text)
+    return [
+        {"role": "system", "content": STATIC_SYSTEM_PROMPT},
+        {"role": "user", "content": "\n".join(sections)},
+    ]
+
+
+def _sse_payload(line: str) -> str | None:
+    if not line.startswith("data:"):
+        return None
+    return line[len("data:") :].strip()
+
+
+def _decode_chunk(raw: str) -> dict[str, Any]:
+    try:
+        chunk = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise MtTranslationError(f"malformed SSE chunk: {raw[:120]!r}") from exc
+    if not isinstance(chunk, dict):
+        raise MtTranslationError(f"malformed SSE chunk: {raw[:120]!r}")
+    return chunk
+
+
+class LlamaMtClient:
+    """Async SSE client for the isolated MT server (``127.0.0.1:8081``)."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str = "http://127.0.0.1:8081",
+        temperature: float = 0.1,
+        max_tokens: int = 160,
+        timeout_s: float = 30.0,
+        http_client: httpx.AsyncClient | None = None,
+        server_manager: LlamaServerManager | None = None,
+    ) -> None:
+        if not base_url.strip():
+            raise ValueError("base_url must not be empty")
+        if not 0.0 <= temperature <= 2.0:
+            raise ValueError(f"temperature must be within 0.0..2.0, got {temperature!r}")
+        if max_tokens < 1:
+            raise ValueError(f"max_tokens must be at least 1, got {max_tokens!r}")
+        if timeout_s <= 0.0:
+            raise ValueError(f"timeout_s must be positive, got {timeout_s!r}")
+        self._base_url = base_url.rstrip("/")
+        self._temperature = temperature
+        self._max_tokens = max_tokens
+        self._timeout_s = timeout_s
+        self._http_client = http_client
+        self._owns_http_client = http_client is None
+        self._server_manager = server_manager
+        self._requests_started = 0
+        self._requests_completed = 0
+        self._requests_cancelled = 0
+        self._requests_failed = 0
+        self._cache_hits = 0
+        self._last_ttft_ms = 0.0
+        self._last_total_ms = 0.0
+
+    @property
+    def base_url(self) -> str:
+        """Root HTTP URL of the MT server, without a trailing slash."""
+        return self._base_url
+
+    def _build_payload(self, messages: list[dict[str, str]]) -> dict[str, Any]:
+        return {
+            "messages": messages,
+            "stream": True,
+            "temperature": self._temperature,
+            "max_tokens": self._max_tokens,
+            "cache_prompt": True,
+        }
+
+    def _client(self) -> httpx.AsyncClient:
+        client = self._http_client
+        if client is None:
+            client = httpx.AsyncClient(timeout=self._timeout_s)
+            self._http_client = client
+            self._owns_http_client = True
+        return client
+
+    async def stream_translate(
+        self,
+        source_text: str,
+        target_lang: LanguageCode | str,
+        *,
+        context_block: str | None = None,
+        glossary_block: str | None = None,
+    ) -> AsyncIterator[MtTokenEvent]:
+        """Stream one translation turn as :class:`MtTokenEvent` objects."""
+        messages = build_mt_messages(
+            source_text,
+            target_lang,
+            context_block=context_block,
+            glossary_block=glossary_block,
+        )
+        payload = self._build_payload(messages)
+        started = time.perf_counter()
+        self._requests_started += 1
+        state = _StreamState()
+        try:
+            try:
+                async for event in self._stream_once(payload, started, state):
+                    yield event
+            except httpx.ConnectError:
+                manager = self._server_manager
+                if manager is None:
+                    raise
+                await manager.ensure_running()
+                async for event in self._stream_once(payload, started, state):
+                    yield event
+        except asyncio.CancelledError:
+            self._requests_cancelled += 1
+            raise
+        except (httpx.HTTPError, MtTranslationError):
+            self._requests_failed += 1
+            raise
+        else:
+            total_ms = (time.perf_counter() - started) * 1000.0
+            ttft_ms = total_ms if state.ttft_ms is None else state.ttft_ms
+            prompt_cache_hit = state.cache_n > 0
+            self._requests_completed += 1
+            if prompt_cache_hit:
+                self._cache_hits += 1
+            self._last_ttft_ms = ttft_ms
+            self._last_total_ms = total_ms
+            yield MtTokenEvent(
+                delta="",
+                accumulated_text="".join(state.parts).strip(),
+                is_final=True,
+                ttft_ms=ttft_ms,
+                total_ms=total_ms,
+                tokens_received=state.tokens_received,
+                cache_n=state.cache_n,
+                prompt_cache_hit=prompt_cache_hit,
+            )
+
+    async def _stream_once(
+        self,
+        payload: dict[str, Any],
+        started: float,
+        state: _StreamState,
+    ) -> AsyncIterator[MtTokenEvent]:
+        client = self._client()
+        async with client.stream(
+            "POST", f"{self._base_url}/v1/chat/completions", json=payload
+        ) as response:
+            if response.status_code != 200:
+                detail = (await response.aread()).decode("utf-8", errors="replace")
+                raise MtTranslationError(
+                    f"llama-server HTTP {response.status_code}: "
+                    f"{detail[:_MAX_ERROR_DETAIL_CHARS]}"
+                )
+            async for line in response.aiter_lines():
+                raw = _sse_payload(line)
+                if raw is None or not raw or raw == _DONE_MARKER:
+                    continue
+                chunk = _decode_chunk(raw)
+                timings = chunk.get("timings")
+                if isinstance(timings, dict):
+                    cache_n = timings.get("cache_n")
+                    if isinstance(cache_n, int) and cache_n > state.cache_n:
+                        state.cache_n = cache_n
+                choices = chunk.get("choices")
+                if not isinstance(choices, list):
+                    continue
+                for choice in choices:
+                    if not isinstance(choice, dict):
+                        continue
+                    delta = choice.get("delta")
+                    if not isinstance(delta, dict):
+                        continue
+                    content = delta.get("content")
+                    if not isinstance(content, str) or not content:
+                        continue
+                    now = time.perf_counter()
+                    if state.ttft_ms is None:
+                        state.ttft_ms = (now - started) * 1000.0
+                    state.parts.append(content)
+                    state.tokens_received += 1
+                    yield MtTokenEvent(
+                        delta=content,
+                        accumulated_text="".join(state.parts),
+                        is_final=False,
+                        ttft_ms=state.ttft_ms,
+                        total_ms=(now - started) * 1000.0,
+                        tokens_received=state.tokens_received,
+                        cache_n=state.cache_n,
+                        prompt_cache_hit=state.cache_n > 0,
+                    )
+
+    async def translate(
+        self,
+        source_text: str,
+        target_lang: LanguageCode | str,
+        *,
+        context_block: str | None = None,
+        glossary_block: str | None = None,
+    ) -> MtStreamResult:
+        """Consume :meth:`stream_translate` and return the aggregated result."""
+        target = _resolve_target(target_lang)
+        final: MtTokenEvent | None = None
+        async for event in self.stream_translate(
+            source_text,
+            target,
+            context_block=context_block,
+            glossary_block=glossary_block,
+        ):
+            if event.is_final:
+                final = event
+        if final is None:
+            raise MtTranslationError("stream ended without a final translation event")
+        return MtStreamResult(
+            text=final.accumulated_text,
+            target_lang=target,
+            ttft_ms=final.ttft_ms,
+            total_ms=final.total_ms,
+            tokens_received=final.tokens_received,
+            cache_n=final.cache_n,
+            prompt_cache_hit=final.prompt_cache_hit,
+        )
+
+    def stats(self) -> MtClientStats:
+        """Cumulative counters of this client."""
+        return MtClientStats(
+            requests_started=self._requests_started,
+            requests_completed=self._requests_completed,
+            requests_cancelled=self._requests_cancelled,
+            requests_failed=self._requests_failed,
+            cache_hits=self._cache_hits,
+            last_ttft_ms=self._last_ttft_ms,
+            last_total_ms=self._last_total_ms,
+        )
+
+    async def close(self) -> None:
+        """Close the internally created HTTP client; injected clients stay open."""
+        client = self._http_client
+        self._http_client = None
+        if self._owns_http_client and client is not None:
+            await client.aclose()
+            self._owns_http_client = False
+
+    async def __aenter__(self) -> LlamaMtClient:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await self.close()
