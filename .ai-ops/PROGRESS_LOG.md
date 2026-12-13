@@ -983,3 +983,39 @@ ext_actor).
 - **Việc vừa làm:** Nghiệm thu `P6-T02` (đọc `P6_T02_REPORT.md` + `LiveSubtitleFeedController.cs` + `benchmarks/soak_report.json` + kiểm chứng độc lập `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo, `dotnet test` 142/142 PASS trong 118 ms, `pytest tests/test_soak_and_faults.py tests/test_e2e_sla.py` 32/32 PASS trong 0.37 s, `ruff` 0 lỗi, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`25 / 26` tasks — `96.2%`**). Soak mật độ cao 36 lượt thoại/6 chiều đạt `ultraFast` TTFA **`583.9 / 611.1 ms`**, VRAM drift **`+4.0 MB`**, `0` ảo giác, **5/5 fault-injection sống PASS** (kill/restart `llama-server` PID thật, 20 WS churn, `pycaw` restore `1.0→0.25→1.0`, 10 C# circuits).
 - **Files đã chạm:** `.ai-ops/reviews/P6_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P6-T02` và giao **task chốt hạ cuối cùng `P6-T03`** (`Standard` → `milestone/v1.0-production`).
+
+
+### [2026-12-13 17:04] [GEMINI-NEON] [P6-T02] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P6-T02` tại commit `16017d0` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `faac206..16017d0`).
+- **Save Point Tag:** `savepoint/P6-T02`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **`25 / 26` tasks (`96.2%`)**, chỉ còn 1 task cuối cùng!
+
+
+### [2026-12-13 17:05] [GEMINI-NEON] [P6-T03] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order cuối cùng **`Standard`** `tasks/P6_T03.md` (`26 / 26` → `milestone/v1.0-production`): tạo bộ khởi động 1-Click Windows (`start_interpreter.bat` + `scripts/start_app.ps1` hỗ trợ `-SmokeTest` kiểm chứng thật Sidecar `:8001` + Blazor `:5000` + `/downloads/transcript` proxy và dọn sạch `0` zombie), viết `USER_GUIDE.md` tiếng Việt + cập nhật `README.md` chuẩn `v1.0-production`, cùng `tests/test_launcher.py` và cổng kiểm thử phát hành đầy đủ.
+- **Files đã chạm:** `.ai-ops/tasks/P6_T03.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P6-T03` (`Standard`); nhắc người dùng gõ `/new` trong OpenCode vì đã hoàn thành 2 tasks liên tiếp (`P6-T01`, `P6-T02`).
+
+### [2026-12-13 17:02] [DEEPSEEK-V4.1-FLASH] [P6-T03] [START]
+- **Việc vừa làm / Kế hoạch:** Nhận task cuối `P6-T03` (`Standard`). Sẽ tạo `start_interpreter.bat`, `scripts/start_app.ps1` (bật Sidecar `:8001` + Blazor `:5000`, hỗ trợ `-SmokeTest`, dọn sạch 0 zombie), `USER_GUIDE.md`, cập nhật `README.md`, thêm `tests/test_launcher.py`, rồi chạy Cổng Phát Hành đầy đủ.
+- **Files đã chạm:** Chưa chạm (chỉ đọc context + Work Order)
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: n/a | Latency: n/a
+
+### [2026-12-13 17:10] [DEEPSEEK-V4.1-FLASH] [P6-T03] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `start_interpreter.bat` (CRLF, chống `pause` khi `-SmokeTest`), `scripts/start_app.ps1` (479 dòng, PowerShell 5.1 AST 0 lỗi, pre-flight 4 engine + 3 cổng, build Release, Sidecar `:8001` + poll `/api/health` tới `llamaServerReady=True`, Web từ DLL Release `:5000`, `-SmokeTest` kiểm tra proxy export, `finally` gọi `/api/session/stop` + `taskkill /T /F` + quét `llama-server`), `USER_GUIDE.md` (128 dòng, 6 mục + demo 3 phút + 6 sự cố), `README.md` `v1.0-production` và `tests/test_launcher.py` (11 test).
+- **Files đã chạm:** `start_interpreter.bat`, `scripts/start_app.ps1`, `USER_GUIDE.md`, `README.md`, `tests/test_launcher.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `start_app.ps1 -SmokeTest` exit 0 (`LAUNCHER_SMOKE_PASS | Sidecar=OK | LlamaReady=True | Web=200 | ExportProxy=200`), 0 zombie, 3 cổng giải phóng; `dotnet build -warnaserror` 0 lỗi/0 cảnh báo, xUnit 142/142, pytest 108/108, ruff 0 lỗi. Deviation nhỏ: `--urls` chỉ dùng `http://localhost:<port>` vì Kestrel bind trùng `127.0.0.1` (đã chứng minh lỗi 10048) — sẽ ghi rõ trong Report.
+- **Chỉ số nhanh:** Tests: 11/11 launcher + 108/108 pytest + 142/142 xUnit | Peak VRAM: 2384 MB (1-Click smoke, NVML) | Latency: launcher sẵn sàng ~35 s (bao gồm build)
+
+### [2026-12-13 17:13] [DEEPSEEK-V4.1-FLASH] [P6-T03] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `.ai-ops/reports/P6_T03_REPORT.md` (READY_FOR_REVIEW) với raw output thật của 5 lệnh verification, checklist DoD và Notes deviation; chuyển cờ `"next_actor": "NEON"` để nghiệm thu chốt `milestone/v1.0-production`.
+- **Files đã chạm:** `start_interpreter.bat`, `scripts/start_app.ps1`, `USER_GUIDE.md`, `README.md`, `tests/test_launcher.py`, `.ai-ops/reports/P6_T03_REPORT.md`, `.ai-ops/PROGRESS_LOG.md` (append), `.ai-ops/STATE.json` (chỉ `next_actor`).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `-SmokeTest` exit 0 (`Sidecar=OK | LlamaReady=True | Web=200 | ExportProxy=200`), 0 zombie / 3 cổng sạch; build 0/0 + 142/142 xUnit; pytest 108/108 + ruff 0 lỗi; khởi động 1-Click 12.2 s; Peak VRAM 2384 MB.
+- **Chỉ số nhanh:** Tests: 11/11 launcher + 108/108 pytest + 142/142 xUnit | Peak VRAM: 2.33 GB | Latency: 12.2 s cold start, TTFA pipeline không đổi 592/583 ms
+
+
+### [2026-12-13 17:16] [GEMINI-NEON] [P6-T03] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu task cuối **`P6-T03`** (đọc `P6_T03_REPORT.md`, `start_interpreter.bat`, `USER_GUIDE.md`, `README.md`, `tests/test_launcher.py` + kiểm chứng độc lập live `cmd /c "D:\BTL\start_interpreter.bat -SmokeTest -SkipBuild"` PASS trong `12 s` với `Sidecar=OK | LlamaReady=True | Web=200 | ExportProxy=200 | LlamaProcesses=0 | WebProcesses=0 | PortsFree=True`, `dotnet build -warnaserror` 0 lỗi/0 cảnh báo, `dotnet test` **142/142 PASS**, `pytest` **108/108 PASS**, `ruff` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% DỰ ÁN (`26 / 26` tasks — `milestone/v1.0-production`)**!
+- **Files đã chạm:** `.ai-ops/reviews/P6_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** HOÀN TẤT 100% — Tạo Save Point cuối `savepoint/P6-T03` kèm thẻ phát hành **`milestone/v1.0-production`** và đồng bộ lên GitHub.

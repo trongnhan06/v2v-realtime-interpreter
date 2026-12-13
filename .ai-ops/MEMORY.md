@@ -155,3 +155,15 @@
   - `wwwroot/js/{pcm16WorkletProcessor,tabAudioCapture}.js` (only 2 vanilla JS files: phase-continuous 16 kHz mono Int16 512-sample `AudioWorklet` → direct binary `ws://127.0.0.1:8001/ws/audio-in`, `GainNode(0)` sink for Chromium stability, zero speaker echo) + `Services/BrowserTabAudioInterop.cs` + `Services/SessionControlController.cs` (rollback on cancel, hot `PATCH`, barge-in) + `Components/SessionControlPanel.razor`.
   - `Services/LiveSubtitleFeedController.cs` (4-stage merge, `MaxItems = 200`, 20-sample `MedianTtfaMs`, Ducking/TTS/Telemetry) + `Services/GlossaryDrawerController.cs` (live `PUT /api/glossary`, dedupe, bulk `=>`/`=`) + `Program.cs` Minimal API `GET /downloads/transcript?format=txt|md|srt` + `Components/{LiveSubtitlePanel,GlossaryDrawer,Pages/Home}.razor`.
 - **Web App Launch Command (for Phase 6):** `dotnet run --project D:\BTL\web\V2VInterpreter.Web\V2VInterpreter.Web.csproj --configuration Release --urls http://localhost:5000` (with cwd `D:\BTL\web`).
+
+
+
+---
+
+## 12. Phase 6 Final Verification & `milestone/v1.0-production` Delivery Summary (`P6-T01`..`P6-T03`)
+
+- **Project Complete (`26 / 26` tasks — `100%`, zero retries across all 26 tasks!):**
+  - `P6-T01`: Real RTX 3050 6-dir `VI↔EN↔ZH` E2E (`benchmarks/verify_e2e_sla.py`) — `ultraFast` TTFA `p50 592.83 ms / p95 675.56 ms`, Peak VRAM `2740.05 MB` (≤ `4800 MB`), `0` hallucinations, Live C#↔Python Round-Trip PASS.
+  - `P6-T02`: Real dense soak (`benchmarks/soak_and_fault_test.py`, supports `--duration-minutes 30`) — 36 utterances/6 dirs TTFA `p50 583.9 / p95 611.1 ms`, VRAM drift `+4.0 MB`, `0` hallucinations, **5/5 live fault injections PASS** (`llama-server.exe` kill→restart PID, 20 WS churn, barge-in, live `pycaw` restore `1.0→0.25→1.0`, 10 C# Blazor circuits), plus `LiveSubtitleFeedController.cs` `TtsStatus` latency hardening.
+  - `P6-T03`: 1-Click Windows Launcher (`start_interpreter.bat` + `scripts/start_app.ps1`, live `-SmokeTest` PASS in `12 s` with `0` zombies & clean port release), `USER_GUIDE.md` (Vietnamese end-user guide + 3-minute demo), updated `README.md`, `tests/test_launcher.py` (PowerShell 5.1 AST gate), **142/142 xUnit** + **108/108 release-gate pytest** PASS.
+- **Launch Note:** Kestrel binds both `127.0.0.1` and `[::1]` automatically when given `--urls http://localhost:5000` (do NOT pass `127.0.0.1:5000` simultaneously).

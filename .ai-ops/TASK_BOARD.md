@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `25 / 26` tasks completed (`96.2%`) — Phase 0–5 DONE, Phase 6 (`2/3` — 1 final task left!)
+> **Progress:** `26 / 26` tasks completed (`100.0%`) — **ALL 7 PHASES DONE (`milestone/v1.0-production`)**
 
 ---
 
@@ -71,10 +71,10 @@
 
 ---
 
-## Phase 6 — End-to-End Integration, Soak Testing & 1-Click Delivery (3 Tasks)
+## Phase 6 — End-to-End Integration, Soak Testing & 1-Click Delivery (3 Tasks — DONE)
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P6-T01` | End-to-End Pipeline & Blazor-to-Sidecar SLA Verification (VI↔EN↔ZH, p50 < 850ms, p95 < 1000ms, ≤ 4.8 GB) | `Standard` | `DONE` | 1 | `savepoint/P6-T01` | Approved; real RTX 3050 6-dir `ultraFast` TTFA `592.8/675.6ms`, Peak VRAM `2740MB`, 0 hallucinations, Live C#↔Python PASS, 16 pytest + 138 xUnit PASS |
 | `P6-T02` | 30-Minute Stability Soak Test & Fault-Injection Hardening | `Deep-Focus` | `DONE` | 1 | `savepoint/P6-T02` | Approved; 36 utterances/6 dirs TTFA `583.9/611.1ms`, VRAM drift `+4MB`, 0 hallucinations, 5/5 live faults PASS (`llama` kill/restart, WS churn, pycaw restore, 10 C# circuits), `TtsStatus` latency fix, 142 xUnit + 32 pytest PASS |
-| `P6-T03` | 1-Click Windows Launcher (`start_interpreter.bat` / `scripts/start_app.ps1`: Sidecar `:8001` + `dotnet run` `:5000`) & Demo Guide | `Standard` | `TODO` | 0 | — | Final Milestone `milestone/v1.0-production`, full `pytest` + `dotnet build`/`dotnet test` gate, non-technical Vietnamese user guide |
+| `P6-T03` | 1-Click Windows Launcher (`start_interpreter.bat` / `scripts/start_app.ps1`: Sidecar `:8001` + `dotnet run` `:5000`) & Demo Guide | `Standard` | `DONE` | 1 | `savepoint/P6-T03` | Approved (`milestone/v1.0-production`); live 1-Click `start_interpreter.bat -SmokeTest` PASS (`12s`, `0` zombies), `USER_GUIDE.md` + `README.md`, 142 xUnit + 108 pytest PASS |

@@ -1,34 +1,155 @@
-# Realtime Voice-to-Voice Personal Meeting Interpreter (VI ↔ EN ↔ ZH)
+# Phiên Dịch Tai Nghe Realtime — Personal Meeting Interpreter `v1.0-production`
 
-Ứng dụng Web Localhost phiên dịch hội nghị quốc tế theo thời gian thực (**Processing Latency < 1 giây**), chạy độc lập cạnh Zoom / Microsoft Teams / Google Meet / Họp trực tiếp, tối ưu cho **NVIDIA RTX 3050 6GB VRAM + Intel Core i7-13620H CPU** với 100% mô hình Open-Source Plug-and-Play.
+Web App **localhost** dịch **song hướng Voice-to-Voice** giữa **Tiếng Việt ↔ Tiếng Anh ↔ Tiếng Trung** (đủ 6 chiều), chạy độc lập cạnh **Zoom / Microsoft Teams / Google Meet** hoặc dùng trong họp trực tiếp, với **Processing TTFA < 1 giây**, **100% mô hình Open-Source chạy nội bộ** (không cloud, không fine-tuning), tối ưu cho **NVIDIA RTX 3050 6GB + Intel Core i7-13620H**.
 
-## Kiến trúc AI Tự động (Gemini Neon ↔ GLM-5.4)
-- **Bộ não / Giám sát:** Gemini Neon (Google Antigravity) — quản trị kiến trúc, giao Micro-Task, phát hiện lệch Plan, tạo Save Point và đồng bộ GitHub.
-- **Kỹ sư Thực thi:** GLM-5.4 (ZCode) — triển khai mã nguồn, chạy kiểm thử/benchmark thật, ghi nhật ký tiến độ liên tục.
-- **Control Plane:** Toàn bộ trạng thái điều phối nằm trong `.ai-ops/`:
-  - `.ai-ops/STATE.json` — Máy trạng thái trung tâm (`next` / `PAUSE` / `RESUME`)
-  - `.ai-ops/RESUME_CONTEXT.md` — Hồ sơ khôi phục nhanh < 60 dòng
-  - `.ai-ops/PROGRESS_LOG.md` — Nhật ký tiến độ sống & cảnh báo lệch Plan
-  - `.ai-ops/prompts/PROMPT_GEMINI_NEON.md` — Master Prompt cho Gemini Neon (Google Antigravity)
-  - `.ai-ops/prompts/PROMPT_GLM_5_4.md` — Master Prompt cho GLM-5.4 (ZCode)
+---
 
-## Kết nối & Đẩy Kho Lưu trữ lên GitHub (Chỉ làm 1 lần duy nhất)
-1. Truy cập https://github.com/new và tạo một repository trống (ví dụ: `v2v-realtime-interpreter`, chọn **Private** hoặc **Public**, **KHÔNG** tích tạo README/.gitignore).
-2. Chạy 2 lệnh sau trong PowerShell tại `D:\BTL` (thay `<USERNAME>` bằng tên GitHub của bạn):
-   ```powershell
-   & "C:\Program Files\Git\cmd\git.exe" remote add origin https://github.com/<USERNAME>/v2v-realtime-interpreter.git
-   & "C:\Program Files\Git\cmd\git.exe" push -u origin main --tags
-   ```
-3. Từ đó về sau, mỗi khi Gemini Neon hoàn thành 1 Save Point (`scripts/savepoint.ps1`), dự án và tất cả các thẻ `savepoint/P{x}-T{yy}` sẽ tự động đồng bộ lên GitHub!
+## 1. Tính năng chính
 
-## Lệnh Save Point Thủ công (Nếu cần)
-```powershell
-# Kiểm tra trạng thái Save Point hiện tại
-powershell -ExecutionPolicy Bypass -File D:\BTL\scripts\savepoint.ps1 -Action Status
+- **Dịch tai nghe tức thời:** phụ đề song ngữ + giọng đọc bản dịch trong tai nghe, trễ trung bình `~0.59 s` (đo thật).
+- **3 nguồn âm thanh sạch:** WASAPI Per-Process Loopback (Zoom/Teams/Zalo), Browser Tab Capture (Meet/YouTube), Micro vật lý.
+- **3 chế độ thu / 6 chiều dịch:** `VI↔EN`, `VI↔ZH`, `EN↔ZH` chuyển hướng nóng giữa phiên.
+- **Âm thanh thông minh:** Auto-Ducking tự giảm âm ứng dụng họp (luôn khôi phục âm lượng gốc) + Adaptive TTS Speed `1.0x → 1.25x`.
+- **Chất lượng hội nghị:** Hallucination Shield 4 lớp (0 ảo giác trên clip im lặng), 3-sentence Sliding Context, **Live Glossary** áp dụng tức thì cho ASR + MT.
+- **Barge-in:** ngắt bản dịch đang đọc bằng 1 nút.
+- **Xuất biên bản:** `.TXT` / `.MD` / `.SRT` (UTF-8).
+- **1-Click launcher** cho Windows 11, dọn sạch 100% tiến trình khi tắt.
 
-# Tạm dừng an toàn và lưu Save Point
-powershell -ExecutionPolicy Bypass -File D:\BTL\scripts\savepoint.ps1 -Action Pause -Message "Tam dung giua chung"
+---
 
-# Quay ngược về một Save Point cũ
-powershell -ExecutionPolicy Bypass -File D:\BTL\scripts\savepoint.ps1 -Action Rollback -Tag "savepoint/P0-T00-bootstrap"
+## 2. Kiến trúc 2 tầng
+
+```text
+┌──────────────────────────────┐        HTTP/JSON (camelCase)        ┌──────────────────────────────┐
+│  C# .NET 8.0 Blazor          │  ───────────────────────────────▶  │  Python 3.12 AI Sidecar      │
+│  ASP.NET Core Interactive    │     127.0.0.1:8001 (REST + WS)     │  FastAPI + Uvicorn           │
+│  Server + SignalR            │  ◀───────────────────────────────  │  (app.main:app)              │
+│  http://localhost:5000       │                                    │  VAD · ASR · MT · TTS        │
+└──────────────────────────────┘                                    └──────────────┬───────────────┘
+                                                                                   │ child process
+                                                                   ┌───────────────▼──────────────┐
+                                                                   │ llama-server.exe b13171      │
+                                                                   │ HY-MT1.5-1.8B Q4_K_M         │
+                                                                   │ 127.0.0.1:8081 (Win32 Job)   │
+                                                                   └──────────────────────────────┘
 ```
+
+| Tầng | Công nghệ | Chi tiết |
+|---|---|---|
+| **Web Cockpit** | C# `.NET 8.0` (SDK `8.0.428` pin qua `web/global.json`) | ASP.NET Core **Blazor Interactive Server** + SignalR; đúng **2 file JS vanilla** (`AudioWorklet` 16 kHz cho Tab Capture). **Không Node.js / npm / React / Vite / CDN.** |
+| **AI Engine Sidecar** | Python `3.12.10` (`.venv`) | FastAPI `127.0.0.1:8001`, 11 REST endpoint `camelCase` + `/ws/events` + `/ws/audio-in`; pipeline 3 tầng chồng lấn, inference GPU/CPU chạy ngoài event loop. |
+| **VAD** | Silero VAD v5 (`onnxruntime` CPU) | `0 MB` VRAM, đóng/mở câu theo `ULTRA_FAST` 320 ms / `BALANCED` 640 ms. |
+| **ASR** | `faster-whisper large-v3-turbo` (`int8`) | GPU `1.31 GB` delta, Hallucination Shield 4 lớp, biasing theo glossary. |
+| **MT** | `HY-MT1.5-1.8B Q4_K_M` trên `llama-server.exe` | GPU `1.29 GB` delta, KV prompt cache 100%, SSE streaming, `CancelledError` barge-in. |
+| **TTS** | `sherpa-onnx==1.13.4` (Piper VI/EN/ZH) + `VieNeu-TTS v3 Nano` tùy chọn | `0 MB` VRAM, `73–83 ms` TTFA/câu ngắn, WSOLA giữ cao độ khi tăng tốc. |
+
+Chi tiết quyết định kiến trúc: `.ai-ops/ADR/ADR-002` (stack) và `ADR-004` (khóa mô hình Phase 1). Hợp đồng API: `.ai-ops/contracts/sidecar_contract.md`.
+
+---
+
+## 3. Hiệu năng đo thật trên RTX 3050 6GB
+
+| Chỉ số | Kết quả thật | Trần / SLA |
+|---|---|---|
+| **Peak VRAM toàn hệ thống** (NVML) | **2740 MB** | ≤ 4800 MB |
+| VRAM drift sau soak mật độ cao | `+4.0 MB` | — |
+| **TTFA Siêu nhanh** (6 chiều, E2E `P6-T01`) | **p50 592 ms / p95 675 ms** | < 850 / < 1000 ms |
+| **TTFA soak** (36 lượt / 6 chiều, `P6-T02`) | **p50 583 ms / p95 611 ms** | < 850 / < 1000 ms |
+| Hallucination stress (im lặng / HVAC / gõ phím) | **0 ảo giác** | 0 |
+| **Fault-injection sống** | **5/5 PASS** | 5/5 |
+| Bộ kiểm thử | **142 xUnit** + **hàng trăm pytest** | 100% PASS |
+
+5 bài fault-injection sống: kill/auto-restart `llama-server.exe` (PID mới), 20 WebSocket churn + 10 bad frame, barge-in, khôi phục âm lượng `pycaw` `1.0 → 0.25 → 1.0`, 10 Blazor circuit connect/dispose sạch.
+
+---
+
+## 4. Bắt đầu nhanh (1-Click)
+
+**Yêu cầu:** Windows 11, RTX 3050 6GB (hoặc mạnh hơn), tai nghe, các mô hình đã có trong `D:\BTL\models`.
+
+1. Nhấp đúp **`start_interpreter.bat`** ở thư mục gốc.
+2. Chờ dòng `HE THONG DANG CHAY - SAN SANG PHIEN DICH` (lần đầu 40–90 giây).
+3. Trình duyệt tự mở `http://localhost:5000` → chọn nguồn âm thanh, hướng dịch → **Bắt đầu phiên**.
+4. Nhấn **`Ctrl + C`** ở cửa sổ đen để tắt an toàn (khôi phục âm lượng + 0 zombie).
+
+Launcher hỗ trợ:
+
+```powershell
+# Chạy bình thường, không tự mở trình duyệt
+powershell -NoLogo -ExecutionPolicy Bypass -File D:\BTL\scripts\start_app.ps1 -NoBrowser
+
+# Kiểm chứng toàn bộ luồng bật/tắt (Sidecar + llama-server + Blazor + export proxy)
+powershell -NoLogo -ExecutionPolicy Bypass -File D:\BTL\scripts\start_app.ps1 -SmokeTest
+
+# Bỏ qua bước build khi DLL Release đã có
+powershell -NoLogo -ExecutionPolicy Bypass -File D:\BTL\scripts\start_app.ps1 -SkipBuild
+
+# Đổi cổng khi cần
+powershell -NoLogo -ExecutionPolicy Bypass -File D:\BTL\scripts\start_app.ps1 -SidecarPort 8001 -WebPort 5000
+```
+
+**Hướng dẫn sử dụng chi tiết + kịch bản demo 3 phút + xử lý sự cố:** xem **[USER_GUIDE.md](USER_GUIDE.md)**.
+
+> `-SmokeTest` in ra dòng xác nhận `LAUNCHER_SMOKE_PASS | Sidecar=OK | LlamaReady=True | Web=200 | ExportProxy=200` và thoát mã `0` — dùng được trong CI/kiểm thử tự động (không bao giờ `pause`).
+
+---
+
+## 5. Cấu trúc dự án
+
+```text
+D:\BTL
+├── start_interpreter.bat        # 1-Click launcher (gọi scripts\start_app.ps1)
+├── USER_GUIDE.md                # Hướng dẫn người dùng cuối (tiếng Việt)
+├── scripts/
+│   ├── start_app.ps1            # Orchestrator PowerShell 5.1 (Sidecar :8001 + Web :5000)
+│   ├── savepoint.ps1            # Save point Git (dành cho Technical Director)
+│   └── env_audit.py             # Kiểm toán phần cứng/môi trường
+├── backend/                     # Python 3.12 AI Engine Sidecar (FastAPI)
+│   └── app/{audio,pipeline,orchestrator,api,core}/
+├── web/                         # C# .NET 8.0 solution
+│   ├── V2VInterpreter.Contracts # DTO camelCase dùng chung
+│   ├── V2VInterpreter.Web       # Blazor Interactive Server cockpit
+│   └── V2VInterpreter.Tests     # xUnit (142 test)
+├── tests/                       # pytest (launcher, E2E SLA, soak, REST/WS, pipeline…)
+├── benchmarks/                  # Benchmark & báo cáo số liệu thật (JSON)
+├── models/                      # Mô hình AI (git-ignored): ASR, MT, TTS, llama-bin
+├── logs/                        # Log runtime (git-ignored)
+└── .ai-ops/                     # Control Plane: STATE, Work Orders, ADR, Contracts, Reports
+```
+
+---
+
+## 6. Dành cho lập trình viên
+
+```powershell
+# --- Python: unit/integration tests ---
+D:\BTL\.venv\Scripts\python.exe -m pytest -c D:\BTL\backend\pyproject.toml -q --tb=short
+
+# --- Python: lint ---
+D:\BTL\.venv\Scripts\ruff.exe check --config D:\BTL\backend\pyproject.toml D:\BTL\backend D:\BTL\tests
+
+# --- C#: build Release nghiêm ngặt + test ---
+Set-Location D:\BTL\web
+dotnet build D:\BTL\web\V2VInterpreter.sln --configuration Release -warnaserror --nologo
+dotnet test D:\BTL\web\V2VInterpreter.sln --configuration Release --no-build --verbosity minimal --nologo
+
+# --- Chạy thủ công 2 tầng (tương đương launcher) ---
+D:\BTL\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir D:\BTL\backend --host 127.0.0.1 --port 8001
+dotnet D:\BTL\web\V2VInterpreter.Web\bin\Release\net8.0\V2VInterpreter.Web.dll --urls "http://localhost:5000"
+```
+
+Biến môi trường hữu ích:
+
+| Biến | Ý nghĩa | Mặc định |
+|---|---|---|
+| `Sidecar__BaseUrl` | Địa chỉ Sidecar mà Web gọi | `http://127.0.0.1:8001` |
+| `V2V_VRAM_BUDGET_MB` | Trần VRAM cho telemetry (≤ 4800) | `4800` |
+| `V2V_WEB_ORIGIN` | Origin được CORS tin cậy | `http://localhost:5000` |
+
+**Nguyên tắc bắt buộc:** không cài `onnxruntime-gpu` / `llama-cpp-python`; mọi lệnh Python dùng `D:\BTL\.venv\Scripts\python.exe` (3.12.10); mọi lệnh `dotnet` chạy trong `D:\BTL\web` (SDK `8.0.428`); VAD + TTS luôn CPU (`0 MB` VRAM).
+
+---
+
+## 7. Trạng thái dự án
+
+`v1.0-production` — **26/26 tasks**, Phase 6 hoàn tất. Quy trình điều phối & biên bản kiểm duyệt nằm trong `.ai-ops/` (`STATE.json`, `PROGRESS_LOG.md`, `reports/`, `reviews/`).
