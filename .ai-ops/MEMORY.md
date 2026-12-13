@@ -66,3 +66,14 @@
   - `Qwen3-ASR-0.6B` is incompatible with clean Windows wheel-only deployment (vLLM streaming has 0 Windows wheels, PyPI Windows torch wheel is CPU-only, downgrades `huggingface-hub`/`tokenizers`) → eliminated.
   - **Latency Optimization Note for `P1-T05` / `P3-T02`:** Default `compute_type="int8"` + multi-temp fallback gave ~388 ms p50 clause decode and 2781 ms spike on keyboard clicks (`no_speech_prob == 0.0` on all 5 no-speech stress clips, emitting `"Thank you."`). In production (`P3-T02`) and joint proof (`P1-T05`), ALWAYS gate ASR behind CPU Silero VAD v5, set `temperature=0.0` + `without_timestamps=True`, and benchmark `int8_float16` / `float16` on RTX 3050 FP16 Tensor Cores.
 - **Phantom Blocklist:** Combine VAD speech-ratio + RMS + logprob/no_speech_prob + blocklist + n-gram repetition filters (`"Thank you."`, `"Cảm ơn các bạn đã xem video"`, `"Hãy đăng ký kênh"`, `"Thank you for watching"`, `"Subtitles by"`, `"谢谢观看"`, `"请不吝点赞"`, `"字幕由"`).
+
+---
+
+## 5. MT Empirical Findings (`P1-T03`)
+
+- **Verified RTX 3050 6GB MT Winner (`benchmarks/mt_benchmark.json`):**
+  - **`tencent/HY-MT1.5-1.8B-GGUF` (`HY-MT1.5-1.8B-Q4_K_M.gguf`, 1.13 GB)** on `llama-server.exe b13171` (`--ctx-size 1024 --n-gpu-layers 99 --parallel 1 --cache-reuse 256 --flash-attn on`):
+    - `peak_vram_mb = 1429.53 MB` (`delta = 1286.53 MB` ≤ `1800 MB` MT budget), `TTFT p50/p95 = 86.7 / 120.3 ms`, `first_phrase p50/p95 = 264.2 / 402.8 ms`, `55.4 tok/s`, `kv_cache_hit_rate = 1.00`, `clean_rate = 1.00`, `glossary = 100%`, `chrF = 55.24`.
+    - Projected ASR (`1.34 GB`) + MT (`1.29 GB`) + Desktop (`0.14 GB`) co-residency ≈ **`2.77 GB` total VRAM** (huge `> 2.0 GB` headroom under `4.80 GB`!).
+  - **`TranslateGemma-4B Q4_K_M`** rejected: `2.84 GB` peak VRAM (exceeds 1.8 GB MT cap), `0%` prefix KV cache reuse in `llama.cpp`, 2× slower (`522/681 ms` first-phrase), and `google/` repo is gated (`401`).
+  - **Chunker Tuning Note (`P1-T05`/`P3-T04`):** Tune Ultra-Fast soft boundary from 10 words → 6–7 words (`vi`/`en`) / 10 chars (`zh`) to pull `first_phrase p95` below `~280 ms`.

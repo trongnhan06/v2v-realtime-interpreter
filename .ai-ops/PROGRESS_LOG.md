@@ -238,3 +238,50 @@
 - **Việc vừa làm:** Nghiệm thu `P1-T02` (Report + đọc `bench_asr.py`, `asr_benchmark.json`, `test_bench_asr.py` + chạy kiểm chứng độc lập `pytest` 110/110 PASS, `ruff` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`5/26` tasks). Ghi nhận thực nghiệm quan trọng: `faster-whisper large-v3-turbo INT8` chiếm `1338.5 MB` VRAM (đạt trần 1700 MB), EN WER 2.7% / ZH CER 2.2% / VI WER 9.5%, Glossary đạt 100%; `Qwen3-ASR-0.6B` bị loại do không tương thích wheel Windows; ghi chú tối ưu `int8_float16`/`temperature=0.0` vào `MEMORY.md` để tinh chỉnh ở `P1-T05` và bắt buộc chặn Silero VAD v5 trước ASR do 5/5 clip không lời phát sinh `"Thank you."`.
 - **Files đã chạm:** `.ai-ops/reviews/P1_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P1-T02` và mở `P1-T03`.
+
+
+### [2026-12-12 15:48] [GEMINI-NEON] [P1-T02] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P1-T02` tại commit `a4d2184` và đồng bộ lên GitHub (`origin/main` + tags).
+- **Save Point Tag:** `savepoint/P1-T02`
+- **Tình trạng so với Plan:** ĐÚNG PLAN (`5/26` tasks hoàn tất).
+
+
+### [2026-12-12 15:48] [GEMINI-NEON] [P1-T03] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order 10 mục `tasks/P1_T03.md` (Benchmark thực nghiệm MT trên `llama-server.exe` cô lập có KV Prompt Cache: `HY-MT1.5-1.8B GGUF` vs `TranslateGemma-4B GGUF` qua 48 cặp `VI↔EN↔ZH`, đo Peak VRAM, TTFT, First-Phrase ms, chrF, Glossary; Effort khuyến nghị: **`High`**; nhắc mở tab chat ZCode mới vì đạt mốc 2 tasks).
+- **Files đã chạm:** `.ai-ops/tasks/P1_T03.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `GLM` cho `P1-T03`.
+
+
+### [2026-12-13 08:32] [GEMINI-NEON] [ADR-003] [NEON-REPLAN]
+- **Việc vừa làm:** Thực thi chuyển đổi Execution Worker sang **DeepSeek V4.1 Flash (OpenCode)** theo yêu cầu Người dùng (`ADR-003`):
+  1. Giữ nguyên 100% tiến độ `P0-T01..P1-T02` (`savepoint/P1-T02`, commit `a4d2184`), bắt đầu chuyển giao mượt ngay tại `P1-T03`.
+  2. Tạo mới `prompts/PROMPT_DEEPSEEK_OPENCODE.md` và cập nhật `prompts/PROMPT_GEMINI_NEON.md`, `CONSTITUTION.md`, `TASK_BOARD.md`, `STATE.json` (`next_actor: "DEEPSEEK"`), `RESUME_CONTEXT.md`, và `tasks/P1_T03.md`.
+  3. Áp dụng **Balanced Quality-Efficiency Protocol**: giữ chặt mọi cổng kỹ thuật cốt lõi (VRAM ≤ 4.80 GB, TTFA < 1.0s, 100% test/lint/build PASS, 0 placeholder, an toàn Windows/COM/Blazor `IAsyncDisposable`), đồng thời loại bỏ lãng phí token (10–25 test trọng tâm, báo cáo gọn ~80–180 dòng, lệnh terminal gọn, gánh thiết kế pseudocode cho task `Deep-Focus`, `/new` OpenCode mỗi 2–3 tasks, 3-attempt self-loop guard, không reject vặt).
+- **Files đã chạm:** `.ai-ops/prompts/PROMPT_DEEPSEEK_OPENCODE.md`, `.ai-ops/prompts/PROMPT_GEMINI_NEON.md`, `.ai-ops/ADR/ADR-003-WORKER-DEEPSEEK-V41-FLASH-OPENCODE.md`, `.ai-ops/CONSTITUTION.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/STATE.json`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/tasks/P1_T03.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Sẵn sàng cho **DeepSeek V4.1 Flash (OpenCode)** tiếp nhận `P1-T03`.
+
+
+### [2026-12-13 08:36] [DEEPSEEK-V4.1-FLASH] [P1-T03] [START]
+- **Việc vừa làm / Kế hoạch:** Đọc STATE/RESUME/CONSTITUTION/MEMORY + Work Order P1-T03; bắt đầu viết benchmarks/bench_mt.py (llama-server cô lập 127.0.0.1:8081, SSE streaming, KV prompt cache) và benchmark HY-MT1.5-1.8B Q4_K_M vs TranslateGemma-4B Q4_K_M trên 48 cặp VI↔EN↔ZH.
+- **Files đã chạm:** Chưa chạm file sản phẩm nào (chỉ đọc).
+- **Tình trạng so với Plan:** ĐÚNG PLAN (Attempt 1, complexity Standard).
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: n/a | Latency: n/a
+
+
+### [2026-12-13 09:02] [DEEPSEEK-V4.1-FLASH] [P1-T03] [CHECKPOINT]
+- **Việc vừa làm:** Hoàn tất benchmark GPU thật 2 candidate (`HY-MT1.5-1.8B Q4_K_M` vs `TranslateGemma-4B Q4_K_M`) trên `llama-server.exe` cô lập, đủ 48 cặp VI↔EN↔ZH + 2 warm-up + Glossary probe; sinh `benchmarks/mt_benchmark.json`. Sửa `is_clean()` (cờ lỗi thay vì cờ chất lượng) nên `clean_rate` thật = 1,00 cho cả hai. Viết `tests/test_bench_mt.py` (20 hàm / 26 item), ruff 0 lỗi, 0 tiến trình llama-server còn lại, VRAM về baseline 143,0 MB.
+- **Files đã chạm:** `benchmarks/bench_mt.py`, `benchmarks/mt_benchmark.json`, `tests/test_bench_mt.py`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN (Attempt 1).
+- **Chỉ số nhanh:** Tests: 26 + 133 PASS | Peak VRAM: 1.429,53 / 2.835,53 MB | First-phrase p50/p95: 264/403 ms vs 522/681 ms
+
+### [2026-12-13 09:06] [DEEPSEEK-V4.1-FLASH] [P1-T03] [SUBMIT]
+- **Việc vừa làm:** Gửi báo cáo `reports/P1_T03_REPORT.md`; khuyến nghị `hy_mt_1_5_1_8b_q4` (chrF 55,24; first-phrase p95 403 ms; peak VRAM 1.429,53 MB; cache hit 1,00) so với `translategemma_4b_q4` (chrF 57,17; first-phrase p95 681 ms; peak VRAM 2.835,53 MB, vượt trần MT 1.800 MB; cache hit 0,00). Chuyển quyền review cho Gemini Neon.
+- **Files đã chạm:** `.ai-ops/reports/P1_T03_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json` (chỉ `next_actor`).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — READY_FOR_REVIEW.
+- **Chỉ số nhanh:** Tests: 26 + 133 PASS | Peak VRAM: 1.429,53 / 2.835,53 MB | Latency first-phrase: 264/403 ms vs 522/681 ms
+
+
+### [2026-12-13 09:10] [GEMINI-NEON] [P1-T03] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P1-T03` (Report + đọc `bench_mt.py`, `mt_benchmark.json`, `test_bench_mt.py` + kiểm chứng độc lập `pytest` 26/26 PASS trong 2.48 s, `ruff` 0 lỗi, 0 `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`6/26` tasks). Chốt ứng viên thắng sơ bộ MT: **`HY-MT1.5-1.8B Q4_K_M`** (`delta VRAM 1.29 GB`, `TTFT 87/120 ms`, `first-phrase 264/403 ms`, `55.4 tok/s`, `KV cache hit 100%`, `Glossary 100%`) — dự kiến co-residency ASR + MT chỉ `~2.77 GB` (dư > 2 GB dưới trần 4.8 GB).
+- **Files đã chạm:** `.ai-ops/reviews/P1_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P1-T03` và mở `P1-T04`.

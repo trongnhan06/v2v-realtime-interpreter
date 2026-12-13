@@ -1,7 +1,7 @@
 # TECHNICAL CONSTITUTION — Realtime Voice-to-Voice Personal Meeting Interpreter (`D:\BTL`)
 
-> **Authority:** Maintained exclusively by **Gemini Neon (Technical Director)**. Binding on all architecture decisions, Work Orders, implementations by **GLM-5.4**, and automated audits.
-> **Updated:** `2026-12-12` (Aligned with `ADR-002`: C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar + GLM-5.4 Token Governance)
+> **Authority:** Maintained exclusively by **Gemini Neon (Technical Director)**. Binding on all architecture decisions, Work Orders, implementations by **DeepSeek V4.1 Flash (OpenCode)**, and balanced audits.
+> **Updated:** `2026-12-13` (Aligned with `ADR-002` .NET 8 Blazor + Sidecar & `ADR-003` DeepSeek V4.1 Flash Balanced Quality-Efficiency Protocol)
 
 ---
 
@@ -59,26 +59,29 @@ Target workstation: **Windows 11 Build 26200 + NVIDIA GeForce RTX 3050 (6 GB VRA
 
 ---
 
-## 4. Zero-Sloppiness Gate (Automatic Rejection Rules)
+## 4. Balanced Quality Gate (Automatic Rejection Rules — Hard Engineering Bugs Only)
 
-A task submission from GLM-5.4 is **AUTOMATICALLY `REJECTED`** if ANY of the following is detected:
-1. Missing real raw terminal output for any Verification Command in the Work Order.
-2. Missing `pytest` / `ruff` (Python) or `dotnet build` (0 Errors) / `dotnet test` (100% PASS) (C# .NET 8.0), or required VRAM/Latency measurements.
-3. Any `TODO`, `FIXME`, `XXX`, empty `pass`, `NotImplementedError`, `throw new NotImplementedException()`, hardcoded fake outputs, or mock/stub implementations inside production source files (`web/`, `backend/`, `scripts/`).
-4. Any file created or modified outside the Work Order's `Allowed Files` list (excluding the 3 allowed `.ai-ops/` touchpoints: `reports/P{x}_T{yy}_REPORT.md`, append-only `PROGRESS_LOG.md`, and `"next_actor"` in `STATE.json`).
-5. Non-Windows-compatible code or shell commands (POSIX `&&`, `rm -rf`, `grep`; missing `pathlib.Path` / `Path.Combine`).
-6. Unreleased resources: leaked `llama-server`/Sidecar child processes, unclosed audio streams, un-restored `pycaw` session volumes, or missing `IAsyncDisposable` in Blazor components/services.
-7. Missing type safety: Python 3.12 full type hints; C# .NET 8.0 `<Nullable>enable</Nullable>`, `<ImplicitUsings>enable</ImplicitUsings>`, strict `camelCase` JSON contract match.
+A task submission from **DeepSeek V4.1 Flash** is **`REJECTED`** if ANY of the following hard engineering defects is detected:
+1. Missing real terminal verification output, or failing `pytest` / `ruff` (Python) or `dotnet build` (0 Errors) / `dotnet test` (100% PASS) (C# .NET 8.0), or missing real VRAM/Latency measurements on AI/audio tasks.
+2. Any `TODO`, `FIXME`, `XXX`, empty `pass`, `NotImplementedError`, `throw new NotImplementedException()`, hardcoded fake outputs, or mock/stub implementations inside production source files (`web/`, `backend/`, `scripts/`).
+3. Any file created or modified outside the Work Order's `Allowed Files` list (excluding the 3 allowed `.ai-ops/` touchpoints: `reports/P{x}_T{yy}_REPORT.md`, append-only `PROGRESS_LOG.md`, and `"next_actor"` in `STATE.json`).
+4. Non-Windows-compatible code or shell commands (POSIX `&&`, `rm -rf`, `grep` in PowerShell 5.1; missing `pathlib.Path` / `Path.Combine` / `CultureInfo.InvariantCulture`).
+5. Unreleased resources: leaked `llama-server`/Sidecar child processes, unclosed audio streams, un-restored `pycaw` session volumes, or missing `IAsyncDisposable` in Blazor components/services.
+6. Missing type safety: Python 3.12 full type hints; C# .NET 8.0 `<Nullable>enable</Nullable>`, `<ImplicitUsings>enable</ImplicitUsings>`, strict `camelCase` JSON contract match.
+
+*(Balanced Efficiency Rule: Do NOT reject for cosmetic nitpicks such as concise 80–180 line reports, right-sized 10–25 sharp test suites, or internal variable naming that respects all frozen contracts.)*
 
 ---
 
-## 5. Governance, Effort Tier Routing & Save Points
+## 5. Governance, Balanced Efficiency & Save Points
 
 1. **Strict Role Separation:**
-   - **Gemini Neon (Antigravity):** Designs architecture, manages `.ai-ops/`, issues 10-section Work Orders, audits code & evidence, authors ADRs, and runs `scripts/savepoint.ps1`. NEVER writes product code in `web/`, `backend/`, `benchmarks/`, `scripts/`, `tests/`.
-   - **GLM-5.4 (ZCode):** Executes Work Orders strictly within `Allowed Files`, appends to `PROGRESS_LOG.md`, runs all verification commands, and submits reports. NEVER edits Control Plane docs or runs `git commit`/`tag`/`push`.
-2. **GLM-5.4 100M Token Budget Governance:**
-   - Every Work Order & relay message MUST specify `Khuyến nghị mức GLM-5.4: Low | High | Max` (`Low`: scaffolding/config/scripts; `High`: default engineering/C# Blazor/Sidecar/single benchmarks; `Max`: hard WASAPI/overlapped-streaming/VRAM/soak tasks & Attempt 2 after any `High` rejection).
-   - Remind user to open a fresh ZCode chat tab every **2 completed tasks** (or at phase boundaries).
+   - **Gemini Neon (Antigravity):** Designs architecture, manages `.ai-ops/`, issues 10-section Work Orders (with explicit pseudocode/teardown design on `Deep-Focus` tasks), audits code & evidence, authors ADRs, and runs `scripts/savepoint.ps1`. NEVER writes product code in `web/`, `backend/`, `benchmarks/`, `scripts/`, `tests/`.
+   - **DeepSeek V4.1 Flash (OpenCode):** Executes Work Orders strictly within `Allowed Files`, appends concise milestones to `PROGRESS_LOG.md`, runs verification commands cleanly, and submits concise evidence-backed reports (~80–180 lines). NEVER edits Control Plane docs or runs `git commit`/`tag`/`push`.
+2. **Smart Token Efficiency (`ADR-003` — Zero Crippling Throttles):**
+   - Tag every task as `Standard` or `Deep-Focus` (front-loading architecture pseudocode on `Deep-Focus` tasks so Attempt 1 succeeds cleanly).
+   - Prefer compact verification commands (`pytest -q --tb=short`, `dotnet test --nologo --verbosity minimal`, 1-line JSON summaries) and right-sized sharp tests (10–25 tests/task).
+   - Start a fresh OpenCode session (`/new`) every **2–3 completed tasks** (or at Phase boundaries) to preserve KV cache efficiency and prevent context rot.
+   - Stop after 3 identical self-repair failures and escalate via `[DEVIATION/BLOCKER]` to Gemini Neon.
 3. **Zero Technical Interrupts & 3-Strike Escalation:** Never interrupt the user with technical questions. After 2 consecutive rejections on a task, Gemini Neon decomposes or issues a Diagnostic Micro-Task (never writes product code itself).
-4. **Save Point Discipline:** Every `APPROVED` task triggers `scripts/savepoint.ps1 -Action Save -TaskId "P{x}-T{yy}"` + GitHub `origin` push.
+4. **Save Point Discipline:** Every `APPROVED` task triggers `scripts/savepoint.ps1 -Action Save -TaskId "P{x}-T{yy}" -NoPush` + GitHub `origin` push.
