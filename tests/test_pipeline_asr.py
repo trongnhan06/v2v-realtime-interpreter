@@ -315,7 +315,128 @@ def test_layer4_soft_phantom_requires_low_confidence() -> None:
     assert real_sentence.accepted is True
 
 
+def test_layer4_non_speech_stage_directions_are_rejected() -> None:
+    shield = HallucinationShield()
+    segment = _make_segment()
+    cases = {
+        "Silence": "non_speech_hallucination",
+        "Silence.": "non_speech_hallucination",
+        "[Silence]": "non_speech_annotation",
+        "(Silence)": "non_speech_annotation",
+        "[BLANK_AUDIO]": "non_speech_annotation",
+        "[Music]": "non_speech_annotation",
+        "(upbeat music)": "non_speech_annotation",
+        "♪ ♪": "non_speech_annotation",
+        "Im lặng.": "non_speech_hallucination",
+        "静音": "non_speech_hallucination",
+    }
+    for text, reason in cases.items():
+        verdict = shield.check_phantom(
+            text, segment, mean_logprob=-0.1, max_no_speech_prob=0.0
+        )
+        assert verdict.accepted is False, text
+        assert (verdict.rejected_layer, verdict.reason) == (4, reason), text
+
+
+def test_layer4_real_sentences_keep_silence_and_music_words() -> None:
+    shield = HallucinationShield()
+    segment = _make_segment(rms_dbfs=-18.0, duration_ms=2_000.0)
+    for text in (
+        "Please keep silence in the courtroom.",
+        "I love classical music.",
+        "[Music] Welcome everyone to the meeting.",
+        "The silence was broken by applause.",
+        "Âm nhạc rất hay.",
+        "我喜欢音乐。",
+    ):
+        verdict = shield.check_phantom(
+            text, segment, mean_logprob=-0.1, max_no_speech_prob=0.0
+        )
+        assert verdict.accepted is True, text
+    stripped = shield.check_phantom(
+        "[Music] Welcome everyone to the meeting.",
+        segment,
+        mean_logprob=-0.1,
+        max_no_speech_prob=0.0,
+    )
+    assert stripped.cleaned_text == "Welcome everyone to the meeting."
+
+
+def test_worker_rejects_silence_stage_direction_before_mt() -> None:
+    backend = ScriptedBackend([_make_result("[Silence]", no_speech_prob=0.9)])
+    backend.load()
+    worker = StreamingAsrWorker(backend=backend)
+    assert worker.transcribe_segment(_make_segment()) is None
+    stats = worker.stats()
+    assert stats.rejected_layer4 == 1
+    assert stats.finals_emitted == 0
+
+
+def test_worker_rolling_context_uses_last_ten_words_within_prompt_cap() -> None:
+    backend = ScriptedBackend(
+        [_make_result("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu")]
+    )
+    backend.load()
+    worker = StreamingAsrWorker(backend=backend)
+    worker.set_recent_context(
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu"
+    )
+    assert worker.transcribe_segment(_make_segment()) is not None
+    prompt = backend.calls[0]["initial_prompt"]
+    assert prompt == "Recent: gamma delta epsilon zeta eta theta iota kappa lambda mu."
+    assert len(prompt) <= 220
+
+
+def test_worker_rolling_context_keeps_glossary_first() -> None:
+    backend = ScriptedBackend([_make_result("Hello")])
+    backend.load()
+    worker = StreamingAsrWorker(backend=backend)
+    worker.set_glossary(
+        [
+            _glossary("Kubernetes", LanguageCode.EN, LanguageCode.VI),
+            _glossary("SLA", LanguageCode.EN, LanguageCode.VI),
+        ]
+    )
+    worker.set_recent_context("we deploy the gateway on Friday morning")
+    assert worker.transcribe_segment(_make_segment()) is not None
+    prompt = backend.calls[0]["initial_prompt"]
+    assert prompt == (
+        "Meeting terms: Kubernetes, SLA. Recent: we deploy the gateway on Friday morning."
+    )
+    assert len(prompt) <= 220
+    assert backend.calls[0]["hotwords"] == "Kubernetes SLA"
+
+
+def test_worker_rolling_context_caps_cjk_tail_chars() -> None:
+    chinese = "我们今天讨论新的服务架构和部署流程明天继续评审一个小时"
+    backend = ScriptedBackend([_make_result("好的")])
+    backend.load()
+    worker = StreamingAsrWorker(backend=backend)
+    worker.set_recent_context(chinese)
+    assert worker.transcribe_segment(_make_segment()) is not None
+    prompt = backend.calls[0]["initial_prompt"]
+    assert prompt is not None and prompt.startswith("Recent: ")
+    assert len(prompt) <= 220
+    assert chinese[-20:] in prompt
+
+
+def test_worker_reset_stream_clears_rolling_context() -> None:
+    backend = ScriptedBackend([_make_result("Hello"), _make_result("World")])
+    backend.load()
+    worker = StreamingAsrWorker(backend=backend)
+    worker.set_glossary([_glossary("Kubernetes", LanguageCode.EN, LanguageCode.VI)])
+    worker.set_recent_context("alpha beta gamma")
+    worker.transcribe_segment(_make_segment(segment_id=1))
+    assert backend.calls[0]["initial_prompt"] == (
+        "Meeting terms: Kubernetes. Recent: alpha beta gamma."
+    )
+    worker.reset_stream()
+    worker.transcribe_segment(_make_segment(segment_id=2))
+    assert backend.calls[1]["initial_prompt"] == "Meeting terms: Kubernetes."
+
+
 def test_glossary_formatter_filters_dedupes_and_limits() -> None:
+
     formatter = GlossaryBiasFormatter()
     assert formatter.format([], LanguageCode.AUTO) == (None, None)
 

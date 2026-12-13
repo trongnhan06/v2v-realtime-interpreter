@@ -1,8 +1,8 @@
-# MASTER TASK BOARD — 8 Phases / 29 Micro-Tasks (`D:\BTL`)
+# MASTER TASK BOARD — 9 Phases / 31 Micro-Tasks (`D:\BTL`)
 
-> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`), `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode**), `ADR-004` (Model Lock-In), and **`ADR-005` (`v1.1` True-Realtime Hardening)**.
+> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor + Python Sidecar), `ADR-003` (DeepSeek V4.1 Flash on OpenCode), `ADR-004` (Model Lock-In), `ADR-005` (`v1.1`), and **`ADR-006` (`v1.2` Sub-Second Complete-Sentence Adaptive Realtime)**.
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `29 / 29` tasks completed (`100.0%`) — **ALL 8 PHASES DONE (`milestone/v1.1-realtime`)**
+> **Progress:** `30 / 31` tasks completed (`96.8%`) — `v1.1-realtime` DONE, Phase 8 (`v1.2` Sub-Second Complete-Sentence Realtime, `1/2` — 1 final task left!)
 
 ---
 
@@ -88,3 +88,12 @@
 | `P7-T01` | True-Realtime Continuous Latency Overhaul (`≤ 2.0 s`): Priority ASR Queue, Micro-Phrase VAD & Latency-Bounded TTS (`1.35x`) | `Deep-Focus` | `DONE` | 1 | `savepoint/P7-T01` | Approved; continuous 54s speech Processing TTFA `554.8/696.2ms`, Perceived Audio Lag `589.1/1401.4ms` (down from 10s!), 137/137 pytest PASS |
 | `P7-T02` | Dynamic Windows Default Audio Output Hot-Swap & 3-Layer Cross-Lingual Proper-Noun Shield (Thai/Foreign Names) | `Deep-Focus` | `DONE` | 1 | `savepoint/P7-T02` | Approved; live Windows default swap `73–85ms` FIFO-preserving + 3-layer sentinel shield (`4/4` live RTX 3050 Thai names verbatim EN/VI/ZH), 138/138 pytest PASS |
 | `P7-T03` | Newest-First Live Subtitles, System-Default Audio UI, Quick Proper-Noun Input & Smart 1-Click Launcher (`stop_interpreter.bat`) | `Standard` | `DONE` | 1 | `savepoint/P7-T03` | Approved (`milestone/v1.1-realtime`); newest-first #1 pinned, default Windows audio, quick names box, smart reclaim + `stop_interpreter.bat`, 155 xUnit + 130 pytest PASS |
+
+---
+
+## Phase 8 — `v1.2` Sub-Second Complete-Sentence Adaptive Realtime (`ADR-006`) (2 Tasks)
+
+| Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
+|---|---|---|---|---|---|---|
+| `P8-T01` | Zero Prompt Leakage (Multi-Turn HY-MT Context), Zero `"Silence"` Hallucination Shield & Fast-Speech Rolling ASR Context | `Deep-Focus` | `DONE` | 1 | `savepoint/P8-T01` | Approved; native multi-turn HY-MT (`0/6` leaks, `5/6` KV hits, `47ms` TTFT, `7/7` Thai names), `Silence`/stage shield, rolling ASR tail, 128/128 pytest PASS |
+| `P8-T02` | 100% Complete-Sentence Adaptive WSOLA (`1.0x→1.55x`), TTS Dead-Air Trimming & Sub-1-Second Fast-Speech Proof | `Deep-Focus` | `TODO` | 0 | — | Final `milestone/v1.2-subsecond-complete`; `0` mid-sentence cuts, Perceived Lag `p50 < 950 ms` on fast continuous speech |

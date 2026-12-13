@@ -96,6 +96,37 @@ def test_context_keeps_three_most_recent_turns() -> None:
     assert lines[2] == "[en] source 3 => [vi] translated 3"
 
 
+def test_recent_turns_filters_target_language_and_limits() -> None:
+    context = SlidingContextManager()
+    context.add_turn("en one", "vi one", source_lang="en", target_lang="vi")
+    context.add_turn("en two", "zh one", source_lang="en", target_lang="zh")
+    context.add_turn("en three", "vi two", source_lang="en", target_lang="vi")
+    assert [turn.source_text for turn in context.recent_turns()] == [
+        "en two",
+        "en three",
+    ]
+    assert [turn.source_text for turn in context.recent_turns(limit=3)] == [
+        "en one",
+        "en two",
+        "en three",
+    ]
+    assert [turn.source_text for turn in context.recent_turns(limit=2)] == [
+        "en two",
+        "en three",
+    ]
+    vi_turns = context.recent_turns(target_lang="vi")
+    assert [turn.source_text for turn in vi_turns] == ["en one", "en three"]
+    assert vi_turns[0].translated_text == "vi one"
+    assert context.recent_turns(target_lang=LanguageCode.VI, limit=1)[0].source_text == (
+        "en three"
+    )
+    assert context.recent_turns(target_lang="en") == ()
+    with pytest.raises(ValueError, match="limit"):
+        context.recent_turns(limit=0)
+    with pytest.raises(ValueError, match="Unsupported language"):
+        context.recent_turns(target_lang="auto")
+
+
 def test_context_skips_empty_and_normalizes_whitespace() -> None:
     context = SlidingContextManager()
     context.add_turn("  hello   world \n", "  xin   chào  ", source_lang="en", target_lang="vi")
@@ -401,11 +432,14 @@ async def test_context_glossary_sse_pipeline_releases_first_clause_before_stream
     )
     formatter = MtGlossaryFormatter([_entry("SLA", "SLA")])
     source_text = "Please confirm the SLA before the launch."
-    context_block = context.format_context_block()
+    recent = context.recent_turns(target_lang="vi", limit=2)
+    context_turns = tuple((turn.source_text, turn.translated_text) for turn in recent)
     glossary_block = formatter.format_glossary_block(
         source_lang="en", target_lang="vi", source_text=source_text
     )
-    assert context_block is not None
+    assert context_turns == (
+        ("We confirmed the SLA yesterday.", "Chúng tôi đã xác nhận SLA hôm qua."),
+    )
     assert glossary_block == "SLA -> SLA"
 
     stream_chunks = [
@@ -430,7 +464,7 @@ async def test_context_glossary_sse_pipeline_releases_first_clause_before_stream
         async for event in client.stream_translate(
             source_text,
             "vi",
-            context_block=context_block,
+            context_turns=context_turns,
             glossary_block=glossary_block,
         ):
             if event.is_final:
@@ -454,8 +488,17 @@ async def test_context_glossary_sse_pipeline_releases_first_clause_before_stream
 
     body = json.loads(captured[0].content)
     assert body["messages"][0] == {"role": "system", "content": STATIC_SYSTEM_PROMPT}
-    user_content = body["messages"][1]["content"]
-    assert glossary_block in user_content
-    assert context_block in user_content
-    assert source_text in user_content
-    assert user_content.index("SLA -> SLA") < user_content.index(context_block)
+    assert [message["role"] for message in body["messages"]] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+    ]
+    history_source = body["messages"][1]["content"]
+    assert history_source.endswith("We confirmed the SLA yesterday.")
+    assert body["messages"][2]["content"] == "Chúng tôi đã xác nhận SLA hôm qua."
+    current = body["messages"][3]["content"]
+    assert glossary_block in current
+    assert source_text in current
+    assert "SLA -> SLA" not in history_source
+

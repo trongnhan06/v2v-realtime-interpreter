@@ -424,6 +424,7 @@ class PipelineOrchestrator:
             self._vad.set_speed_mode(config.speed_mode)
             self._asr_worker.set_source_language(config.source_lang)
             self._asr_worker.reset_stream()
+            self._set_asr_recent_context(None)
             self._proper_nouns.clear()
             self._sync_effective_glossary(config.target_lang)
             self._context_manager.clear()
@@ -507,6 +508,8 @@ class PipelineOrchestrator:
         self._config = config
         self._vad.set_speed_mode(config.speed_mode)
         self._asr_worker.set_source_language(config.source_lang)
+        if config.source_lang is not current.source_lang:
+            self._set_asr_recent_context(None)
         if config.target_lang != current.target_lang:
             self._sync_effective_glossary(config.target_lang)
         playback = self._playback
@@ -751,6 +754,7 @@ class PipelineOrchestrator:
                     source_text=event.text,
                     is_final=True,
                 )
+                self._set_asr_recent_context(event.text)
                 self._enqueue_mt(event)
             else:
                 self._partials_emitted += 1
@@ -832,13 +836,18 @@ class PipelineOrchestrator:
             return
 
         chunker = StreamingClauseChunker(target_lang, speed_mode=config.speed_mode)
-        context_block = self._context_manager.format_context_block()
+        context_turns = tuple(
+            (turn.source_text, turn.translated_text)
+            for turn in self._context_manager.recent_turns(target_lang=target_lang, limit=2)
+        )
         masked_text, replacements = self._masked_source_text(
             asr_event.text, source_lang, target_lang
         )
         accumulated = ""
         mt_ttft_ms = 0.0
-        stream_kwargs: dict[str, Any] = {"context_block": context_block}
+        stream_kwargs: dict[str, Any] = {}
+        if context_turns:
+            stream_kwargs["context_turns"] = context_turns
         if replacements:
             stream_kwargs["replacements"] = replacements
         try:
@@ -1051,6 +1060,16 @@ class PipelineOrchestrator:
         if value in _SUPPORTED_LANGS:
             return LanguageCode(value)
         return LanguageCode.AUTO
+
+    def _set_asr_recent_context(self, text: str | None) -> None:
+        """Feed the rolling tail-words context to an ASR worker that supports it."""
+        setter = getattr(self._asr_worker, "set_recent_context", None)
+        if not callable(setter):
+            return
+        try:
+            setter(text)
+        except Exception as exc:
+            self._record_error(f"ASR recent-context update failed: {exc}")
 
     def _record_transcript(
         self,

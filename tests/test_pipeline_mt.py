@@ -38,6 +38,7 @@ from app.pipeline.mt_client import (  # noqa: E402
     LlamaMtClient,
     MtTranslationError,
     build_mt_messages,
+    strip_prompt_leakage,
 )
 from app.pipeline.mt_server import (  # noqa: E402
     LlamaServerConfig,
@@ -187,21 +188,125 @@ def test_build_messages_uses_chinese_instruction_for_zh() -> None:
     assert messages[1]["content"].endswith("\nHello world.")
 
 
-def test_build_messages_injects_glossary_and_three_sentence_context() -> None:
-    context = "We discussed SLA. The launch is Friday. Budget is approved."
+def test_build_messages_uses_native_multi_turn_context() -> None:
+    instruction = (
+        "Translate the following segment into Vietnamese, without additional explanation."
+    )
     messages = build_mt_messages(
         "Please confirm the API gateway change.",
         "vi",
-        context_block=context,
-        glossary_block="API gateway -> cổng API\nSLA -> SLA",
+        context_turns=(
+            ("We discussed SLA.", "Chúng tôi đã thảo luận về SLA."),
+            ("The launch is Friday.", "Buổi ra mắt là vào thứ Sáu."),
+        ),
+        glossary_block="API gateway -> cổng API",
     )
-    content = messages[1]["content"]
-    assert content.index("Glossary") < content.index("Previous meeting context")
-    assert content.index("Previous meeting context") < content.index("API gateway change.")
-    assert "API gateway -> cổng API" in content
-    assert context in content
-    assert "reference only, do not translate it" in content
-    assert messages[0]["content"] == STATIC_SYSTEM_PROMPT
+    assert messages[0] == {"role": "system", "content": STATIC_SYSTEM_PROMPT}
+    assert [message["role"] for message in messages] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert messages[1]["content"] == f"{instruction}\n\nWe discussed SLA."
+    assert messages[2]["content"] == "Chúng tôi đã thảo luận về SLA."
+    assert messages[3]["content"] == f"{instruction}\n\nThe launch is Friday."
+    assert messages[4]["content"] == "Buổi ra mắt là vào thứ Sáu."
+    assert messages[5]["content"].startswith(instruction)
+    assert "API gateway -> cổng API" in messages[5]["content"]
+    assert messages[5]["content"].endswith("Please confirm the API gateway change.")
+    combined = "\n".join(message["content"] for message in messages[1:])
+    assert "Translate only the following sentence:" not in combined
+    assert "Previous meeting context" not in combined
+    assert "reference only, do not translate it" not in combined
+
+
+def test_build_messages_keeps_only_the_two_newest_context_turns() -> None:
+    messages = build_mt_messages(
+        "Ship it.",
+        "vi",
+        context_turns=(
+            ("turn one", "lượt một"),
+            ("turn two", "lượt hai"),
+            ("turn three", "lượt ba"),
+        ),
+    )
+    assert [message["role"] for message in messages] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert messages[1]["content"].endswith("turn two")
+    assert messages[2]["content"] == "lượt hai"
+    assert messages[3]["content"].endswith("turn three")
+
+
+def test_build_messages_caps_native_context_chars() -> None:
+    messages = build_mt_messages(
+        "Ship it.",
+        "vi",
+        context_turns=(("a" * 400, "b" * 400), ("short source", "nguồn ngắn")),
+    )
+    history = messages[1:-1]
+    assert len(history) == 2
+    assert history[0]["content"].endswith("short source")
+    assert history[1]["content"] == "nguồn ngắn"
+
+    within_budget = build_mt_messages(
+        "Ship it.",
+        "vi",
+        context_turns=(("x" * 80, "y" * 80), ("p" * 80, "q" * 80)),
+    )
+    assert [message["role"] for message in within_budget] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "user",
+    ]
+
+
+def test_legacy_context_block_becomes_multi_turn_history() -> None:
+    block = "[en] We agreed on the budget => [vi] Chúng tôi đã thống nhất ngân sách"
+    messages = build_mt_messages("Ship it.", "vi", context_block=block)
+    assert [message["role"] for message in messages] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert messages[1]["content"].endswith("We agreed on the budget")
+    assert "=>" not in messages[1]["content"]
+    assert messages[2]["content"] == "Chúng tôi đã thống nhất ngân sách"
+
+    junk = build_mt_messages("Ship it.", "vi", context_block="not a context line")
+    assert [message["role"] for message in junk] == ["system", "user"]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Chỉ cần dịch những câu sau thôi: Xin chào các bạn", "Xin chào các bạn"),
+        ("Bản dịch sang tiếng Việt: Chào bạn", "Chào bạn"),
+        ("Dịch sang tiếng Anh: Good morning", "Good morning"),
+        ("Translation: Hello everyone", "Hello everyone"),
+        ("Translate only the following sentence: Good morning", "Good morning"),
+        ("翻译结果：你好", "你好"),
+        ("译文: 谢谢", "谢谢"),
+        ("Hello, translation: is fine", "Hello, translation: is fine"),
+        ("Chúng ta bắt đầu nhé", "Chúng ta bắt đầu nhé"),
+    ],
+)
+def test_strip_prompt_leakage_removes_only_leading_instructions(
+    text: str, expected: str
+) -> None:
+    assert strip_prompt_leakage(text) == expected
 
 
 def test_build_messages_rejects_invalid_input() -> None:
@@ -211,6 +316,7 @@ def test_build_messages_rejects_invalid_input() -> None:
         build_mt_messages("Hello", "auto")
     with pytest.raises(ValueError, match="Unsupported target language"):
         build_mt_messages("Hello", "fr")
+
 
 
 # --------------------------------------------------------------------------------------
@@ -503,6 +609,73 @@ async def test_stream_without_timings_reports_cache_miss() -> None:
     assert result.cache_n == 0
     assert result.prompt_cache_hit is False
     assert result.tokens_received == 1
+
+
+async def test_stream_payload_carries_native_context_turns() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(200, content=_sse_body([{"choices": [{"delta": {"content": "ok"}}]}]))
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        client = LlamaMtClient(http_client=http)
+        await client.translate(
+            "Ship it.",
+            "vi",
+            context_turns=(("Ready?", "Sẵn sàng chưa?"),),
+        )
+    finally:
+        await http.aclose()
+    body = json.loads(captured[0].content)
+    assert [message["role"] for message in body["messages"]] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert body["messages"][2]["content"] == "Sẵn sàng chưa?"
+    combined = "\n".join(message["content"] for message in body["messages"][1:])
+    assert "Translate only the following sentence:" not in combined
+    assert "Previous meeting context" not in combined
+
+
+async def test_stream_holds_back_and_strips_leaked_prompt_prefix() -> None:
+    chunks = [
+        {"choices": [{"delta": {"content": "Chỉ cần "}}]},
+        {"choices": [{"delta": {"content": "dịch những câu sau thôi"}}]},
+        {"choices": [{"delta": {"content": ": "}}]},
+        {"choices": [{"delta": {"content": "Xin chào"}}]},
+        {"choices": [{"delta": {"content": " các bạn"}}]},
+        {"choices": [{"delta": {}}], "timings": {"cache_n": 7}},
+    ]
+    http = _sse_client(chunks)
+    try:
+        client = LlamaMtClient(http_client=http)
+        events = [event async for event in client.stream_translate("Hello everyone", "vi")]
+    finally:
+        await http.aclose()
+    tokens = [event for event in events if not event.is_final]
+    final = events[-1]
+    assert "".join(event.delta for event in tokens) == "Xin chào các bạn"
+    assert [event.delta for event in tokens] == ["Xin chào", " các bạn"]
+    assert final.accumulated_text == "Xin chào các bạn"
+    assert all("Chỉ cần" not in event.accumulated_text for event in events)
+    assert all("dịch những câu" not in event.accumulated_text for event in events)
+
+async def test_final_event_never_duplicates_an_already_streamed_tail() -> None:
+    http = _sse_client([{"choices": [{"delta": {"content": "Chào bạn "}}]}])
+    try:
+        client = LlamaMtClient(http_client=http)
+        events = [event async for event in client.stream_translate("Hello", "vi")]
+    finally:
+        await http.aclose()
+    tokens = [event for event in events if not event.is_final]
+    final = events[-1]
+    assert [event.delta for event in tokens] == ["Chào bạn "]
+    assert final.delta == ""
+    assert final.accumulated_text == "Chào bạn"
 
 
 async def test_stream_retries_once_after_connect_error() -> None:

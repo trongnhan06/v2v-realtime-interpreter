@@ -177,6 +177,31 @@ class SlidingContextManager:
         with self._lock:
             return tuple(self._turns)
 
+    def recent_turns(
+        self,
+        target_lang: LanguageCode | str | None = None,
+        limit: int = 2,
+    ) -> tuple[ContextTurn, ...]:
+        """Newest finished turns, optionally only those sharing a target language.
+
+        ``limit`` defaults to two: native ``user``/``assistant`` history stays
+        tiny so ``HY-MT`` prefill (and therefore TTFT) is unaffected, and
+        filtering by ``target_lang`` avoids mixing languages when the user flips
+        the translation direction mid-meeting.
+        """
+        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+            raise ValueError(f"limit must be a positive integer, got {limit!r}")
+        wanted = (
+            None
+            if target_lang is None
+            else _require_language(target_lang, allowed=_SUPPORTED_LANGS)
+        )
+        with self._lock:
+            turns = tuple(self._turns)
+        if wanted is not None:
+            turns = tuple(turn for turn in turns if turn.target_lang == wanted)
+        return turns[-limit:]
+
     def clear(self) -> None:
         """Drop every retained turn."""
         with self._lock:

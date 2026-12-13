@@ -1,13 +1,11 @@
 # RESUME CONTEXT — Realtime V2V Interpreter (`D:\BTL`)
 
-- **Trạng thái hiện tại:** **`COMPLETED` (`milestone/v1.1-realtime` — `29 / 29` tasks — `100.0%`)**
-- **Save Point & Release Tag cuối cùng:** `savepoint/P7-T03` + **`milestone/v1.1-realtime`** (GitHub synced: `true`)
-- **Khởi động & Tắt 1-Click:**
-  - Bật: Nhấp đúp [start_interpreter.bat](file:///D:/BTL/start_interpreter.bat) *(tự dọn cổng cũ nếu lỡ đóng cửa sổ `X`!)*.
-  - Tắt: Nhấn `Ctrl + C` hoặc nhấp đúp [stop_interpreter.bat](file:///D:/BTL/stop_interpreter.bat).
-  - Tài liệu: [USER_GUIDE.md](file:///D:/BTL/USER_GUIDE.md) & [README.md](file:///D:/BTL/README.md).
-- **Chỉ số thật `v1.1-realtime` trên RTX 3050 6GB + i7-13620H:**
-  - Nói liên tục 54 s không nghỉ: Processing TTFA **`554.8 / 696.2 ms`**, **Tổng độ trễ tai nghe cảm nhận `589.1 ms` p50 / `1401.4 ms` p95** (giảm từ `~10 s` xuống `< 1.6 s` max!).
-  - Tự động chuyển loa mặc định Windows: **`72.75–85.27 ms`** giữ nguyên FIFO.
-  - Bảo toàn tên riêng xuyên ngôn ngữ (Thái/Việt/EN/ZH): **`4 / 4` nguyên vẹn** + ô ghim nhanh tên riêng.
-  - Kiểm thử tự động: **`155 / 155` xUnit (.NET 8.0, 0 warn/err)** + **`130 / 130` Phase-7/launcher pytest** + **`ruff` 0 lỗi**.
+- **Trạng thái hiện tại:** `RUNNING` (`milestone/v1.1-realtime` DONE @ `6b5c152`; đang thực thi **Phase 8 — `v1.2` Sub-Second Complete-Sentence Adaptive Realtime** theo `ADR-006`, giao **`P8-T01` `Deep-Focus`** cho `DEEPSEEK`)
+- **Save Point gần nhất:** `savepoint/P7-T03` + `milestone/v1.1-realtime` (`6b5c152`, GitHub synced: `true`)
+- **Phase / Task hiện hành:** `P8` / **`P8-T01`** (`ASSIGNED`, Attempt 1, Complexity: **`Deep-Focus`** — task `1 / 2` của Phase 8 `v1.2`) — Tiến độ: **`29 / 31` (`93.5%`)**
+- **Worker đang thực thi:** `DEEPSEEK` (**DeepSeek V4.1 Flash trên OpenCode**)
+- **Kế hoạch Phase 8 (`ADR-006` — 3 lỗi thực tế `v1.1` + mục tiêu `< 1 s` đọc trọn câu):**
+  - `P8-T01` (`ASSIGNED`, `Deep-Focus`): Native Multi-Turn HY-MT Context (xóa sạch `"Chỉ cần dịch những câu sau thôi:"`), Non-Speech & `"Silence"` Layer-4 Shield, và Rolling Tail-Words ASR Context cho tiếng Anh nói nhanh/nuốt chữ.
+  - `P8-T02` (`TODO`, `Deep-Focus`): **Cam kết đọc trọn 100% câu (`0` cắt ngang giữa câu!)** + **TTS Dead-Air Silence Trimming** + **True Linear WSOLA (`1.0x → 1.55x`) theo tốc độ nói (WPM) & queue depth** + kiểm chứng tốc độ `< 1.0 s` p50 trên giọng tiếng Anh nói nhanh liên tục → **`milestone/v1.2-subsecond-complete`**!
+- **Bước kế tiếp ngay khi `RESUME` / `next`:**
+  - DeepSeek V4.1 Flash (**mở phiên OpenCode mới `/new`**, Complexity **`Deep-Focus`**) thực thi [P8_T01.md](file:///D:/BTL/.ai-ops/tasks/P8_T01.md).

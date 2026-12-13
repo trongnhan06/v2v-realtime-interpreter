@@ -94,6 +94,155 @@ _SOFT_PHANTOM_PHRASES: Final[tuple[str, ...]] = (
     "谢谢",
 )
 
+#: Sound/action descriptors Whisper wraps in ``()``/``*...*`` on non-speech audio.
+_NON_SPEECH_DESCRIPTOR_WORDS: Final[frozenset[str]] = frozenset(
+    {
+        "silence",
+        "silent",
+        "music",
+        "musical",
+        "applause",
+        "applauses",
+        "laughter",
+        "laugh",
+        "laughs",
+        "laughing",
+        "sighs",
+        "sigh",
+        "coughs",
+        "cough",
+        "chuckles",
+        "chuckle",
+        "clears",
+        "throat",
+        "inaudible",
+        "unintelligible",
+        "noise",
+        "background",
+        "static",
+        "speaking",
+        "foreign",
+        "language",
+        "upbeat",
+        "soft",
+        "loud",
+        "distant",
+        "indistinct",
+        "muffled",
+        "hvac",
+        "hum",
+        "street",
+        "crowd",
+        "cheering",
+        "footsteps",
+        "breathing",
+        "pause",
+        "crosstalk",
+        "im",
+        "lặng",
+        "âm",
+        "nhạc",
+        "tiếng",
+        "vỗ",
+        "tay",
+        "静音",
+        "无声",
+        "音乐",
+        "掌声",
+        "笑声",
+        "背景",
+        "背景音",
+        "噪音",
+    }
+)
+#: Standalone hallucinations that are only ever a description of non-speech audio.
+_NON_SPEECH_EXACT_COMPACT: Final[frozenset[str]] = frozenset(
+    {
+        "silence",
+        "silent",
+        "blankaudio",
+        "nospeech",
+        "inaudible",
+        "unintelligible",
+        "music",
+        "musicplaying",
+        "applause",
+        "laughter",
+        "laughing",
+        "cheering",
+        "sigh",
+        "sighs",
+        "cough",
+        "coughs",
+        "breathing",
+        "static",
+        "noise",
+        "backgroundnoise",
+        "foreign",
+        "imlang",
+        "imlặng",
+        "nhac",
+        "nhạc",
+        "tiengnhac",
+        "tiếngnhạc",
+        "votay",
+        "vỗtay",
+        "tiengvotay",
+        "tiếngvỗtay",
+        "静音",
+        "无声",
+        "音乐",
+        "掌声",
+        "笑声",
+    }
+)
+_TAG_ANNOTATION_RE: Final[re.Pattern[str]] = re.compile(r"\[[^\]]*\]")
+_PAREN_ANNOTATION_RE: Final[re.Pattern[str]] = re.compile(r"[\(\（]([^\)\）]*)[\)\）]")
+_STAR_ANNOTATION_RE: Final[re.Pattern[str]] = re.compile(r"\*([^*]*)\*")
+_MUSIC_NOTE_RE: Final[re.Pattern[str]] = re.compile(r"♪[^♪]*♪")
+_LETTER_RUN_RE: Final[re.Pattern[str]] = re.compile(r"[^\W\d_]+")
+_TAIL_WORD_COUNT: Final[int] = 10
+_TAIL_CJK_CHARS: Final[int] = 48
+_RECENT_PROMPT_PREFIX: Final[str] = "Recent: "
+_RECENT_PROMPT_SUFFIX: Final[str] = "."
+
+
+def _is_non_speech_descriptor(content: str) -> bool:
+    """Whether a parenthesised/asterisked fragment only describes non-speech audio."""
+    words = _LETTER_RUN_RE.findall(content.casefold())
+    if not words:
+        return False
+    return all(word in _NON_SPEECH_DESCRIPTOR_WORDS for word in words)
+
+
+def strip_non_speech_annotations(text: str) -> str:
+    """Remove Whisper's stage-direction annotations (``[Music]``, ``(silence)``, ``♪``)."""
+    cleaned = _TAG_ANNOTATION_RE.sub(" ", text)
+    cleaned = _PAREN_ANNOTATION_RE.sub(
+        lambda match: " " if _is_non_speech_descriptor(match.group(1)) else match.group(0),
+        cleaned,
+    )
+    cleaned = _STAR_ANNOTATION_RE.sub(
+        lambda match: " " if _is_non_speech_descriptor(match.group(1)) else match.group(0),
+        cleaned,
+    )
+    cleaned = _MUSIC_NOTE_RE.sub(" ", cleaned)
+    cleaned = cleaned.replace("♪", " ").replace("♫", " ")
+    return _normalize_whitespace(cleaned)
+
+
+def _tail_words_context(text: str | None) -> str | None:
+    """Keep the last 10 words (or last 48 CJK characters) of a clean final sentence."""
+    normalized = _normalize_whitespace(text or "")
+    if not normalized:
+        return None
+    if any(_is_cjk_char(char) for char in normalized):
+        tail = normalized[-_TAIL_CJK_CHARS:].strip()
+    else:
+        tail = " ".join(normalized.split()[-_TAIL_WORD_COUNT:])
+    return tail or None
+
+
 
 def _normalize_whitespace(text: str) -> str:
     """Collapse every whitespace run to one space and trim the ends."""
@@ -342,9 +491,13 @@ class HallucinationShield:
         mean_logprob: float,
         max_no_speech_prob: float,
     ) -> ShieldVerdict:
-        """Layer 4: absolute blacklist plus an energy/confidence gate for short phrases."""
-        cleaned = _normalize_whitespace(text)
+        """Layer 4: strip stage directions, then blacklist phantoms and short unsure phrases."""
+        cleaned = strip_non_speech_annotations(_normalize_whitespace(text))
+        if not cleaned or not any(char.isalnum() for char in cleaned):
+            return _reject(4, "non_speech_annotation")
         compact = _compact_for_match(cleaned)
+        if compact in _NON_SPEECH_EXACT_COMPACT:
+            return _reject(4, "non_speech_hallucination")
         if any(phrase and phrase in compact for phrase in _HARD_PHANTOM_COMPACT):
             return _reject(4, "hard_phantom_phrase")
         if compact in _SOFT_PHANTOM_COMPACT:
@@ -363,15 +516,20 @@ class GlossaryBiasFormatter:
     """Turn live glossary entries into Whisper ``initial_prompt`` and ``hotwords``."""
 
     def format(
-        self, entries: Sequence[GlossaryEntryDto], source_lang: LanguageCode
+        self,
+        entries: Sequence[GlossaryEntryDto],
+        source_lang: LanguageCode,
+        *,
+        recent_context: str | None = None,
     ) -> tuple[str | None, str | None]:
         terms = _select_glossary_terms(entries, source_lang)
-        if not terms:
-            return None, None
-        prompt = self._build_prompt(terms)
-        return prompt, " ".join(terms)
+        prompt = self._build_prompt(terms, recent_context)
+        hotwords = " ".join(terms) if terms else None
+        return prompt, hotwords
 
-    def _build_prompt(self, terms: Sequence[str]) -> str | None:
+    def _build_prompt(
+        self, terms: Sequence[str], recent_context: str | None = None
+    ) -> str | None:
         budget = MAX_GLOSSARY_PROMPT_CHARS - len(_GLOSSARY_PROMPT_PREFIX) - len(
             _GLOSSARY_PROMPT_SUFFIX
         )
@@ -383,9 +541,31 @@ class GlossaryBiasFormatter:
                 break
             included.append(term)
             used += addition
-        if not included:
-            return None
-        return f"{_GLOSSARY_PROMPT_PREFIX}{', '.join(included)}{_GLOSSARY_PROMPT_SUFFIX}"
+        glossary_part = (
+            f"{_GLOSSARY_PROMPT_PREFIX}{', '.join(included)}{_GLOSSARY_PROMPT_SUFFIX}"
+            if included
+            else ""
+        )
+        recent = (recent_context or "").strip()
+        if not recent:
+            return glossary_part or None
+        head = f"{glossary_part} " if glossary_part else ""
+        allowance = (
+            MAX_GLOSSARY_PROMPT_CHARS
+            - len(head)
+            - len(_RECENT_PROMPT_PREFIX)
+            - len(_RECENT_PROMPT_SUFFIX)
+        )
+        if allowance < 4:
+            return glossary_part or None
+        tail = recent[-allowance:] if len(recent) > allowance else recent
+        if len(recent) > allowance and " " in tail:
+            tail = tail.split(" ", 1)[1]
+        tail = tail.strip()
+        if not tail:
+            return glossary_part or None
+        return f"{head}{_RECENT_PROMPT_PREFIX}{tail}{_RECENT_PROMPT_SUFFIX}"
+
 
 
 class LocalAgreementTracker:
@@ -569,6 +749,7 @@ class StreamingAsrWorker:
         self._tracker = LocalAgreementTracker()
         self._source_language = LanguageCode(source_language)
         self._glossary_entries: tuple[GlossaryEntryDto, ...] = tuple(glossary)
+        self._recent_context: str | None = None
         self._initial_prompt: str | None = None
         self._hotwords: str | None = None
         self._glossary_terms_count = 0
@@ -611,10 +792,24 @@ class StreamingAsrWorker:
             self._glossary_entries = tuple(entries)
             self._refresh_glossary_bias()
 
+    def set_recent_context(self, text: str | None) -> None:
+        """Remember the tail of the last clean sentence for rolling ASR context.
+
+        Ten trailing words (or the last 48 CJK characters) of the previous clean
+        ``FinalAsr`` give Whisper strong lexical momentum for fast, elided
+        English speech while the hard ``220``-character prompt ceiling and
+        ``condition_on_previous_text=False`` keep repetition loops impossible.
+        """
+        with self._lock:
+            self._recent_context = _tail_words_context(text)
+            self._refresh_glossary_bias()
+
     def reset_stream(self) -> None:
-        """Forget the current segment's stabilization state between sessions."""
+        """Forget the current segment state and the rolling tail-words context."""
         with self._lock:
             self._tracker.reset()
+            self._recent_context = None
+            self._refresh_glossary_bias()
 
     def transcribe_segment(self, segment: VadSpeechSegment) -> AsrTranscriptEvent | None:
         """Run one VAD segment through the shield and return its clean transcript."""
@@ -713,7 +908,9 @@ class StreamingAsrWorker:
 
     def _refresh_glossary_bias(self) -> None:
         self._initial_prompt, self._hotwords = self._formatter.format(
-            self._glossary_entries, self._source_language
+            self._glossary_entries,
+            self._source_language,
+            recent_context=self._recent_context,
         )
         self._glossary_terms_count = len(
             _select_glossary_terms(self._glossary_entries, self._source_language)

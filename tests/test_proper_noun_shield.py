@@ -491,47 +491,78 @@ def _llama_server_pids() -> list[int]:
 
 
 @pytest.mark.skipif(not _LIVE_READY, reason="llama-server binary or MT GGUF not found")
-async def test_live_hymt_preserves_thai_names_on_rtx_3050(tmp_path: Path) -> None:
+async def test_live_hymt_multi_turn_has_no_prompt_leak_on_rtx_3050(tmp_path: Path) -> None:
     from benchmarks.harness import VramPeakMonitor
 
     config = LlamaServerConfig(
         executable_path=LLAMA_SERVER_BIN,
         model_path=MT_MODEL_PATH,
-        log_path=tmp_path / "p7t02-llama-server.log",
+        log_path=tmp_path / "p8t01-llama-server.log",
         health_timeout_s=120.0,
     )
     manager = LlamaServerManager(config)
     orchestrator, _asr, _fake_mt = _orchestrator()
     monitor = VramPeakMonitor(vram_budget_mb=1800.0, interval_s=0.05)
     cases = (
-        (
-            "My name is Somchai Kittisak and I lead the Bangkok office.",
-            _EN,
-            _VI,
-            "Somchai Kittisak",
-        ),
-        ("Khun Nattapong will present the roadmap today.", _EN, _VI, "Nattapong"),
-        ("Tên tôi là Pichaya. Tôi phụ trách nhóm thiết kế.", _VI, _EN, "Pichaya"),
+        ("My name is Somchai Kittisak and I lead the Bangkok office.", _EN, _VI),
+        ("Khun Nattapong will present the roadmap today.", _EN, _VI),
+        ("Tên tôi là Pichaya. Tôi phụ trách nhóm thiết kế.", _VI, _EN),
+        ("This is Ananda, our finance lead, who will review the budget.", _EN, LanguageCode.ZH),
+        ("Khun Nattapong và Somchai Kittisak sẽ họp vào thứ Sáu.", _VI, _EN),
+        ("Pichaya will share the design update tomorrow morning.", _EN, LanguageCode.ZH),
     )
-    results: list[tuple[str, str]] = []
+    expected_names = ("Somchai Kittisak", "Nattapong", "Pichaya", "Ananda")
+    leaked_markers = (
+        "chỉ cần dịch",
+        "translate only",
+        "previous meeting",
+        "đoạn sau",
+        "bản dịch:",
+        "translation:",
+        "翻译结果",
+        "译文",
+        "reference only",
+    )
+    translations: list[str] = []
     try:
         with monitor:
             await manager.start()
             async with LlamaMtClient(server_manager=manager) as client:
                 orchestrator._mt_client = client
-                for text, source, target, name in cases:
+                for text, source, target in cases:
                     orchestrator._config = _config(source, target)
                     await orchestrator._run_mt_turn(
                         _final_event(text, language=source.value)
                     )
-                    translation = orchestrator.get_transcript_history()[-1].translated_text
-                    results.append((name, translation))
+                    translations.append(
+                        orchestrator.get_transcript_history()[-1].translated_text
+                    )
                 stats = client.stats()
-        for name, translation in results:
-            assert name.casefold() in translation.casefold(), (name, translation)
+        assert len(translations) == len(cases)
+        for translation in translations:
+            lowered = translation.casefold()
+            for marker in leaked_markers:
+                assert marker.casefold() not in lowered, (marker, translation)
+        for index, expected in (
+            (0, "Somchai Kittisak"),
+            (1, "Nattapong"),
+            (2, "Pichaya"),
+            (3, "Ananda"),
+            (5, "Pichaya"),
+        ):
+            assert expected.casefold() in translations[index].casefold(), translations[index]
+        assert "nattapong" in translations[4].casefold()
+        assert "somchai kittisak" in translations[4].casefold()
+        preserved = [
+            name
+            for name in expected_names
+            if any(name.casefold() in translation.casefold() for translation in translations)
+        ]
+        assert preserved == list(expected_names)
         assert stats.requests_completed == len(cases)
         assert stats.cache_hits >= len(cases) - 1
         assert monitor.summary().within_budget is True
     finally:
         await manager.close()
     assert _llama_server_pids() == []
+

@@ -670,7 +670,8 @@ ext_actor: NEON).
 - **Chỉ số nhanh:** Tests: 20/20 pass (+135 regression) | Peak VRAM: 0.00 MB delta (143 MB total) | Latency: 73.3–193.0 ms
 
 ### [2026-12-13 13:46] [DEEPSEEK-V4.1-FLASH] [P3-T05] [SUBMIT]
-- **Việc vừa làm / Kế hoạch:** Nộp eports/P3_T05_REPORT.md với đủ 5 Verification Commands (exit 0), bảng số liệu live CPU TTS, DoD checklist và Notes cho P4-T01. Chuyển cờ 
+- **Việc vừa làm / Kế hoạch:** Nộp 
+eports/P3_T05_REPORT.md với đủ 5 Verification Commands (exit 0), bảng số liệu live CPU TTS, DoD checklist và Notes cho P4-T01. Chuyển cờ 
 ext_actor sang NEON.
 - **Files đã chạm:** .ai-ops/reports/P3_T05_REPORT.md, .ai-ops/PROGRESS_LOG.md, .ai-ops/STATE.json
 - **Tình trạng so với Plan:** ĐÚNG PLAN — sẵn sàng nghiệm thu milestone/phase-3
@@ -1139,3 +1140,39 @@ ext_actor).
 - **Việc vừa làm:** Nghiệm thu task cuối `v1.1` **`P7-T03`** (kiểm chứng độc lập `dotnet build -warnaserror` 0 lỗi/0 cảnh báo, `dotnet test` **155/155 PASS**, `pytest` **130/130 PASS**, `ruff` 0 lỗi, live `start_interpreter.bat -SmokeTest -SkipBuild` + `stop_interpreter.bat -Silent` PASS trong `16 s` với `0` zombie, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 7 (`29 / 29` tasks — `milestone/v1.1-realtime`)**!
 - **Files đã chạm:** `.ai-ops/reviews/P7_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
 - **Tình trạng so với Plan:** HOÀN TẤT 100% — Tạo Save Point `savepoint/P7-T03` kèm thẻ phát hành **`milestone/v1.1-realtime`** và đồng bộ lên GitHub.
+
+
+### [2026-12-13 20:44] [GEMINI-NEON] [P8-REPLAN] [NEON-REPLAN]
+- **Việc vừa làm:** Tiếp nhận 3 lỗi nghiêm trọng từ thử nghiệm thực tế `v1.1` của người dùng: (1) rò rỉ chuỗi `"Chỉ cần dịch những câu sau thôi:"` từ dòng `"Translate only the following sentence:"` trong `mt_client.py`; (2) Whisper ảo giác `"Silence"` / `[Silence]` lọt qua Layer 4 và bị dịch/đọc ra tai nghe; (3) cắt ngang câu nói giữa chừng (`dropped_tts_clauses` bỏ các clause tiếp nối của câu đang đọc) & Piper `length_scale` chỉ tăng tốc ~13% khiến không bắt kịp giọng tiếng Anh nói nhanh/nuốt chữ. Ban hành **`ADR-006-V1.2-SUBSECOND-COMPLETE-SPEECH.md`** và mở **Phase 8 (`v1.2-subsecond-complete`, 2 tasks `P8-T01`, `P8-T02`)**.
+- **Files đã chạm:** `.ai-ops/ADR/ADR-006-V1.2-SUBSECOND-COMPLETE-SPEECH.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** DYNAMIC RE-PLANNING CẤP ĐỘ 2 — Giữ nguyên 100% `milestone/v1.1-realtime` (`29/29`), nâng cấp lên `milestone/v1.2-subsecond-complete` (`31` tasks).
+
+
+### [2026-12-13 20:45] [GEMINI-NEON] [P8-T01] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Deep-Focus`** `tasks/P8_T01.md`: (1) chuyển context MT sang **Native Multi-Turn `user`/`assistant`** (xóa sạch `"Translate only the following sentence:"` + `strip_prompt_leakage()` + văn phong cabin súc tích); (2) nâng cấp Layer 4 `HallucinationShield` bóc sạch `[Silence]`/`(Silence)`/`[Music]`/`[BLANK_AUDIO]`/`♪...♪` và chặn tuyệt đối standalone non-speech phrases (nhưng giữ câu nói thật); (3) thêm **Rolling Tail-Words ASR Context** (10 từ cuối sạch vào `initial_prompt` ≤ 220 ký tự) cải thiện giọng tiếng Anh nói nhanh/nuốt chữ; (4) kiểm chứng sống 6 lượt multi-turn trên RTX 3050 (`0` prompt leak + `4/4` tên Thái nguyên vẹn).
+- **Files đã chạm:** `.ai-ops/tasks/P8_T01.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-006` — Chuyển quyền thực thi sang `DEEPSEEK` cho `P8-T01` (`Deep-Focus`); nhắc mở phiên OpenCode mới `/new`.
+
+### [2026-12-13 21:39] [DEEPSEEK-V4.1-FLASH] [P8-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp `STATE.json`, `RESUME_CONTEXT.md`, `CONSTITUTION.md`, `MEMORY.md`, 20 dòng cuối `PROGRESS_LOG.md` và Work Order `P8_T01` (`Deep-Focus`). Kế hoạch: (1) Native Multi-Turn `user`/`assistant` HY-MT + `strip_prompt_leakage()`; (2) Layer-4 Non-Speech/`Silence` Shield + `strip_non_speech_annotations()`; (3) Rolling Tail-Words ASR Context (≤ 220 ký tự) + live RTX 3050 6 lượt multi-turn.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-006` (Attempt 1)
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: n/a | Latency: n/a
+
+### [2026-12-13 22:02] [DEEPSEEK-V4.1-FLASH] [P8-T01] [CHECKPOINT]
+- **Việc vừa làm:** Hoàn tất (1) Native Multi-Turn `user`/`assistant` HY-MT + `strip_prompt_leakage()` + hold-back tiền tố rò rỉ khi stream; (2) Layer-4 Non-Speech Shield (`[Silence]`/`[Music]`/`[BLANK_AUDIO]`/`♪`/`(upbeat music)` + exact non-speech phrases, giữ nguyên câu thật); (3) Rolling Tail-Words ASR Context (10 từ / 48 ký tự CJK, `initial_prompt` ≤ 220). Kiểm chứng live RTX 3050 6 lượt liên tiếp.
+- **Files đã chạm:** `backend/app/pipeline/mt_client.py`, `backend/app/pipeline/context.py`, `backend/app/pipeline/asr.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `tests/test_pipeline_{asr,mt,context}.py`, `tests/test_proper_noun_shield.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-006` — `0/6` prompt leak, `4/4` tên Thái nguyên vẹn, cache hit `5/6`
+- **Chỉ số nhanh:** Tests: 127/127 (5 tệp Work Order) + 871/871 full regression | Peak VRAM: 1.40 GB (MT, ≤ 1.80 GB) | MT TTFT p50 47.0 ms / p95 272.4 ms
+
+### [2026-12-13 22:06] [DEEPSEEK-V4.1-FLASH] [P8-T01] [SUBMIT]
+- **Việc vừa làm:** Nộp `reports/P8_T01_REPORT.md` đầy đủ bằng chứng terminal thật (pytest/ruff/live RTX 3050/git status) và chuyển `next_actor` sang NEON.
+- **Files đã chạm:** `.ai-ops/reports/P8_T01_REPORT.md` (Created), `.ai-ops/PROGRESS_LOG.md` (append-only), `.ai-ops/STATE.json` (`next_actor` only)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `READY_FOR_REVIEW`, ruff 0 lỗi, `0` zombie `llama-server.exe`
+- **Chỉ số nhanh:** Tests: 127/127 + 871/871 | Peak VRAM: 1.40 GB | MT TTFT p50/p95 47.0 / 272.4 ms | Prompt leaks 0/6
+
+
+### [2026-12-13 22:07] [GEMINI-NEON] [P8-T01] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P8-T01` (đọc `P8_T01_REPORT.md` + kiểm chứng độc lập 5 file `pytest` **128/128 PASS** trong 21.75 s gồm 3 live RTX 3050 tests, `ruff` 0 lỗi, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`30 / 31` tasks — `96.8%`**). Multi-turn HY-MT đạt **`0/6` prompt leak**, **`5/6` KV cache hits** (`TTFT p50 47.0 ms`), **`7/7` tên riêng tiếng Thái nguyên vẹn**; Layer 4 chặn sạch `"Silence"` / `"[Silence]"` / `"[Music]"` / `"[BLANK_AUDIO]"` và bảo toàn câu nói thật; Rolling ASR context nối 10 từ cuối hỗ trợ giọng tiếng Anh nói nhanh.
+- **Files đã chạm:** `.ai-ops/reviews/P8_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-006` — Lưu Save Point `savepoint/P8-T01` và giao **task chốt hạ `v1.2` `P8-T02`** (`Deep-Focus` → `milestone/v1.2-subsecond-complete`).
