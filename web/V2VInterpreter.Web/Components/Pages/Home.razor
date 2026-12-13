@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject ISidecarApiClient Api
 @inject ISidecarEventStreamClient EventStream
+@inject SessionControlController SessionControl
 @inject ILogger<Home> Logger
 
 <PageTitle>Phiên Dịch Realtime</PageTitle>
@@ -61,17 +62,7 @@
 </section>
 
 <main class="workspace">
-    <section class="panel panel-controls" aria-label="Bảng điều khiển phiên và nguồn âm thanh">
-        <h2>Phiên &amp; Nguồn âm thanh</h2>
-        <p class="panel-hint">Cấu hình nguồn thu, cặp ngôn ngữ và tốc độ xử lý sẽ được kích hoạt ở bước <strong>P5-T02</strong>.</p>
-        <ul class="capability-list">
-            <li>Nguồn thu: Process Loopback · Tab trình duyệt · Micro</li>
-            <li>Cặp ngôn ngữ: VI ↔ EN ↔ ZH (tự nhận diện nguồn)</li>
-            <li>Tốc độ: Ultra-Fast (mục tiêu TTFA &lt; 1 giây)</li>
-            <li>Tự động giảm âm lượng ứng dụng đang họp</li>
-        </ul>
-        <p class="panel-footnote">Sidecar: <code>127.0.0.1:8001</code> · Giao thức: REST + WebSocket</p>
-    </section>
+    <SessionControlPanel SidecarOnline="@IsSidecarOnline" />
 
     <section class="panel panel-subtitles" aria-label="Phụ đề song ngữ trực tiếp và từ điển chuyên ngành">
         <div class="panel-heading">
@@ -122,6 +113,8 @@
     private bool _disposed;
 
     private TelemetrySnapshotDto? ActiveTelemetry => _telemetry ?? _health?.Telemetry;
+
+    private bool IsSidecarOnline => _streamState == SidecarConnectionState.Connected || _health is not null;
 
     private string ConnectionLabel => _streamState switch
     {
@@ -222,6 +215,7 @@
                 _telemetry = sidecarEvent.Telemetry;
             }
 
+            SessionControl.ApplySidecarEvent(sidecarEvent);
             StateHasChanged();
         });
     }

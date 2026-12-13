@@ -1,0 +1,321 @@
+@inject SessionControlController Controller
+@implements IAsyncDisposable
+
+<section class="panel panel-controls" aria-label="Bảng điều khiển phiên và nguồn âm thanh">
+    <div class="panel-heading">
+        <h2>Phiên &amp; Nguồn âm thanh</h2>
+        <button type="button"
+                class="button-ghost button-compact"
+                @onclick="RefreshAsync"
+                disabled="@(Controller.IsLoadingDevices || Controller.IsBusy)">
+            @(Controller.IsLoadingDevices ? "Đang tải..." : "Làm mới")
+        </button>
+    </div>
+
+    @if (!SidecarOnline)
+    {
+        <p class="hint-box hint-warn">
+            AI Engine chưa sẵn sàng tại <code>127.0.0.1:8001</code>. Hãy bật Sidecar rồi bấm <strong>Làm mới</strong>.
+        </p>
+    }
+
+    <div class="control-group">
+        <h3>Nguồn âm thanh</h3>
+        <div class="segmented" role="group" aria-label="Chọn nguồn âm thanh">
+            <button type="button"
+                    class="@ModeClass(AudioSourceMode.ProcessLoopback)"
+                    @onclick="() => SetSourceMode(AudioSourceMode.ProcessLoopback)">
+                Ứng dụng Windows
+            </button>
+            <button type="button"
+                    class="@ModeClass(AudioSourceMode.BrowserTab)"
+                    @onclick="() => SetSourceMode(AudioSourceMode.BrowserTab)">
+                Tab trình duyệt
+            </button>
+            <button type="button"
+                    class="@ModeClass(AudioSourceMode.Microphone)"
+                    @onclick="() => SetSourceMode(AudioSourceMode.Microphone)">
+                Micro
+            </button>
+        </div>
+
+        @switch (Controller.SourceMode)
+        {
+            case AudioSourceMode.ProcessLoopback:
+                <label class="field">
+                    <span>Ứng dụng đang phát</span>
+                    @if (Controller.Processes.Count == 0)
+                    {
+                        <span class="field-empty">Chưa có ứng dụng nào đang phát âm thanh.</span>
+                    }
+                    else
+                    {
+                        <select @bind="Controller.TargetProcessPid">
+                            @foreach (AudioProcessDto process in Controller.Processes)
+                            {
+                                <option value="@process.Pid">@ProcessLabel(process)</option>
+                            }
+                        </select>
+                    }
+                </label>
+                break;
+
+            case AudioSourceMode.BrowserTab:
+                <p class="hint-box">
+                    Khi bấm <strong>Bắt đầu phiên</strong>, trình duyệt sẽ hỏi chọn tab — nhớ tích
+                    <strong>“Chia sẻ âm thanh của tab”</strong> để có tiếng.
+                </p>
+                break;
+
+            case AudioSourceMode.Microphone:
+                <label class="field">
+                    <span>Thiết bị thu âm</span>
+                    @if (Controller.InputDevices.Count == 0)
+                    {
+                        <span class="field-empty">Chưa tìm thấy thiết bị thu âm.</span>
+                    }
+                    else
+                    {
+                        <select @bind="Controller.InputDeviceId">
+                            @foreach (AudioDeviceDto device in Controller.InputDevices)
+                            {
+                                <option value="@device.Id">@DeviceLabel(device)</option>
+                            }
+                        </select>
+                    }
+                </label>
+                break;
+        }
+
+        <label class="field">
+            <span>Tai nghe đầu ra</span>
+            @if (Controller.OutputDevices.Count == 0)
+            {
+                <span class="field-empty">Chưa tìm thấy thiết bị phát.</span>
+            }
+            else
+            {
+                <select @bind="Controller.OutputDeviceId">
+                    @foreach (AudioDeviceDto device in Controller.OutputDevices)
+                    {
+                        <option value="@device.Id">@DeviceLabel(device)</option>
+                    }
+                </select>
+            }
+        </label>
+    </div>
+
+    <div class="control-group">
+        <h3>Hướng phiên dịch</h3>
+        <div class="language-row">
+            <label class="field">
+                <span>Ngôn ngữ nguồn</span>
+                <select @bind="Controller.SourceLang">
+                    <option value="@LanguageCode.Auto">Tự nhận diện</option>
+                    <option value="@LanguageCode.Vi">Tiếng Việt</option>
+                    <option value="@LanguageCode.En">Tiếng Anh</option>
+                    <option value="@LanguageCode.Zh">Tiếng Trung</option>
+                </select>
+            </label>
+
+            <button type="button" class="swap-button" title="Đảo chiều dịch" @onclick="SwapLanguages">⇄</button>
+
+            <label class="field">
+                <span>Ngôn ngữ đích</span>
+                <select @bind="Controller.TargetLang">
+                    <option value="@LanguageCode.Vi">Tiếng Việt</option>
+                    <option value="@LanguageCode.En">Tiếng Anh</option>
+                    <option value="@LanguageCode.Zh">Tiếng Trung</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Chế độ tốc độ">
+            <button type="button"
+                    class="@SpeedClass(SpeedMode.UltraFast)"
+                    @onclick="() => SetSpeedMode(SpeedMode.UltraFast)">
+                ⚡ Siêu nhanh
+            </button>
+            <button type="button"
+                    class="@SpeedClass(SpeedMode.Balanced)"
+                    @onclick="() => SetSpeedMode(SpeedMode.Balanced)">
+                🎯 Cân bằng
+            </button>
+        </div>
+    </div>
+
+    <div class="control-group">
+        <h3>Âm thanh thông minh</h3>
+        <label class="switch-row">
+            <input type="checkbox" @bind="Controller.AutoDuckingEnabled" />
+            <span>Tự giảm âm ứng dụng đang họp</span>
+        </label>
+
+        <label class="field">
+            <span>Mức giảm âm: @DuckingPercentLabel%</span>
+            <input type="range"
+                   min="5"
+                   max="100"
+                   step="1"
+                   value="@DuckingPercent"
+                   @onchange="OnDuckingLevelChanged"
+                   disabled="@(!Controller.AutoDuckingEnabled)" />
+        </label>
+
+        <label class="switch-row">
+            <input type="checkbox" @bind="Controller.AdaptiveSpeedEnabled" />
+            <span>Tự tăng tốc đuổi kịp (1.0x–1.25x)</span>
+        </label>
+    </div>
+
+    <div class="control-group action-group">
+        @if (Controller.CurrentSessionState == SessionState.Running)
+        {
+            <div class="action-bar">
+                <button type="button"
+                        class="button-danger"
+                        @onclick="StopAsync"
+                        disabled="@Controller.IsBusy">
+                    Dừng phiên
+                </button>
+                <button type="button"
+                        class="button-ghost"
+                        @onclick="ApplyHotConfigAsync"
+                        disabled="@Controller.IsBusy">
+                    Áp dụng cài đặt
+                </button>
+                <button type="button"
+                        class="button-ghost"
+                        @onclick="CancelUtteranceAsync"
+                        disabled="@Controller.IsBusy">
+                    Ngắt câu đang đọc
+                </button>
+            </div>
+        }
+        else
+        {
+            <button type="button"
+                    class="button-primary"
+                    @onclick="StartAsync"
+                    disabled="@(Controller.IsBusy || !SidecarOnline)">
+                @(Controller.IsBusy ? "Đang khởi động..." : "Bắt đầu phiên")
+            </button>
+        }
+
+        @if (Controller.IsBrowserTabCapturing)
+        {
+            <p class="status-line">Đang thu âm thanh từ tab trình duyệt.</p>
+        }
+
+        @if (!string.IsNullOrEmpty(Controller.StatusMessage))
+        {
+            <p class="status-line">@Controller.StatusMessage</p>
+        }
+
+        @if (!string.IsNullOrEmpty(Controller.ErrorMessage))
+        {
+            <p class="error-line">@Controller.ErrorMessage</p>
+        }
+
+        @if (Controller.IsInitialized && Controller.ValidationErrors.Count > 0)
+        {
+            <ul class="validation-list">
+                @foreach (string error in Controller.ValidationErrors)
+                {
+                    <li>@error</li>
+                }
+            </ul>
+        }
+
+        <p class="panel-footnote">Sidecar: <code>127.0.0.1:8001</code> · Audio: WebSocket binary 16 kHz mono</p>
+    </div>
+</section>
+
+@code {
+    [Parameter]
+    public bool SidecarOnline { get; set; }
+
+    private bool _initialized;
+    private bool _disposed;
+
+    private string DuckingPercent => Math.Round(Controller.DuckingLevel * 100, MidpointRounding.AwayFromZero)
+        .ToString("0", CultureInfo.InvariantCulture);
+
+    private string DuckingPercentLabel => DuckingPercent;
+
+    protected override void OnInitialized()
+    {
+        Controller.StateChanged += OnControllerStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _initialized)
+        {
+            return;
+        }
+
+        _initialized = true;
+        await Controller.InitializeAsync();
+    }
+
+    private void OnControllerStateChanged()
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        });
+    }
+
+    private Task StartAsync() => Controller.StartSessionAsync();
+
+    private Task StopAsync() => Controller.StopSessionAsync();
+
+    private Task ApplyHotConfigAsync() => Controller.ApplyHotConfigAsync();
+
+    private Task CancelUtteranceAsync() => Controller.CancelCurrentUtteranceAsync();
+
+    private Task RefreshAsync() => Controller.InitializeAsync();
+
+    private void SetSourceMode(AudioSourceMode mode) => Controller.SourceMode = mode;
+
+    private void SetSpeedMode(SpeedMode mode) => Controller.SpeedMode = mode;
+
+    private void SwapLanguages() => Controller.SwapLanguages();
+
+    private void OnDuckingLevelChanged(ChangeEventArgs args)
+    {
+        string raw = args.Value?.ToString() ?? string.Empty;
+        if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double percent))
+        {
+            Controller.DuckingLevel = Math.Clamp(percent / 100.0, SessionConfigDto.DuckingLevelMinimum, SessionConfigDto.DuckingLevelMaximum);
+        }
+    }
+
+    private string ModeClass(AudioSourceMode mode)
+        => Controller.SourceMode == mode ? "segment segment-active" : "segment";
+
+    private string SpeedClass(SpeedMode mode)
+        => Controller.SpeedMode == mode ? "segment segment-active" : "segment";
+
+    private static string ProcessLabel(AudioProcessDto process)
+        => process.IsAudioActive ? $"[Đang phát] {process.DisplayName}" : process.DisplayName;
+
+    private static string DeviceLabel(AudioDeviceDto device)
+        => device.IsDefault ? $"{device.Name} (mặc định)" : device.Name;
+
+    public ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        _disposed = true;
+        Controller.StateChanged -= OnControllerStateChanged;
+        return ValueTask.CompletedTask;
+    }
+}

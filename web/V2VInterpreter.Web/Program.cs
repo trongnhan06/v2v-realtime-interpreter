@@ -18,6 +18,8 @@ builder.Services.AddHttpClient<ISidecarApiClient, SidecarApiClient>((serviceProv
 });
 
 builder.Services.AddScoped<ISidecarEventStreamClient, SidecarEventStreamClient>();
+builder.Services.AddScoped<IBrowserTabAudioInterop, BrowserTabAudioInterop>();
+builder.Services.AddScoped<SessionControlController>();
 
 WebApplication app = builder.Build();
 

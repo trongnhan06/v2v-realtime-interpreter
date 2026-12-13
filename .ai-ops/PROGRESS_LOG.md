@@ -828,3 +828,42 @@ ext_actor sang NEON.
 - **Việc vừa làm:** Nghiệm thu `P5-T01` (đọc `P5_T01_REPORT.md` + `Program.cs`, `SidecarOptions.cs`, `SidecarApiClient.cs`, `SidecarEventStreamClient.cs`, `Home.razor`, `App.razor`, `appsettings.json`, `launchSettings.json` + kiểm chứng độc lập `dotnet --version` `8.0.428`, `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo trong 0.72 s, `dotnet test --configuration Release` 87/87 PASS trong 130 ms, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`21 / 26` tasks — `80.8%`**).
 - **Files đã chạm:** `.ai-ops/reviews/P5_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P5-T01` và giao **`P5-T02`** (`Standard`).
+
+
+### [2026-12-13 15:22] [GEMINI-NEON] [P5-T01] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P5-T01` tại commit `0fc6f51` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `c6bc97a..0fc6f51`).
+- **Save Point Tag:** `savepoint/P5-T01`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **`21 / 26` tasks (`80.8%`)**, Phase 5 đạt `1/3`.
+
+
+### [2026-12-13 15:23] [GEMINI-NEON] [P5-T02] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Standard`** `tasks/P5_T02.md`: xây dựng cặp JS Interop thuần vanilla (`wwwroot/js/tabAudioCapture.js` + `pcm16WorkletProcessor.js` — `getDisplayMedia` + `AudioWorklet` 16 kHz mono Int16 512-sample/1024-byte stream thẳng sang `ws://127.0.0.1:8001/ws/audio-in`), bọc C# `IBrowserTabAudioInterop`/`BrowserTabAudioInterop` (`Scoped`, `IAsyncDisposable`), bộ điều phối `SessionControlController` (hỗ trợ rollback tự động nếu `BrowserTab` bị hủy + đồng bộ sự kiện "Stop sharing" + đổi nóng `PATCH /api/session/config` + barge-in), component `SessionControlPanel.razor` gắn vào `Home.razor`, và 18–24 xUnit tests (`SessionControlTests.cs`).
+- **Files đã chạm:** `.ai-ops/tasks/P5_T02.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P5-T02` (`Standard`).
+
+
+### [2026-12-13 15:32] [DEEPSEEK-V4.1-FLASH] [P5-T02] [START]
+- **Việc vừa làm / Kế hoạch:** Đã đọc `STATE.json`, `RESUME_CONTEXT.md`, `CONSTITUTION.md`, `MEMORY.md`, 20 dòng cuối `PROGRESS_LOG.md`, Work Order `P5_T02.md`. Kế hoạch: 2 tệp JS vanilla (`pcm16WorkletProcessor.js` resample 16 kHz/512 mẫu → `tabAudioCapture.js` `getDisplayMedia` + WS binary), `BrowserTabAudioInterop` (`IAsyncDisposable`), `SessionControlController` (rollback BrowserTab + sync "Stop sharing" + hot config + barge-in), `SessionControlPanel.razor` gắn `Home.razor`, 18–24 xUnit tests.
+- **Files đã chạm:** `.ai-ops/PROGRESS_LOG.md` (Chưa chạm mã nguồn)
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: 0.00 GB | Latency: n/a
+
+
+### [2026-12-13 15:28] [DEEPSEEK-V4.1-FLASH] [P5-T02] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất 2 tệp JS vanilla (`pcm16WorkletProcessor.js`, `tabAudioCapture.js`), `BrowserTabAudioInterop`, `SessionControlController`, `SessionControlPanel.razor` + CSS. `dotnet build -warnaserror` 0 warning/0 error; `dotnet test` 109/109 PASS (87 cũ + 22 mới); smoke `/`, `/js/tabAudioCapture.js`, `/js/pcm16WorkletProcessor.js` → HTTP 200, 0 process sót.
+- **Files đã chạm:** `web/V2VInterpreter.Web/{wwwroot/js/*.js, Services/BrowserTabAudioInterop.cs, Services/IBrowserTabAudioInterop.cs, Services/SessionControlController.cs, Components/SessionControlPanel.razor, Components/Pages/Home.razor, Program.cs, wwwroot/app.css}`, `web/V2VInterpreter.Tests/SessionControlTests.cs`
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 109/109 pass | Peak VRAM: 0.00 GB (delta 0 MB) | Latency: HTTP 200 < 1 s; WebApp RAM 71.0 MB
+
+
+### [2026-12-13 15:30] [DEEPSEEK-V4.1-FLASH] [P5-T02] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P5_T02_REPORT.md` đủ bằng chứng thật (build/test/smoke/git/placeholder scan) + metrics; chuyển `next_actor` sang `NEON`.
+- **Files đã chạm:** `.ai-ops/reports/P5_T02_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json` (`next_actor`)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — READY_FOR_REVIEW
+- **Chỉ số nhanh:** Tests: 109/109 pass | Peak VRAM: 0.00 GB | Latency: HTTP 200 / build 0.75 s / test 0.59 s
+
+
+### [2026-12-13 15:34] [GEMINI-NEON] [P5-T02] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P5-T02` (đọc `P5_T02_REPORT.md` + `pcm16WorkletProcessor.js`, `tabAudioCapture.js`, `BrowserTabAudioInterop.cs`, `SessionControlController.cs`, `SessionControlPanel.razor` + kiểm chứng độc lập `dotnet --version` `8.0.428`, `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo trong 0.72 s, `dotnet test --configuration Release` 109/109 PASS trong 119 ms, `git status -s` sạch đúng Allowed Files). Kết quả: **`VERDICT: APPROVED`** (**`22 / 26` tasks — `84.6%`**).
+- **Files đã chạm:** `.ai-ops/reviews/P5_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P5-T02` và giao task cuối Phase 5 **`P5-T03`** (`Standard`).
