@@ -1019,3 +1019,9 @@ ext_actor).
 - **Việc vừa làm:** Nghiệm thu task cuối **`P6-T03`** (đọc `P6_T03_REPORT.md`, `start_interpreter.bat`, `USER_GUIDE.md`, `README.md`, `tests/test_launcher.py` + kiểm chứng độc lập live `cmd /c "D:\BTL\start_interpreter.bat -SmokeTest -SkipBuild"` PASS trong `12 s` với `Sidecar=OK | LlamaReady=True | Web=200 | ExportProxy=200 | LlamaProcesses=0 | WebProcesses=0 | PortsFree=True`, `dotnet build -warnaserror` 0 lỗi/0 cảnh báo, `dotnet test` **142/142 PASS**, `pytest` **108/108 PASS**, `ruff` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% DỰ ÁN (`26 / 26` tasks — `milestone/v1.0-production`)**!
 - **Files đã chạm:** `.ai-ops/reviews/P6_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
 - **Tình trạng so với Plan:** HOÀN TẤT 100% — Tạo Save Point cuối `savepoint/P6-T03` kèm thẻ phát hành **`milestone/v1.0-production`** và đồng bộ lên GitHub.
+
+
+### [2026-12-13 17:17] [GEMINI-NEON] [P6-T03] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point cuối **`savepoint/P6-T03`** kèm thẻ phát hành chính thức **`milestone/v1.0-production`** tại commit `975a089` và đồng bộ đầy đủ lên GitHub (`origin/main` + `--tags`).
+- **Save Point Tag:** `savepoint/P6-T03` (`milestone/v1.0-production`)
+- **Tình trạng so với Plan:** **HOÀN TẤT 100% DỰ ÁN (`26 / 26` tasks, toàn bộ 7 Phases `P0`–`P6`, 0 retry trên cả 26 tasks!)**
