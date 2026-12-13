@@ -423,3 +423,38 @@
 - **Việc vừa làm:** Nghiệm thu `P2-T02` (đọc `P2_T02_REPORT.md` + `backend/app/audio/{capture,__init__}.py` + kiểm chứng độc lập `python -m pytest` 17/17 PASS trong 2.48 s gồm cả 2 live Windows 11 WASAPI loopback & mic tests, regression 111/111 PASS trong 4.26 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`10 / 26` tasks — `38.5%`). Live WASAPI loopback trên child PID im lặng đạt khung đầu `78.1 ms`, `rms -120.0 dBFS` (0% echo loop), `stop 1.0 ms`, 0 thread sót.
 - **Files đã chạm:** `.ai-ops/reviews/P2_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P2-T02` và giao **`P2-T03`** (`Deep-Focus`).
+
+
+### [2026-12-13 11:48] [GEMINI-NEON] [P2-T02] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P2-T02` tại commit `376c632` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `50c9dea..376c632`).
+- **Save Point Tag:** `savepoint/P2-T02`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `10 / 26` tasks (`38.5%`), Phase 2 đạt `2/4`.
+
+
+### [2026-12-13 11:49] [GEMINI-NEON] [P2-T03] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Deep-Focus`** `tasks/P2_T03.md`: xây dựng `backend/app/audio/playback.py` gồm `AdaptiveSpeedController` (`1.0x → 1.25x` EMA hysteresis), `time_scale_wsola` (pitch-preserving WSOLA thuần `numpy`), `prepare_playback_pcm` (polyphase resample `22.05/24 kHz → device rate` + 5 ms Hann anti-click fade), và `HeadphoneOutputEngine` (`sounddevice.OutputStream` bounded queue + off-callback `on_playback_state_change` notifier thread để móc nối an toàn với `P2-T04` Auto-Ducking).
+- **Files đã chạm:** `.ai-ops/tasks/P2_T03.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P2-T03` (`Deep-Focus`); nhắc người dùng gõ `/new` trong OpenCode vì đã hoàn thành 2 tasks liên tiếp (`P2-T01`, `P2-T02`).
+
+### [2026-12-13 11:57] [DEEPSEEK-V4.1-FLASH] [P2-T03] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp STATE.json + RESUME_CONTEXT.md + CONSTITUTION.md + MEMORY.md + 20 dòng cuối log + Work Order P2_T03.md. Kế hoạch: backend/app/audio/playback.py (AdaptiveSpeedController EMA, time_scale_wsola numpy, prepare_playback_pcm, HeadphoneOutputEngine bounded FIFO + off-callback notifier) + tests/test_audio_playback.py (15-22 test), export qua __init__.py.
+- **Files đã chạm:** Chưa chạm (mới đọc ngữ cảnh)
+- **Tình trạng so với Plan:** ĐÚNG PLAN - Attempt 1, complexity Deep-Focus
+- **Chỉ số nhanh:** Môi trường: Python 3.12.10 / numpy 2.5.5 / scipy 1.18.1 / sounddevice 0.5.6; output mặc định Speakers (2- Realtek(R) Audio) 44100 Hz 2ch (mono+stereo mở OK); Tests: chưa chạy
+### [2026-12-13 12:01] [DEEPSEEK-V4.1-FLASH] [P2-T03] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `backend/app/audio/playback.py` (`AdaptiveSpeedController`, `time_scale_wsola`, `apply_edge_fade`, `prepare_playback_pcm`, `HeadphoneOutputEngine` + off-callback notifier thread) + export qua `app.audio.__init__` + 20 test trong `tests/test_audio_playback.py`. Đã chạy: 20/20 PASS (2.4 s), regression 128/128 PASS, full suite 562 PASS, `ruff --config` 0 lỗi.
+- **Files đã chạm:** `backend/app/audio/playback.py`, `backend/app/audio/__init__.py`, `tests/test_audio_playback.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN - không lệch contract, không cài thêm package
+- **Chỉ số nhanh:** Tests: 20/20 pass | WSOLA 440 Hz @1.25x: dài 0.804x, đỉnh FFT 440.3 Hz, 2.7 ms/1 s audio | Live output: 0 underflow / 0 drop, states [True, False], 0 thread sót | Peak VRAM: +0.00 GB (CPU-only)
+
+### [2026-12-13 12:08] [DEEPSEEK-V4.1-FLASH] [P2-T03] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `P2_T03_REPORT.md` (Attempt 1). `playback.py` hoàn chỉnh: WSOLA giữ cao độ (`0.804x` @ `1.25x`, đỉnh FFT `439.6–440.5 Hz`, `2.4–6.0 ms`/1 s audio), `AdaptiveSpeedController` EMA, `HeadphoneOutputEngine` FIFO có trần + `flush()` barge-in + notifier off-callback, live Windows `OutputStream` 44.1 kHz chạy `0 underflow / 0 drop`.
+- **Files đã chạm:** `backend/app/audio/playback.py`, `backend/app/audio/__init__.py`, `tests/test_audio_playback.py`, `.ai-ops/reports/P2_T03_REPORT.md`
+- **Tình trạng so với Plan:** ĐÚNG PLAN - 2 deviation nhỏ đã ghi rõ ở mục 6 của Report (`channels` là request clamp theo thiết bị; `wait_until_idle` tính theo đồng hồ âm thanh)
+- **Chỉ số nhanh:** Tests: 20/20 pass (+128 regression, 562 full suite) | Peak VRAM: +0.00 GB (CPU-only) | Enqueue 0.20 s TTS: 0.70 ms | Chuẩn bị chuyển quyền nghiệm thu sang Gemini Neon
+
+
+### [2026-12-13 12:08] [GEMINI-NEON] [P2-T03] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P2-T03` (đọc `P2_T03_REPORT.md` + `backend/app/audio/{playback,__init__}.py` + kiểm chứng độc lập `python -m pytest` 20/20 PASS trong 2.84 s gồm live Windows `OutputStream`, regression 128/128 PASS trong 4.61 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`11 / 26` tasks — `42.3%`). WSOLA `1.25x` giữ chuẩn `439.6–440.5 Hz` (`2.4–2.5 ms`), `prepare_playback_pcm` `0.75–1.25 ms`, luồng `playback-state-notifier` tách khỏi PortAudio callback sẵn sàng móc vào `P2-T04`.
+- **Files đã chạm:** `.ai-ops/reviews/P2_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P2-T03` và giao task cuối Phase 2 **`P2-T04`** (`Standard`).

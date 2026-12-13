@@ -1,0 +1,600 @@
+"""Tests for the Phase 2 headphone playback engine (``P2-T03``).
+
+Covers the adaptive speed state machine, the pitch-preserving WSOLA time-scaler,
+the resample/fade preparation helpers, and :class:`HeadphoneOutputEngine`:
+device-rate negotiation with native-rate fallback, FIFO playback into mono and
+stereo buffers, bounded-queue drop-oldest behaviour, flush/barge-in, the
+off-callback speaking notifier (including a slow ``pycaw``-style listener), and
+one live Windows ``sounddevice.OutputStream`` smoke test that plays silence.
+
+Run with the project interpreter:
+
+    D:\\BTL\\.venv\\Scripts\\python.exe -m pytest -c D:\\BTL\\backend\\pyproject.toml
+        D:\\BTL\\tests\\test_audio_playback.py -v
+"""
+
+from __future__ import annotations
+
+import sys
+import threading
+import time
+from dataclasses import FrozenInstanceError
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+BACKEND_DIR = REPO_ROOT / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.audio.playback import (  # noqa: E402  (the path bootstrap must run first)
+    MAX_SPEED_FACTOR,
+    AdaptiveSpeedController,
+    AudioPlaybackError,
+    HeadphoneOutputEngine,
+    PlaybackStats,
+    apply_edge_fade,
+    prepare_playback_pcm,
+    time_scale_wsola,
+)
+
+LIVE = pytest.mark.skipif(sys.platform != "win32", reason="Windows-only audio stack")
+DEVICE_48K = {"default_samplerate": 48000.0, "max_output_channels": 2}
+_ENGINES: list[HeadphoneOutputEngine] = []
+
+
+class _FakeOutputStream:
+    """Minimal ``sounddevice.OutputStream`` stand-in driven by the test."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        self.kwargs = kwargs
+        self.started = 0
+        self.stopped = 0
+        self.closed = 0
+
+    def start(self) -> None:
+        self.started += 1
+
+    def stop(self) -> None:
+        self.stopped += 1
+
+    def close(self) -> None:
+        self.closed += 1
+
+    @property
+    def callback(self) -> Any:
+        return self.kwargs["callback"]
+
+
+class _StreamFactory:
+    def __init__(self, fail_rates: set[int] | None = None) -> None:
+        self.created: list[_FakeOutputStream] = []
+        self.attempted: list[dict[str, Any]] = []
+        self.fail_rates = fail_rates or set()
+
+    def __call__(self, **kwargs: Any) -> _FakeOutputStream:
+        self.attempted.append(kwargs)
+        if kwargs["samplerate"] in self.fail_rates:
+            raise RuntimeError(f"WASAPI refused {kwargs['samplerate']} Hz")
+        stream = _FakeOutputStream(**kwargs)
+        self.created.append(stream)
+        return stream
+
+
+class _UnderflowStatus:
+    output_underflow = True
+
+
+def _wait_until(predicate: Any, timeout_s: float = 3.0) -> bool:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.005)
+    return predicate()
+
+
+def _tone(sample_rate_hz: int, seconds: float, hz: float = 440.0) -> np.ndarray:
+    t = np.arange(round(sample_rate_hz * seconds), dtype=np.float32) / sample_rate_hz
+    return (0.6 * np.sin(2.0 * np.pi * hz * t)).astype(np.float32)
+
+
+def _dominant_frequency(samples: np.ndarray, sample_rate_hz: int) -> float:
+    spectrum = np.abs(np.fft.rfft(samples * np.hanning(samples.size)))
+    freqs = np.fft.rfftfreq(samples.size, 1.0 / sample_rate_hz)
+    return float(freqs[int(np.argmax(spectrum))])
+
+
+def _engine(
+    factory: _StreamFactory,
+    *,
+    device_info: Any = None,
+    **kwargs: Any,
+) -> HeadphoneOutputEngine:
+    engine = HeadphoneOutputEngine(
+        device_info_fn=device_info or (lambda device: dict(DEVICE_48K)),
+        stream_factory=factory,
+        **kwargs,
+    )
+    _ENGINES.append(engine)
+    return engine
+
+
+@pytest.fixture(autouse=True)
+def _stop_engines() -> Any:
+    """Always release output streams, even when an assertion fails mid-test."""
+    yield
+    while _ENGINES:
+        engine = _ENGINES.pop()
+        try:
+            engine.stop()
+        except Exception as exc:  # pragma: no cover - teardown must never raise
+            print(f"engine teardown failed: {exc}")
+
+
+def _drive(stream: _FakeOutputStream, blocks: int, frames: int) -> list[np.ndarray]:
+    buffers: list[np.ndarray] = []
+    channels = int(stream.kwargs["channels"])
+    for _ in range(blocks):
+        outdata = np.zeros((frames, channels), dtype=np.float32)
+        stream.callback(outdata, frames, None, None)
+        buffers.append(outdata.copy())
+    return buffers
+
+
+# ---------------------------------------------------------------- speed state
+
+
+def test_adaptive_speed_target_regions_and_validation() -> None:
+    controller = AdaptiveSpeedController()
+
+    assert controller.compute_target_speed(0.0) == pytest.approx(1.0)
+    assert controller.compute_target_speed(0.79) == pytest.approx(1.0)
+    assert controller.compute_target_speed(1.3) == pytest.approx(1.06)
+    assert controller.compute_target_speed(1.8) == pytest.approx(1.12)
+    assert controller.compute_target_speed(2.4) == pytest.approx(1.16)
+    assert controller.compute_target_speed(3.0) == pytest.approx(MAX_SPEED_FACTOR)
+    assert controller.compute_target_speed(30.0) == pytest.approx(MAX_SPEED_FACTOR)
+    # Pure function: reading the target never moves the machine.
+    assert controller.current_speed == pytest.approx(1.0)
+
+    with pytest.raises(ValueError, match="min_speed"):
+        AdaptiveSpeedController(min_speed=1.3, max_speed=1.2)
+    with pytest.raises(ValueError, match="min_speed"):
+        AdaptiveSpeedController(max_speed=1.5)
+    with pytest.raises(ValueError, match="smoothing_alpha"):
+        AdaptiveSpeedController(smoothing_alpha=0.0)
+
+
+def test_adaptive_speed_ema_smoothing_disable_and_reset() -> None:
+    controller = AdaptiveSpeedController(smoothing_alpha=0.35)
+
+    speeds = [controller.update(backlog) for backlog in (0.5, 1.2, 1.6, 2.4, 3.5)]
+    assert speeds[0] == pytest.approx(1.0)
+    assert all(earlier < later for earlier, later in zip(speeds, speeds[1:], strict=False))
+    assert all(step <= 0.1 for step in np.diff(speeds))
+    assert speeds[-1] < MAX_SPEED_FACTOR
+    assert controller.update(3.5) <= MAX_SPEED_FACTOR
+
+    controller.set_enabled(False)
+    assert controller.update(5.0) == pytest.approx(1.0)
+    assert controller.enabled is False
+    assert controller.compute_target_speed(5.0) == pytest.approx(1.0)
+
+    controller.set_enabled(True)
+    controller.update(4.0)
+    assert controller.current_speed > 1.0
+    controller.reset()
+    assert controller.current_speed == pytest.approx(1.0)
+    # A fully drained queue snaps the tempo back to exactly 1.0x.
+    assert controller.update(0.0) == pytest.approx(1.0)
+
+
+# --------------------------------------------------------------------- WSOLA
+
+
+def test_wsola_preserves_pitch_while_shortening_440hz_tone() -> None:
+    sample_rate = 44100
+    tone = _tone(sample_rate, 1.0)
+    started_at = time.perf_counter()
+    stretched = time_scale_wsola(tone, sample_rate, 1.25)
+    elapsed_ms = (time.perf_counter() - started_at) * 1000.0
+
+    assert stretched.dtype == np.float32
+    assert stretched.ndim == 1
+    assert stretched.size / tone.size == pytest.approx(0.80, rel=0.03)
+    assert _dominant_frequency(stretched, sample_rate) == pytest.approx(440.0, abs=12.0)
+    assert np.all(np.isfinite(stretched))
+    assert float(np.max(np.abs(stretched))) <= 1.0
+    assert float(np.max(np.abs(stretched))) > 0.4
+    assert elapsed_ms < 250.0
+
+
+def test_wsola_identity_short_and_invalid_inputs() -> None:
+    tone = _tone(24000, 0.5)
+    identity = time_scale_wsola(tone, 24000, 1.0)
+    assert np.array_equal(identity, tone)
+    assert identity is not tone
+
+    short = np.ones(100, dtype=np.float32)
+    assert np.array_equal(time_scale_wsola(short, 24000, 1.25), short)
+
+    empty = time_scale_wsola(np.zeros(0, dtype=np.float32), 24000, 1.25)
+    assert empty.size == 0
+
+    with pytest.raises(ValueError, match="1-D"):
+        time_scale_wsola(np.zeros((10, 2), dtype=np.float32), 24000, 1.25)
+    with pytest.raises(ValueError, match="finite"):
+        time_scale_wsola(np.array([0.0, np.nan, 0.1], dtype=np.float32), 24000, 1.25)
+    with pytest.raises(ValueError, match="speed"):
+        time_scale_wsola(tone, 24000, 0.25)
+    with pytest.raises(ValueError, match="sample_rate_hz"):
+        time_scale_wsola(tone, 0, 1.25)
+
+
+# ------------------------------------------------------- preparation helpers
+
+
+def test_apply_edge_fade_tapers_edges_only() -> None:
+    signal = np.ones(4410, dtype=np.float32)
+    faded = apply_edge_fade(signal, 44100, fade_ms=5.0)
+
+    assert faded[0] == pytest.approx(0.0, abs=1e-6)
+    assert faded[-1] == pytest.approx(0.0, abs=1e-6)
+    assert faded[220] == pytest.approx(1.0)
+    assert faded[2205] == pytest.approx(1.0)
+    assert signal[0] == pytest.approx(1.0)  # input untouched
+
+    assert np.array_equal(apply_edge_fade(signal, 44100, fade_ms=0.0), signal)
+    tiny = np.ones(3, dtype=np.float32)
+    assert apply_edge_fade(tiny, 44100).size == 3
+    with pytest.raises(ValueError, match="sample_rate_hz"):
+        apply_edge_fade(signal, 0)
+    with pytest.raises(ValueError, match="fade_ms"):
+        apply_edge_fade(signal, 44100, fade_ms=-1.0)
+
+
+def test_prepare_playback_pcm_downmixes_resamples_and_applies_gain() -> None:
+    sample_rate = 24000
+    mono = _tone(sample_rate, 0.5)
+    stereo = np.stack([mono, mono], axis=1)
+
+    prepared = prepare_playback_pcm(
+        stereo,
+        input_sample_rate=sample_rate,
+        output_sample_rate=48000,
+        speed=1.0,
+        gain=0.5,
+    )
+    assert prepared.ndim == 1
+    assert prepared.dtype == np.float32
+    assert prepared.size == pytest.approx(24000, rel=0.01)
+    assert float(np.max(np.abs(prepared))) <= 0.35  # 0.6 tone * 0.5 gain * fade
+
+    scaled = prepare_playback_pcm(
+        mono,
+        input_sample_rate=sample_rate,
+        output_sample_rate=48000,
+        speed=1.25,
+    )
+    assert scaled.size == pytest.approx(prepared.size / 1.25, rel=0.05)
+
+    with pytest.raises(ValueError, match="gain"):
+        prepare_playback_pcm(
+            mono, input_sample_rate=sample_rate, output_sample_rate=48000, gain=2.5
+        )
+    with pytest.raises(ValueError, match="input_sample_rate"):
+        prepare_playback_pcm(mono, input_sample_rate=0, output_sample_rate=48000)
+    with pytest.raises(ValueError, match="finite"):
+        prepare_playback_pcm(
+            np.array([0.0, np.inf], dtype=np.float32),
+            input_sample_rate=24000,
+            output_sample_rate=48000,
+        )
+
+
+# ------------------------------------------------------------ engine startup
+
+
+def test_engine_start_opens_device_native_stream() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory)
+    assert engine.is_running is False
+
+    engine.start()
+    engine.start()  # idempotent
+
+    assert engine.is_running is True
+    assert len(factory.created) == 1
+    kwargs = factory.created[0].kwargs
+    assert kwargs["samplerate"] == 48000
+    assert kwargs["channels"] == 1
+    assert kwargs["dtype"] == "float32"
+    assert kwargs["device"] is None
+    assert factory.created[0].started == 1
+
+    stats = engine.stats()
+    assert stats.running is True
+    assert stats.sample_rate_hz == 48000
+    assert stats.channels == 1
+    assert stats.is_speaking is False
+    assert stats.current_speed == pytest.approx(1.0)
+    assert stats.last_error is None
+
+    engine.stop()
+    assert factory.created[0].stopped == 1
+    assert factory.created[0].closed == 1
+    assert engine.is_running is False
+
+
+def test_engine_falls_back_from_preferred_to_native_rate() -> None:
+    factory = _StreamFactory(fail_rates={44100})
+    engine = _engine(factory, preferred_sample_rate=44100)
+
+    engine.start()
+
+    assert [attempt["samplerate"] for attempt in factory.attempted] == [44100, 48000]
+    assert engine.active_sample_rate == 48000
+    engine.stop()
+
+
+def test_engine_start_failure_raises_audio_playback_error() -> None:
+    errors: list[str] = []
+
+    def always_fail(**kwargs: Any) -> _FakeOutputStream:
+        raise RuntimeError("no output device")
+
+    def broken_info(device: int | None) -> dict[str, Any]:
+        raise OSError("endpoint gone")
+
+    engine = HeadphoneOutputEngine(
+        device_info_fn=broken_info,
+        stream_factory=always_fail,
+        on_error=errors.append,
+    )
+    with pytest.raises(AudioPlaybackError, match="Cannot open headphone output stream"):
+        engine.start()
+
+    assert engine.is_running is False
+    assert errors and "device query failed" in errors[0]
+    assert engine.stats().last_error is not None
+
+
+def test_engine_rejects_enqueue_before_start() -> None:
+    engine = _engine(_StreamFactory())
+    with pytest.raises(AudioPlaybackError, match="not started"):
+        engine.enqueue(np.zeros(480, dtype=np.float32), sample_rate_hz=48000)
+
+
+# -------------------------------------------------------------- FIFO playback
+
+
+def test_engine_plays_fifo_into_stereo_and_counts_samples() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory, channels=2, gain=1.0)
+    engine.start()
+    stream = factory.created[0]
+    assert stream.kwargs["channels"] == 2
+
+    chunk = np.full(1000, 0.25, dtype=np.float32)
+    speed = engine.enqueue(chunk, sample_rate_hz=16000)
+    assert speed == pytest.approx(1.0)
+    assert engine.stats().queued_samples == pytest.approx(3000, abs=2)
+    assert engine.is_speaking is True
+
+    buffers = _drive(stream, blocks=3, frames=1024)
+    midpoint = buffers[1]
+    assert np.array_equal(midpoint[:, 0], midpoint[:, 1])
+    assert np.allclose(midpoint[:, 0], 0.25, atol=1e-3)
+
+    stats = engine.stats()
+    assert stats.samples_played == 3000
+    assert stats.chunks_enqueued == 1
+    assert stats.chunks_played == 1
+    assert stats.queued_samples == 0
+    assert engine.wait_until_idle(timeout_s=0.5) is True
+    engine.stop()
+
+
+def test_engine_reports_underflow_and_fills_silence() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory)
+    engine.start()
+    stream = factory.created[0]
+
+    outdata = np.full((512, 1), 9.0, dtype=np.float32)
+    stream.callback(outdata, 512, None, _UnderflowStatus())
+
+    assert np.all(outdata == 0.0)
+    assert engine.stats().output_underflows == 1
+    engine.stop()
+
+
+def test_engine_bounded_queue_drops_oldest_samples() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory, max_queue_seconds=0.01)
+    engine.start()
+
+    for _ in range(4):
+        engine.enqueue(np.full(400, 0.2, dtype=np.float32), sample_rate_hz=48000)
+
+    stats = engine.stats()
+    assert stats.queued_samples <= 480
+    assert stats.dropped_samples > 0
+    engine.stop()
+
+
+def test_engine_flush_clears_queue_and_reports_barge_in() -> None:
+    states: list[bool] = []
+    factory = _StreamFactory()
+    engine = _engine(factory, on_playback_state_change=states.append)
+    engine.start()
+
+    engine.enqueue(np.full(2000, 0.3, dtype=np.float32), sample_rate_hz=48000)
+    assert _wait_until(lambda: states == [True])
+
+    dropped = engine.flush()
+
+    assert dropped == 2000
+    assert engine.stats().queued_samples == 0
+    assert engine.is_speaking is False
+    assert _wait_until(lambda: states == [True, False])
+    assert engine.flush() == 0
+    engine.stop()
+
+
+def test_engine_already_speed_adjusted_skips_double_time_scaling() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory, max_queue_seconds=12.0)
+    engine.start()
+
+    engine.enqueue(np.full(22050 * 3, 0.1, dtype=np.float32), sample_rate_hz=22050)
+    for _ in range(5):  # the TTS loop polls the recommendation once per chunk
+        engine.recommended_tts_speed()
+    assert engine.recommended_tts_speed() > 1.2
+    engine.flush()
+    assert engine.recommended_tts_speed() > 1.05
+
+    samples = 2205
+    engine.enqueue(
+        np.full(samples, 0.1, dtype=np.float32),
+        sample_rate_hz=22050,
+        already_speed_adjusted=True,
+    )
+    assert engine.stats().queued_samples == 4800
+    engine.stop()
+
+    plain_factory = _StreamFactory()
+    plain = _engine(plain_factory)
+    plain.start()
+    plain.enqueue(np.full(samples, 0.1, dtype=np.float32), sample_rate_hz=22050)
+    assert plain.stats().queued_samples == 4800  # 1.0x: no WSOLA shortening
+    plain.stop()
+
+
+def test_engine_set_gain_and_adaptive_speed_toggle() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory)
+    engine.start()
+
+    engine.set_gain(0.5)
+    engine.set_adaptive_speed(False)
+    assert engine.recommended_tts_speed() == pytest.approx(1.0)
+
+    with pytest.raises(ValueError, match="gain"):
+        engine.set_gain(3.0)
+    with pytest.raises(ValueError, match="timeout_s"):
+        engine.wait_until_idle(timeout_s=-1.0)
+    engine.stop()
+
+
+# ------------------------------------------------- off-callback state notify
+
+
+def test_engine_notifies_speaking_from_dedicated_thread() -> None:
+    seen: list[tuple[bool, str]] = []
+    factory = _StreamFactory()
+
+    def slow_listener(speaking: bool) -> None:
+        time.sleep(0.02)  # a pycaw COM volume change is not instant
+        seen.append((speaking, threading.current_thread().name))
+
+    engine = _engine(
+        factory,
+        on_playback_state_change=slow_listener,
+        idle_debounce_ms=50.0,
+    )
+    engine.start()
+    stream = factory.created[0]
+
+    engine.enqueue(np.full(480, 0.2, dtype=np.float32), sample_rate_hz=48000)
+    assert _wait_until(lambda: any(item[0] is True for item in seen))
+
+    started_at = time.perf_counter()
+    while engine.is_speaking and time.perf_counter() - started_at < 2.0:
+        outdata = np.zeros((1500, 1), dtype=np.float32)
+        callback_started_at = time.perf_counter()
+        stream.callback(outdata, 1500, None, None)
+        assert (time.perf_counter() - callback_started_at) * 1000.0 < 20.0
+
+    assert _wait_until(lambda: [item[0] for item in seen] == [True, False])
+    assert all(name == "playback-state-notifier" for _, name in seen)
+    engine.stop()
+    assert "playback-state-notifier" not in {t.name for t in threading.enumerate()}
+
+
+def test_engine_stop_is_idempotent_and_joins_threads() -> None:
+    states: list[bool] = []
+    factory = _StreamFactory()
+    engine = _engine(factory, on_playback_state_change=states.append)
+
+    with engine as entered:
+        assert entered is engine
+        engine.enqueue(np.full(640, 0.2, dtype=np.float32), sample_rate_hz=48000)
+        assert _wait_until(lambda: states == [True])
+
+    engine.stop()
+
+    assert engine.is_running is False
+    assert _wait_until(lambda: states == [True, False])
+    assert factory.created[0].stopped == 1
+    assert factory.created[0].closed == 1
+    assert not any(t.name == "playback-state-notifier" for t in threading.enumerate())
+    assert engine.stats().queued_samples == 0
+
+
+def test_playback_stats_snapshot_is_immutable() -> None:
+    stats = PlaybackStats(
+        running=False,
+        is_speaking=False,
+        device_id=None,
+        sample_rate_hz=48000,
+        channels=1,
+        queued_samples=0,
+        queued_seconds=0.0,
+        current_speed=1.0,
+        chunks_enqueued=0,
+        chunks_played=0,
+        samples_played=0,
+        dropped_samples=0,
+        output_underflows=0,
+        last_error=None,
+    )
+    with pytest.raises(FrozenInstanceError):
+        stats.queued_samples = 1  # type: ignore[misc]
+
+
+# --------------------------------------------------------------- live Windows
+
+
+@LIVE
+@pytest.mark.filterwarnings("ignore:Setting the shape on a NumPy array:DeprecationWarning")
+def test_live_headphone_output_plays_silence_and_cleans_up() -> None:
+    states: list[bool] = []
+    engine = HeadphoneOutputEngine(
+        on_playback_state_change=states.append,
+        idle_debounce_ms=60.0,
+    )
+    _ENGINES.append(engine)
+    started_at = time.perf_counter()
+    try:
+        engine.start()
+        start_elapsed = time.perf_counter() - started_at
+        stats = engine.stats()
+        assert stats.running is True
+        assert stats.sample_rate_hz in (44100, 48000)
+        assert start_elapsed < 3.0
+
+        engine.enqueue(np.zeros(3307, dtype=np.float32), sample_rate_hz=22050)
+        assert engine.wait_until_idle(timeout_s=3.0) is True
+        assert engine.stats().samples_played > 0
+        assert _wait_until(lambda: states == [True, False])
+    finally:
+        engine.stop()
+
+    assert engine.is_running is False
+    assert engine.stats().running is False
+    assert not any(t.name == "playback-state-notifier" for t in threading.enumerate())
