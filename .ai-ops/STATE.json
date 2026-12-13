@@ -10,7 +10,7 @@
     "active_worker":  "DeepSeek V4.1 Flash (OpenCode)",
     "active_task_complexity":  "Standard",
     "last_savepoint_tag":  "savepoint/P6-T01",
-    "last_commit_sha":  "87e36ae",
+    "last_commit_sha":  "b566d30",
     "github_synced":  false,
     "active_work_order":  ".ai-ops/tasks/P6_T01.md",
     "active_report":  ".ai-ops/reports/P6_T01_REPORT.md",
