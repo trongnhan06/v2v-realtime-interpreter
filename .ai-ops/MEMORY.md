@@ -77,3 +77,15 @@
     - Projected ASR (`1.34 GB`) + MT (`1.29 GB`) + Desktop (`0.14 GB`) co-residency ≈ **`2.77 GB` total VRAM** (huge `> 2.0 GB` headroom under `4.80 GB`!).
   - **`TranslateGemma-4B Q4_K_M`** rejected: `2.84 GB` peak VRAM (exceeds 1.8 GB MT cap), `0%` prefix KV cache reuse in `llama.cpp`, 2× slower (`522/681 ms` first-phrase), and `google/` repo is gated (`401`).
   - **Chunker Tuning Note (`P1-T05`/`P3-T04`):** Tune Ultra-Fast soft boundary from 10 words → 6–7 words (`vi`/`en`) / 10 chars (`zh`) to pull `first_phrase p95` below `~280 ms`.
+
+---
+
+## 6. CPU TTS Empirical Findings (`P1-T04`)
+
+- **Verified 0.0 MB VRAM CPU TTS Matrix (`benchmarks/tts_benchmark.json`, `num_threads=4`):**
+  - **CRITICAL PIN:** **`sherpa-onnx==1.13.4`** MUST be pinned (`2.0.4` removed `espeak-ng`, breaking Piper tokenization!).
+  - **English & Chinese Winners:** `sherpa-onnx` Piper (`vits-piper-en_US-lessac-medium`: `63.8/73.7 ms` short TTFA, RTF `0.028`; `vits-piper-zh_CN-huayan-medium`: `88.4/100.6 ms` short TTFA, RTF `0.031`). Kokoro-82M `int8` has RTF > 4 on CPU and `fp32` is `526–548 ms` TTFA (ruled out for Ultra-Fast).
+  - **Vietnamese Options (both 0.0 MB VRAM & beat `< 180/240 ms` SLA!):**
+    - `sherpa_piper_vi` (`vits-piper-vi_VN-vais1000-medium`): `67.4/69.4 ms` short TTFA, RTF `0.030`.
+    - `vieneu_tts_vi` (`vieneu==3.8.7`, `v3nano`, 4-step ONNX CPU, 24 kHz `Minh Quân`, isolated in `models/tts/vieneu/runtime`): `148.3/151.4 ms` short TTFA, RTF `0.055`, exact `0.830` speed ratio at `1.2x`.
+  - Both VI options will be evaluated in `P1-T05` E2E co-residency before final Phase 1 ADR lock-in.

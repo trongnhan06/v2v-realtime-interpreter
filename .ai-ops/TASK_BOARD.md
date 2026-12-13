@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `6 / 26` tasks completed (`23.1%`) — Phase 0 DONE (`milestone/phase-0`), Phase 1 in progress (`3/5`)
+> **Progress:** `7 / 26` tasks completed (`26.9%`) — Phase 0 DONE (`milestone/phase-0`), Phase 1 in progress (`4/5`)
 
 ---
 
@@ -23,7 +23,7 @@
 | `P1-T01` | Golden Benchmark Audio Dataset (VI/EN/ZH + Silence/Noise) & Evaluation Harness | `Standard` | `DONE` | 1 | `savepoint/P1-T01` | Approved; 30 WAV 16kHz PCM16 (3.66 MB), 151 harness tests PASS |
 | `P1-T02` | ASR Benchmark: `faster-whisper large-v3-turbo INT8` (AlignAtt/Streaming) vs `Qwen3-ASR-0.6B` | `Standard` | `DONE` | 1 | `savepoint/P1-T02` | Approved; `large-v3-turbo` INT8 delta 1.34 GB VRAM, EN 2.7% WER / ZH 2.2% CER, Glossary 100%; Qwen3-ASR eliminated |
 | `P1-T03` | MT Benchmark: `HY-MT1.5-1.8B GGUF` vs `TranslateGemma-4B GGUF` (`llama-server` KV Cache) | `Standard` | `DONE` | 1 | `savepoint/P1-T03` | Approved (DeepSeek V4.1 Flash); `HY-MT1.5-1.8B Q4_K_M` wins: delta 1.29 GB VRAM, TTFT 87ms, first-phrase 264/403ms, 55 tok/s, 100% KV cache & Glossary |
-| `P1-T04` | CPU TTS Benchmark: `VieNeu-TTS` (VI) + `sherpa-onnx` Kokoro-82M / Piper (EN/ZH) | `Standard` | `TODO` | 0 | — | Enforces 0 MB VRAM, measures CPU load, TTFA, RTF, intelligibility |
+| `P1-T04` | CPU TTS Benchmark: `VieNeu-TTS` (VI) + `sherpa-onnx` Kokoro-82M / Piper (EN/ZH) | `Standard` | `DONE` | 1 | `savepoint/P1-T04` | Approved; 0.0 MB VRAM across all 6 CPU engines! Piper EN/ZH/VI 64–101ms (RTF 0.03), VieNeu v3 Nano VI 148ms (RTF 0.055); `sherpa-onnx==1.13.4` pinned |
 | `P1-T05` | Joint Co-Residency VRAM Stress, `int8_float16` ASR Tuning & E2E Synthetic Latency Proof | `Deep-Focus` | `TODO` | 0 | — | Concurrent ASR + MT + CPU VAD + CPU TTS ≤ 4.8 GB VRAM, TTFA < 1.0s → Neon ADR Lock-In |
 
 ---

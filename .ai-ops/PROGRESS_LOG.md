@@ -285,3 +285,39 @@
 - **Việc vừa làm:** Nghiệm thu `P1-T03` (Report + đọc `bench_mt.py`, `mt_benchmark.json`, `test_bench_mt.py` + kiểm chứng độc lập `pytest` 26/26 PASS trong 2.48 s, `ruff` 0 lỗi, 0 `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`6/26` tasks). Chốt ứng viên thắng sơ bộ MT: **`HY-MT1.5-1.8B Q4_K_M`** (`delta VRAM 1.29 GB`, `TTFT 87/120 ms`, `first-phrase 264/403 ms`, `55.4 tok/s`, `KV cache hit 100%`, `Glossary 100%`) — dự kiến co-residency ASR + MT chỉ `~2.77 GB` (dư > 2 GB dưới trần 4.8 GB).
 - **Files đã chạm:** `.ai-ops/reviews/P1_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P1-T03` và mở `P1-T04`.
+
+
+### [2026-12-13 09:12] [GEMINI-NEON] [P1-T03] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P1-T03` tại commit `299d8f8` và đồng bộ lên GitHub (`origin/main` + tags).
+- **Save Point Tag:** `savepoint/P1-T03`
+- **Tình trạng so với Plan:** ĐÚNG PLAN (`6/26` tasks hoàn tất).
+
+
+### [2026-12-13 09:12] [GEMINI-NEON] [P1-T04] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order 10 mục `tasks/P1_T04.md` (Benchmark CPU TTS 0 MB VRAM trên i7-13620H: `VieNeu-TTS` & `sherpa-onnx` Piper VI + `sherpa-onnx` Kokoro-82M & Piper EN/ZH, đo TTFA, RTF, CPU%, speed 1.2x; Complexity: **`Standard`**).
+- **Files đã chạm:** `.ai-ops/tasks/P1_T04.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P1-T04`.
+
+### [2026-12-13 09:15] [DEEPSEEK-V4.1-FLASH] [P1-T04] [START]
+- **Việc vừa làm / Kế hoạch:** Đọc STATE/CONSTITUTION/MEMORY + 20 dòng cuối `PROGRESS_LOG.md` + `benchmarks/harness.py`; bắt đầu P1-T04: probe `VieNeu-TTS` và cài `sherpa-onnx` bản CPU wheel, rồi viết `benchmarks/bench_tts.py` benchmark 24 câu VI/EN/ZH (8 câu/ngôn ngữ) với TTFA, RTF, CPU%, NVML 0 MB VRAM và speed 1.2x.
+- **Files đã chạm:** Chưa chạm file sản phẩm nào (chỉ đọc).
+- **Tình trạng so với Plan:** ĐÚNG PLAN (Attempt 1, complexity Standard).
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: n/a | Latency: n/a
+
+### [2026-12-13 09:33] [DEEPSEEK-V4.1-FLASH] [P1-T04] [CHECKPOINT]
+- **Việc vừa làm:** Viết xong `benchmarks/bench_tts.py` (6 candidate CPU: VieNeu v3 Nano, Piper VI/EN/ZH, Kokoro fp32 EN/ZH), chạy benchmark thật 24 câu (8/ngôn ngữ), sửa speed check sang trung bình 5 lần vì duration predictor Piper có nhiễu; viết 18 test trong `tests/test_bench_tts.py`.
+- **Files đã chạm:** `benchmarks/bench_tts.py`, `benchmarks/tts_benchmark.json`, `tests/test_bench_tts.py`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN (Attempt 1).
+- **Chỉ số nhanh:** Tests: 18 + 49 pass | Peak VRAM: 143,0 MB (delta 0,0) | RTF tốt nhất: 0,028 (Piper EN) | TTFA ngắn tốt nhất: 63,8/73,7 ms (Piper EN).
+
+### [2026-12-13 09:56] [DEEPSEEK-V4.1-FLASH] [P1-T04] [SUBMIT]
+- **Việc vừa làm:** Hoàn tất benchmark TTS CPU-only 3 ngôn ngữ, ghi `tts_benchmark.json` (89.158 bytes, 6 candidate × 8 clip), 18 test TTS + 49 test hồi quy pass, ruff 0 lỗi, `pip check` exit 0; viết `.ai-ops/reports/P1_T04_REPORT.md`; đổi `next_actor` sang `NEON`.
+- **Files đã chạm:** `benchmarks/bench_tts.py`, `benchmarks/tts_benchmark.json`, `tests/test_bench_tts.py`, `.ai-ops/reports/P1_T04_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN (Attempt 1) — chờ Neon review/approve.
+- **Chỉ số nhanh:** Tests: 18 TTS + 49 hồi quy pass | Peak VRAM: 143,0 MB, delta 0,0 MB | Winner: `sherpa_piper_vi` / `sherpa_piper_en` / `sherpa_piper_zh` | VieNeu: ok (RTF 0,055, TTFA ngắn 148/151 ms).
+
+
+### [2026-12-13 10:02] [GEMINI-NEON] [P1-T04] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P1-T04` (Report + đọc `bench_tts.py`, `tts_benchmark.json`, `test_bench_tts.py` + kiểm chứng độc lập `pytest` 18/18 PASS trong 0.36 s, `ruff` 0 lỗi, `pip check` sạch, `onnxruntime 1.32.0` CPU-only, `sherpa-onnx 1.13.4`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`7/26` tasks). Cả 6 candidate CPU đều `0.0 MB` delta VRAM: Piper EN/ZH/VI đạt `64–101 ms` (RTF `0.028–0.031`), `VieNeu-TTS v3 Nano` VI đạt `148 ms` (RTF `0.055`, 24 kHz); ghi nhớ bắt buộc pin `sherpa-onnx==1.13.4` vào `MEMORY.md`.
+- **Files đã chạm:** `.ai-ops/reviews/P1_T04_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P1-T04` và mở `P1-T05` (`Deep-Focus` — task cuối Phase 1).

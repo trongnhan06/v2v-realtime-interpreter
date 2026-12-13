@@ -1,0 +1,2553 @@
+{
+  "timestamp": "2026-12-13T09:54:22+0700",
+  "gpu": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+  "tts_vram_budget_mb": 4800.0,
+  "zero_vram_threshold_mb": 25.0,
+  "manifest": "D:\\BTL\\benchmarks\\golden_manifest.json",
+  "benchmark_script_sha256": "a47cd1351627ccdff5bd285d1fcfa19684ef87334ebcc08ba33a0151afbf38a2",
+  "parent_baseline_vram_mb": 143.0,
+  "process_priority": "high",
+  "onnxruntime": {
+    "version": "1.32.0",
+    "providers": [
+      "AzureExecutionProvider",
+      "CPUExecutionProvider"
+    ]
+  },
+  "threads": 4,
+  "warmup_clips": 2,
+  "speed_check_repeats": 5,
+  "cpu": {
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "logical_cores": 16
+  },
+  "candidates": {
+    "vieneu_tts_vi": {
+      "status": "ok",
+      "label": "VieNeu-TTS v3 Nano (VI)",
+      "language": "vi",
+      "engine": "vieneu_onnx",
+      "model": {
+        "engine": "vieneu_onnx",
+        "package": "vieneu==3.8.7",
+        "runtime_path": "D:\\BTL\\models\\tts\\vieneu\\runtime",
+        "mode": "v3nano",
+        "steps": 4,
+        "backend": "onnx",
+        "provider": "CPUExecutionProvider",
+        "model_repo": "pnnbao-ump/VieNeu-TTS-v3-Nano",
+        "sample_rate_hz": 24000,
+        "voice": "Minh Qu\u00e2n",
+        "voice_count": 11
+      },
+      "voice": {
+        "sid": -1,
+        "name": "Minh Qu\u00e2n"
+      },
+      "config": {
+        "provider": "cpu",
+        "num_threads": 4,
+        "steps": 4,
+        "speed": 1.0
+      },
+      "warmup_clips": 2,
+      "per_clip": [
+        {
+          "clip_id": "vi_01",
+          "language": "vi",
+          "style": "short_clause",
+          "text": "Ch\u00e0o m\u1ecdi ng\u01b0\u1eddi, ch\u00fang ta b\u1eaft \u0111\u1ea7u cu\u1ed9c h\u1ecdp nh\u00e9.",
+          "sid": -1,
+          "ttfa_ms": 136.9451000355184,
+          "total_synth_ms": 136.9451000355184,
+          "audio_duration_sec": 2.19,
+          "rtf": 0.06253200914863855,
+          "rms_dbfs": -17.19699607223498,
+          "peak_amplitude": 0.8839305639266968,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "vi_02",
+          "language": "vi",
+          "style": "short_clause",
+          "text": "M\u1ecdi ng\u01b0\u1eddi nh\u00ecn th\u1ea5y m\u00e0n h\u00ecnh chia s\u1ebb c\u1ee7a t\u00f4i ch\u1ee9?",
+          "sid": -1,
+          "ttfa_ms": 149.13929998874664,
+          "total_synth_ms": 149.13929998874664,
+          "audio_duration_sec": 2.34,
+          "rtf": 0.06373474358493447,
+          "rms_dbfs": -17.59267083148233,
+          "peak_amplitude": 0.7616289258003235,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "vi_03",
+          "language": "vi",
+          "style": "short_clause",
+          "text": "B\u1ea3n ph\u00e1t h\u00e0nh n\u00e0y l\u00ean production v\u00e0o th\u1ee9 S\u00e1u.",
+          "sid": -1,
+          "ttfa_ms": 147.5372000131756,
+          "total_synth_ms": 147.5372000131756,
+          "audio_duration_sec": 2.51,
+          "rtf": 0.05877976096142455,
+          "rms_dbfs": -17.226353792401984,
+          "peak_amplitude": 0.9861740469932556,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "vi_04",
+          "language": "vi",
+          "style": "short_clause",
+          "text": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99 ph\u1ea7n tr\u0103m.",
+          "sid": -1,
+          "ttfa_ms": 151.7905001528561,
+          "total_synth_ms": 151.7905001528561,
+          "audio_duration_sec": 2.59,
+          "rtf": 0.05860637071538846,
+          "rms_dbfs": -18.03002086475342,
+          "peak_amplitude": 0.8597483038902283,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "vi_05",
+          "language": "vi",
+          "style": "balanced_sentence",
+          "text": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API gateway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean production.",
+          "sid": -1,
+          "ttfa_ms": 265.9476001281291,
+          "total_synth_ms": 265.9476001281291,
+          "audio_duration_sec": 5.7,
+          "rtf": 0.046657473706689316,
+          "rms_dbfs": -18.327020237142136,
+          "peak_amplitude": 0.858940839767456,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "vi_06",
+          "language": "vi",
+          "style": "balanced_sentence",
+          "text": "Doanh thu qu\u00fd 4 t\u0103ng 20 ph\u1ea7n tr\u0103m so v\u1edbi c\u00f9ng k\u1ef3, ch\u1ee7 y\u1ebfu nh\u1edd th\u1ecb tr\u01b0\u1eddng ch\u00e2u \u00c1.",
+          "sid": -1,
+          "ttfa_ms": 227.6663000229746,
+          "total_synth_ms": 227.6663000229746,
+          "audio_duration_sec": 4.686,
+          "rtf": 0.048584357666021045,
+          "rms_dbfs": -17.685388622209057,
+          "peak_amplitude": 0.9788457155227661,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "vi_07",
+          "language": "vi",
+          "style": "balanced_sentence",
+          "text": "M\u00ecnh \u0111\u1ec1 xu\u1ea5t chia nh\u1ecf c\u00f4ng vi\u1ec7c n\u00e0y th\u00e0nh ba ph\u1ea7n \u0111\u1ec3 gi\u1ea3m r\u1ee7i ro v\u1ec1 ti\u1ebfn \u0111\u1ed9 th\u00e1ng t\u1edbi.",
+          "sid": -1,
+          "ttfa_ms": 228.34170004352927,
+          "total_synth_ms": 228.34170004352927,
+          "audio_duration_sec": 4.64,
+          "rtf": 0.04921157328524338,
+          "rms_dbfs": -17.255047100015656,
+          "peak_amplitude": 0.9020200967788696,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "vi_08",
+          "language": "vi",
+          "style": "balanced_sentence",
+          "text": "N\u1ebfu \u0111\u1ed9 tr\u1ec5 c\u1ee7a API v\u1eabn cao, ch\u00fang ta s\u1ebd th\u00eam b\u1ed9 nh\u1edb \u0111\u1ec7m cho c\u00e1c truy v\u1ea5n \u0111\u1ecdc nhi\u1ec1u.",
+          "sid": -1,
+          "ttfa_ms": 229.418900096789,
+          "total_synth_ms": 229.418900096789,
+          "audio_duration_sec": 4.74,
+          "rtf": 0.04840061183476561,
+          "rms_dbfs": -17.341311356511873,
+          "peak_amplitude": 0.8870428800582886,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        }
+      ],
+      "summary": {
+        "overall": {
+          "clips": 8,
+          "ttfa_ms": {
+            "count": 8,
+            "min_ms": 136.9451000355184,
+            "mean_ms": 192.09832506021485,
+            "p50_ms": 189.72840008791536,
+            "p95_ms": 253.16255511716008,
+            "max_ms": 265.9476001281291
+          },
+          "total_synth_ms": {
+            "count": 8,
+            "min_ms": 136.9451000355184,
+            "mean_ms": 192.09832506021485,
+            "p50_ms": 189.72840008791536,
+            "p95_ms": 253.16255511716008,
+            "max_ms": 265.9476001281291
+          },
+          "rtf": {
+            "count": 8,
+            "min_ms": 0.046657473706689316,
+            "mean_ms": 0.054563362612888175,
+            "p50_ms": 0.05390897200031592,
+            "p95_ms": 0.0633137865322309,
+            "max_ms": 0.06373474358493447
+          },
+          "mean_rtf": 0.054563362612888175,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 3.6745
+        },
+        "short_clause": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 136.9451000355184,
+            "mean_ms": 146.3530250475742,
+            "p50_ms": 148.33825000096112,
+            "p95_ms": 151.3928201282397,
+            "max_ms": 151.7905001528561
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 136.9451000355184,
+            "mean_ms": 146.3530250475742,
+            "p50_ms": 148.33825000096112,
+            "p95_ms": 151.3928201282397,
+            "max_ms": 151.7905001528561
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.05860637071538846,
+            "mean_ms": 0.060913221102596504,
+            "p50_ms": 0.06065588505503155,
+            "p95_ms": 0.06355433341949009,
+            "max_ms": 0.06373474358493447
+          },
+          "mean_rtf": 0.060913221102596504,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 2.4074999999999998
+        },
+        "balanced_sentence": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 227.6663000229746,
+            "mean_ms": 237.8436250728555,
+            "p50_ms": 228.88030007015914,
+            "p95_ms": 260.4682951234281,
+            "max_ms": 265.9476001281291
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 227.6663000229746,
+            "mean_ms": 237.8436250728555,
+            "p50_ms": 228.88030007015914,
+            "p95_ms": 260.4682951234281,
+            "max_ms": 265.9476001281291
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.046657473706689316,
+            "mean_ms": 0.04821350412317984,
+            "p50_ms": 0.048492484750393326,
+            "p95_ms": 0.04911749094236003,
+            "max_ms": 0.04921157328524338
+          },
+          "mean_rtf": 0.04821350412317984,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 4.9415
+        }
+      },
+      "ttfa_ms": {
+        "count": 8,
+        "min_ms": 136.9451000355184,
+        "mean_ms": 192.09832506021485,
+        "p50_ms": 189.72840008791536,
+        "p95_ms": 253.16255511716008,
+        "max_ms": 265.9476001281291
+      },
+      "ttfa_short_clause_ms": {
+        "count": 4,
+        "min_ms": 136.9451000355184,
+        "mean_ms": 146.3530250475742,
+        "p50_ms": 148.33825000096112,
+        "p95_ms": 151.3928201282397,
+        "max_ms": 151.7905001528561
+      },
+      "ttfa_balanced_sentence_ms": {
+        "count": 4,
+        "min_ms": 227.6663000229746,
+        "mean_ms": 237.8436250728555,
+        "p50_ms": 228.88030007015914,
+        "p95_ms": 260.4682951234281,
+        "max_ms": 265.9476001281291
+      },
+      "total_synth_ms": {
+        "count": 8,
+        "min_ms": 136.9451000355184,
+        "mean_ms": 192.09832506021485,
+        "p50_ms": 189.72840008791536,
+        "p95_ms": 253.16255511716008,
+        "max_ms": 265.9476001281291
+      },
+      "mean_rtf": 0.054563362612888175,
+      "audio_valid_rate": 1.0,
+      "callback_chunks_mean": 1.0,
+      "resources": {
+        "samples": 114,
+        "baseline_vram_mb": 143.0,
+        "peak_vram_mb": 143.0,
+        "delta_vram_mb": 0.0,
+        "vram_budget_mb": 4800.0,
+        "within_budget": true,
+        "avg_cpu_percent": 27.03,
+        "peak_cpu_percent": 100.0,
+        "zero_vram_threshold_mb": 25.0
+      },
+      "zero_vram_verified": true,
+      "targets": {
+        "ttfa_p50_short_clause_ms_target": 180.0,
+        "ttfa_p95_short_clause_ms_target": 240.0,
+        "rtf_target": 0.5,
+        "ttfa_p50_short_clause_met": true,
+        "ttfa_p95_short_clause_met": true,
+        "mean_rtf_met": true,
+        "audio_valid_rate_met": true
+      },
+      "speed_check": {
+        "clip_id": "vi_01",
+        "speed_1_0": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.21,
+              "ttfa_ms": 136.6920000873506,
+              "total_synth_ms": 136.6920000873506,
+              "rtf": 0.0618515837499324
+            },
+            {
+              "duration_sec": 2.22,
+              "ttfa_ms": 136.49909989908338,
+              "total_synth_ms": 136.49909989908338,
+              "rtf": 0.061486081035623134
+            },
+            {
+              "duration_sec": 2.17,
+              "ttfa_ms": 137.85580010153353,
+              "total_synth_ms": 137.85580010153353,
+              "rtf": 0.06352801847996938
+            },
+            {
+              "duration_sec": 2.19,
+              "ttfa_ms": 137.57289992645383,
+              "total_synth_ms": 137.57289992645383,
+              "rtf": 0.06281867576550404
+            },
+            {
+              "duration_sec": 2.21,
+              "ttfa_ms": 138.71559989638627,
+              "total_synth_ms": 138.71559989638627,
+              "rtf": 0.06276723977212048
+            }
+          ],
+          "mean_duration_sec": 2.2,
+          "mean_ttfa_ms": 137.46707998216152,
+          "mean_total_synth_ms": 137.46707998216152,
+          "mean_rtf": 0.06249031976062989
+        },
+        "speed_1_2": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 1.81,
+              "ttfa_ms": 125.8759000338614,
+              "total_synth_ms": 125.8759000338614,
+              "rtf": 0.06954469615130464
+            },
+            {
+              "duration_sec": 1.84,
+              "ttfa_ms": 121.492899954319,
+              "total_synth_ms": 121.492899954319,
+              "rtf": 0.06602874997517337
+            },
+            {
+              "duration_sec": 1.8,
+              "ttfa_ms": 120.50479999743402,
+              "total_synth_ms": 120.50479999743402,
+              "rtf": 0.06694711110968557
+            },
+            {
+              "duration_sec": 1.82,
+              "ttfa_ms": 126.88390002585948,
+              "total_synth_ms": 126.88390002585948,
+              "rtf": 0.06971642858563708
+            },
+            {
+              "duration_sec": 1.86,
+              "ttfa_ms": 122.19809996895492,
+              "total_synth_ms": 122.19809996895492,
+              "rtf": 0.06569790320911555
+            }
+          ],
+          "mean_duration_sec": 1.826,
+          "mean_ttfa_ms": 123.39111999608576,
+          "mean_total_synth_ms": 123.39111999608576,
+          "mean_rtf": 0.06758697780618324
+        },
+        "duration_ratio": 0.83,
+        "shorter_at_1_2x": true,
+        "sid": -1
+      },
+      "sample_wav": "D:\\BTL\\models\\tts\\samples\\vieneu_tts_vi.wav",
+      "probe_evidence": {
+        "pypi_package": "vieneu==3.8.7",
+        "pypi_wheel": "vieneu-3.8.7-py3-none-any.whl",
+        "pypi_requires_python": ">=3.10",
+        "pip_dry_run_command": "python -m pip install --dry-run --only-binary=:all: vieneu==3.8.7",
+        "pip_dry_run_exit_code": 0,
+        "pip_dry_run_source_builds": 0,
+        "torch_required": false,
+        "torch_declared_only_in_extras": [
+          "legacy",
+          "cuda",
+          "finetune"
+        ],
+        "llama_cpp_required": false,
+        "backend": "CPUExecutionProvider",
+        "runtime_install_scope": "isolated --target models/tts/vieneu/runtime; .venv untouched",
+        "runtime_installed_packages": [
+          "vieneu==3.8.7",
+          "sea-g2p==0.11.0",
+          "soxr==1.2.0",
+          "kaldi-native-fbank==1.23.3"
+        ],
+        "runtime_shared_from_venv": [
+          "onnxruntime==1.32.0",
+          "numpy",
+          "soundfile",
+          "tokenizers",
+          "huggingface_hub",
+          "PyYAML"
+        ],
+        "hf_probe": {
+          "pnnbao-ump/VieNeu-TTS": {
+            "http_status": 200,
+            "format": "safetensors (qwen2)",
+            "pipeline_tag": "text-to-speech",
+            "selected": false
+          },
+          "pnnbao-ump/VieNeu-TTS-0.3B-q4-gguf": {
+            "http_status": 200,
+            "format": "GGUF",
+            "requires_llama_cpp": true,
+            "selected": false
+          },
+          "pnnbao-ump/VieNeu-TTS-v3-Nano": {
+            "http_status": 200,
+            "format": "ONNX",
+            "selected": true
+          },
+          "pnnbao-ump/VieNeu-TTS-v3-Turbo": {
+            "http_status": 200,
+            "format": "ONNX + GGUF",
+            "selected": false
+          }
+        },
+        "selected_model_reason": "v3 Nano is a torch-free CPU ONNX package. The Qwen2/safetensors repo needs transformers and the 0.3B GGUF repo needs llama-cpp-python/MSVC, both forbidden by P1-T04.",
+        "onnxruntime_version": "1.32.0",
+        "onnxruntime_providers": [
+          "AzureExecutionProvider",
+          "CPUExecutionProvider"
+        ]
+      }
+    },
+    "sherpa_piper_vi": {
+      "status": "ok",
+      "label": "Piper VI (vais1000-medium)",
+      "language": "vi",
+      "engine": "sherpa_onnx",
+      "model": {
+        "engine": "sherpa_onnx",
+        "sherpa_onnx_version": "1.13.4",
+        "model_family": "piper",
+        "archive": "vits-piper-vi_VN-vais1000-medium.tar.bz2",
+        "model_dir": "D:\\BTL\\models\\tts\\vits-piper-vi_VN-vais1000-medium",
+        "model_file": "D:\\BTL\\models\\tts\\vits-piper-vi_VN-vais1000-medium\\vi_VN-vais1000-medium.onnx",
+        "model_size_bytes": 63149198,
+        "model_sha256": "df1512ef3265609f147ae23726b8c8867c6d28e60acb9ffca3545e11783b809f",
+        "tokens_file": "D:\\BTL\\models\\tts\\vits-piper-vi_VN-vais1000-medium\\tokens.txt",
+        "sample_rate_hz": 22050,
+        "num_speakers": 1,
+        "data_dir": "D:\\BTL\\models\\tts\\vits-piper-vi_VN-vais1000-medium\\espeak-ng-data"
+      },
+      "voice": {
+        "sid": 0,
+        "name": "vits-piper-vi_VN-vais1000-medium"
+      },
+      "config": {
+        "provider": "cpu",
+        "num_threads": 4,
+        "speed": 1.0
+      },
+      "warmup_clips": 2,
+      "per_clip": [
+        {
+          "clip_id": "vi_01",
+          "language": "vi",
+          "style": "short_clause",
+          "text": "Ch\u00e0o m\u1ecdi ng\u01b0\u1eddi, ch\u00fang ta b\u1eaft \u0111\u1ea7u cu\u1ed9c h\u1ecdp nh\u00e9.",
+          "sid": 0,
+          "ttfa_ms": 63.991500064730644,
+          "total_synth_ms": 64.00460004806519,
+          "audio_duration_sec": 2.182675736961451,
+          "rtf": 0.02932391603764622,
+          "rms_dbfs": -16.800219661984,
+          "peak_amplitude": 0.7571727633476257,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "vi_02",
+          "language": "vi",
+          "style": "short_clause",
+          "text": "M\u1ecdi ng\u01b0\u1eddi nh\u00ecn th\u1ea5y m\u00e0n h\u00ecnh chia s\u1ebb c\u1ee7a t\u00f4i ch\u1ee9?",
+          "sid": 0,
+          "ttfa_ms": 69.74950013682246,
+          "total_synth_ms": 69.7630001232028,
+          "audio_duration_sec": 2.4729251700680273,
+          "rtf": 0.02821072023027842,
+          "rms_dbfs": -17.6067969341099,
+          "peak_amplitude": 0.8377100825309753,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "vi_03",
+          "language": "vi",
+          "style": "short_clause",
+          "text": "B\u1ea3n ph\u00e1t h\u00e0nh n\u00e0y l\u00ean production v\u00e0o th\u1ee9 S\u00e1u.",
+          "sid": 0,
+          "ttfa_ms": 67.05800001509488,
+          "total_synth_ms": 67.07170000299811,
+          "audio_duration_sec": 2.043356009070295,
+          "rtf": 0.032824285002355034,
+          "rms_dbfs": -19.62739463356581,
+          "peak_amplitude": 0.4836713969707489,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "vi_04",
+          "language": "vi",
+          "style": "short_clause",
+          "text": "SLA c\u1ee7a kh\u00e1ch h\u00e0ng l\u00e0 99 ph\u1ea7n tr\u0103m.",
+          "sid": 0,
+          "ttfa_ms": 67.6965001039207,
+          "total_synth_ms": 67.70789995789528,
+          "audio_duration_sec": 2.3103854875283445,
+          "rtf": 0.029305888702724384,
+          "rms_dbfs": -19.79561565799061,
+          "peak_amplitude": 0.5044485330581665,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "vi_05",
+          "language": "vi",
+          "style": "balanced_sentence",
+          "text": "Ch\u00fang ta c\u1ea7n c\u1eadp nh\u1eadt API gateway tr\u01b0\u1edbc khi tri\u1ec3n khai cluster Kubernetes l\u00ean production.",
+          "sid": 0,
+          "ttfa_ms": 113.61219990067184,
+          "total_synth_ms": 113.626399775967,
+          "audio_duration_sec": 3.81968253968254,
+          "rtf": 0.02974760299985838,
+          "rms_dbfs": -18.987446112740976,
+          "peak_amplitude": 0.636288583278656,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "vi_06",
+          "language": "vi",
+          "style": "balanced_sentence",
+          "text": "Doanh thu qu\u00fd 4 t\u0103ng 20 ph\u1ea7n tr\u0103m so v\u1edbi c\u00f9ng k\u1ef3, ch\u1ee7 y\u1ebfu nh\u1edd th\u1ecb tr\u01b0\u1eddng ch\u00e2u \u00c1.",
+          "sid": 0,
+          "ttfa_ms": 129.63480013422668,
+          "total_synth_ms": 129.65370016172528,
+          "audio_duration_sec": 4.527891156462585,
+          "rtf": 0.028634456015284877,
+          "rms_dbfs": -18.869780965337036,
+          "peak_amplitude": 0.7385220527648926,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "vi_07",
+          "language": "vi",
+          "style": "balanced_sentence",
+          "text": "M\u00ecnh \u0111\u1ec1 xu\u1ea5t chia nh\u1ecf c\u00f4ng vi\u1ec7c n\u00e0y th\u00e0nh ba ph\u1ea7n \u0111\u1ec3 gi\u1ea3m r\u1ee7i ro v\u1ec1 ti\u1ebfn \u0111\u1ed9 th\u00e1ng t\u1edbi.",
+          "sid": 0,
+          "ttfa_ms": 128.98220005445182,
+          "total_synth_ms": 128.99660016410053,
+          "audio_duration_sec": 4.46984126984127,
+          "rtf": 0.028859324610576467,
+          "rms_dbfs": -17.716359264347673,
+          "peak_amplitude": 0.722206711769104,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "vi_08",
+          "language": "vi",
+          "style": "balanced_sentence",
+          "text": "N\u1ebfu \u0111\u1ed9 tr\u1ec5 c\u1ee7a API v\u1eabn cao, ch\u00fang ta s\u1ebd th\u00eam b\u1ed9 nh\u1edb \u0111\u1ec7m cho c\u00e1c truy v\u1ea5n \u0111\u1ecdc nhi\u1ec1u.",
+          "sid": 0,
+          "ttfa_ms": 126.46109983325005,
+          "total_synth_ms": 126.48569978773594,
+          "audio_duration_sec": 4.214421768707483,
+          "rtf": 0.03001258695247479,
+          "rms_dbfs": -18.664254668730884,
+          "peak_amplitude": 0.8107666373252869,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        }
+      ],
+      "summary": {
+        "overall": {
+          "clips": 8,
+          "ttfa_ms": {
+            "count": 8,
+            "min_ms": 63.991500064730644,
+            "mean_ms": 95.89822503039613,
+            "p50_ms": 91.68085001874715,
+            "p95_ms": 129.40639010630548,
+            "max_ms": 129.63480013422668
+          },
+          "total_synth_ms": {
+            "count": 8,
+            "min_ms": 64.00460004806519,
+            "mean_ms": 95.91370000271127,
+            "p50_ms": 91.6946999495849,
+            "p95_ms": 129.42371516255662,
+            "max_ms": 129.65370016172528
+          },
+          "rtf": {
+            "count": 8,
+            "min_ms": 0.02821072023027842,
+            "mean_ms": 0.029614847568899823,
+            "p50_ms": 0.029314902370185303,
+            "p95_ms": 0.03184019068489695,
+            "max_ms": 0.032824285002355034
+          },
+          "mean_rtf": 0.029614847568899823,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 3.2551473922902496
+        },
+        "short_clause": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 63.991500064730644,
+            "mean_ms": 67.12387508014217,
+            "p50_ms": 67.37725005950779,
+            "p95_ms": 69.4415501318872,
+            "max_ms": 69.74950013682246
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 64.00460004806519,
+            "mean_ms": 67.13680003304034,
+            "p50_ms": 67.3897999804467,
+            "p95_ms": 69.45473509840667,
+            "max_ms": 69.7630001232028
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.02821072023027842,
+            "mean_ms": 0.029916202493251016,
+            "p50_ms": 0.029314902370185303,
+            "p95_ms": 0.03229922965764871,
+            "max_ms": 0.032824285002355034
+          },
+          "mean_rtf": 0.029916202493251016,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 2.2523356009070294
+        },
+        "balanced_sentence": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 113.61219990067184,
+            "mean_ms": 124.6725749806501,
+            "p50_ms": 127.72164994385093,
+            "p95_ms": 129.53691012226045,
+            "max_ms": 129.63480013422668
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 113.626399775967,
+            "mean_ms": 124.69059997238219,
+            "p50_ms": 127.74114997591823,
+            "p95_ms": 129.55513516208157,
+            "max_ms": 129.65370016172528
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.028634456015284877,
+            "mean_ms": 0.02931349264454863,
+            "p50_ms": 0.029303463805217422,
+            "p95_ms": 0.02997283935958233,
+            "max_ms": 0.03001258695247479
+          },
+          "mean_rtf": 0.02931349264454863,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 4.25795918367347
+        }
+      },
+      "ttfa_ms": {
+        "count": 8,
+        "min_ms": 63.991500064730644,
+        "mean_ms": 95.89822503039613,
+        "p50_ms": 91.68085001874715,
+        "p95_ms": 129.40639010630548,
+        "max_ms": 129.63480013422668
+      },
+      "ttfa_short_clause_ms": {
+        "count": 4,
+        "min_ms": 63.991500064730644,
+        "mean_ms": 67.12387508014217,
+        "p50_ms": 67.37725005950779,
+        "p95_ms": 69.4415501318872,
+        "max_ms": 69.74950013682246
+      },
+      "ttfa_balanced_sentence_ms": {
+        "count": 4,
+        "min_ms": 113.61219990067184,
+        "mean_ms": 124.6725749806501,
+        "p50_ms": 127.72164994385093,
+        "p95_ms": 129.53691012226045,
+        "max_ms": 129.63480013422668
+      },
+      "total_synth_ms": {
+        "count": 8,
+        "min_ms": 64.00460004806519,
+        "mean_ms": 95.91370000271127,
+        "p50_ms": 91.6946999495849,
+        "p95_ms": 129.42371516255662,
+        "max_ms": 129.65370016172528
+      },
+      "mean_rtf": 0.029614847568899823,
+      "audio_valid_rate": 1.0,
+      "callback_chunks_mean": 1.0,
+      "resources": {
+        "samples": 46,
+        "baseline_vram_mb": 143.0,
+        "peak_vram_mb": 143.0,
+        "delta_vram_mb": 0.0,
+        "vram_budget_mb": 4800.0,
+        "within_budget": true,
+        "avg_cpu_percent": 30.91,
+        "peak_cpu_percent": 100.0,
+        "zero_vram_threshold_mb": 25.0
+      },
+      "zero_vram_verified": true,
+      "targets": {
+        "ttfa_p50_short_clause_ms_target": 180.0,
+        "ttfa_p95_short_clause_ms_target": 240.0,
+        "rtf_target": 0.5,
+        "ttfa_p50_short_clause_met": true,
+        "ttfa_p95_short_clause_met": true,
+        "mean_rtf_met": true,
+        "audio_valid_rate_met": true
+      },
+      "speed_check": {
+        "clip_id": "vi_01",
+        "speed_1_0": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.182675736961451,
+              "ttfa_ms": 65.16499980352819,
+              "total_synth_ms": 65.17739989794791,
+              "rtf": 0.02986123810982695
+            },
+            {
+              "duration_sec": 2.147845804988662,
+              "ttfa_ms": 62.29699985124171,
+              "total_synth_ms": 62.320999801158905,
+              "rtf": 0.029015583733436524
+            },
+            {
+              "duration_sec": 2.2058956916099772,
+              "ttfa_ms": 63.93379997462034,
+              "total_synth_ms": 63.94620006904006,
+              "rtf": 0.02898876874017955
+            },
+            {
+              "duration_sec": 2.1942857142857144,
+              "ttfa_ms": 66.29760004580021,
+              "total_synth_ms": 66.31050002761185,
+              "rtf": 0.030219628918833525
+            },
+            {
+              "duration_sec": 2.2407256235827666,
+              "ttfa_ms": 66.31539994850755,
+              "total_synth_ms": 66.32809992879629,
+              "rtf": 0.029601169920457377
+            }
+          ],
+          "mean_duration_sec": 2.1942857142857144,
+          "mean_ttfa_ms": 64.8017599247396,
+          "mean_total_synth_ms": 64.816639944911,
+          "mean_rtf": 0.029537277884546787
+        },
+        "speed_1_2": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.1130158730158732,
+              "ttfa_ms": 62.41980008780956,
+              "total_synth_ms": 62.43470008485019,
+              "rtf": 0.029547672065396345
+            },
+            {
+              "duration_sec": 2.043356009070295,
+              "ttfa_ms": 60.42249989695847,
+              "total_synth_ms": 60.436700005084276,
+              "rtf": 0.029577175850322004
+            },
+            {
+              "duration_sec": 2.078185941043084,
+              "ttfa_ms": 61.43629993312061,
+              "total_synth_ms": 61.45390006713569,
+              "rtf": 0.029570934368024222
+            },
+            {
+              "duration_sec": 2.089795918367347,
+              "ttfa_ms": 64.2798999324441,
+              "total_synth_ms": 64.29279991425574,
+              "rtf": 0.030765109333970028
+            },
+            {
+              "duration_sec": 2.0549659863945577,
+              "ttfa_ms": 59.0739999897778,
+              "total_synth_ms": 59.087099973112345,
+              "rtf": 0.028753322616682717
+            }
+          ],
+          "mean_duration_sec": 2.0758639455782317,
+          "mean_ttfa_ms": 61.52649996802211,
+          "mean_total_synth_ms": 61.54104000888765,
+          "mean_rtf": 0.029642842846879063
+        },
+        "duration_ratio": 0.9460317460317462,
+        "shorter_at_1_2x": true,
+        "sid": 0
+      },
+      "sample_wav": "D:\\BTL\\models\\tts\\samples\\sherpa_piper_vi.wav",
+      "probe_evidence": {}
+    },
+    "sherpa_piper_en": {
+      "status": "ok",
+      "label": "Piper EN (lessac-medium)",
+      "language": "en",
+      "engine": "sherpa_onnx",
+      "model": {
+        "engine": "sherpa_onnx",
+        "sherpa_onnx_version": "1.13.4",
+        "model_family": "piper",
+        "archive": "vits-piper-en_US-lessac-medium.tar.bz2",
+        "model_dir": "D:\\BTL\\models\\tts\\vits-piper-en_US-lessac-medium",
+        "model_file": "D:\\BTL\\models\\tts\\vits-piper-en_US-lessac-medium\\en_US-lessac-medium.onnx",
+        "model_size_bytes": 63149198,
+        "model_sha256": "4ba07d8549906668ee855fd9abf9faf66c5db74742712ff026a159f7277fca9f",
+        "tokens_file": "D:\\BTL\\models\\tts\\vits-piper-en_US-lessac-medium\\tokens.txt",
+        "sample_rate_hz": 22050,
+        "num_speakers": 1,
+        "data_dir": "D:\\BTL\\models\\tts\\vits-piper-en_US-lessac-medium\\espeak-ng-data"
+      },
+      "voice": {
+        "sid": 0,
+        "name": "en_US-lessac-medium"
+      },
+      "config": {
+        "provider": "cpu",
+        "num_threads": 4,
+        "speed": 1.0
+      },
+      "warmup_clips": 2,
+      "per_clip": [
+        {
+          "clip_id": "en_01",
+          "language": "en",
+          "style": "short_clause",
+          "text": "Good morning, everyone. Thanks for joining.",
+          "sid": 0,
+          "ttfa_ms": 44.93140010163188,
+          "total_synth_ms": 78.46280001103878,
+          "audio_duration_sec": 2.7399546485260773,
+          "rtf": 0.028636532379558478,
+          "rms_dbfs": -19.111792003700074,
+          "peak_amplitude": 0.6396867036819458,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 2,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "en_02",
+          "language": "en",
+          "style": "short_clause",
+          "text": "Sorry, your audio is breaking up a little.",
+          "sid": 0,
+          "ttfa_ms": 59.34579996392131,
+          "total_synth_ms": 59.35880006290972,
+          "audio_duration_sec": 2.147845804988662,
+          "rtf": 0.0276364345732086,
+          "rms_dbfs": -20.79153207884395,
+          "peak_amplitude": 0.5641711950302124,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "en_03",
+          "language": "en",
+          "style": "short_clause",
+          "text": "Let's park that for now and take it offline.",
+          "sid": 0,
+          "ttfa_ms": 68.34900006651878,
+          "total_synth_ms": 68.36350006051362,
+          "audio_duration_sec": 2.2445351473922903,
+          "rtf": 0.03045775431048099,
+          "rms_dbfs": -20.084250587884217,
+          "peak_amplitude": 0.6987469792366028,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "en_04",
+          "language": "en",
+          "style": "short_clause",
+          "text": "Can you go back to the previous slide, please?",
+          "sid": 0,
+          "ttfa_ms": 74.64610016904771,
+          "total_synth_ms": 74.65900015085936,
+          "audio_duration_sec": 2.6586848072562357,
+          "rtf": 0.028081177560835988,
+          "rms_dbfs": -21.274867380126693,
+          "peak_amplitude": 0.5679758787155151,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "en_05",
+          "language": "en",
+          "style": "balanced_sentence",
+          "text": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+          "sid": 0,
+          "ttfa_ms": 136.51710003614426,
+          "total_synth_ms": 136.5304000210017,
+          "audio_duration_sec": 4.763990929705216,
+          "rtf": 0.028658828708023984,
+          "rms_dbfs": -20.99968642399347,
+          "peak_amplitude": 0.5817515254020691,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "en_06",
+          "language": "en",
+          "style": "balanced_sentence",
+          "text": "We are on track to hit the SLA, with latency under one second for most requests.",
+          "sid": 0,
+          "ttfa_ms": 128.24050011113286,
+          "total_synth_ms": 128.254400100559,
+          "audio_duration_sec": 4.496009070294784,
+          "rtf": 0.02852627699261957,
+          "rms_dbfs": -20.683231523688477,
+          "peak_amplitude": 0.6458500027656555,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "en_07",
+          "language": "en",
+          "style": "balanced_sentence",
+          "text": "I will share the updated API documentation with the QA team right after this call.",
+          "sid": 0,
+          "ttfa_ms": 135.69469982758164,
+          "total_synth_ms": 135.70819981396198,
+          "audio_duration_sec": 5.108390022675737,
+          "rtf": 0.026565747566564824,
+          "rms_dbfs": -22.137653468929987,
+          "peak_amplitude": 0.5822411775588989,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "en_08",
+          "language": "en",
+          "style": "balanced_sentence",
+          "text": "Fourth-quarter revenue grew twenty percent year over year, led by enterprise customers.",
+          "sid": 0,
+          "ttfa_ms": 131.9172999355942,
+          "total_synth_ms": 131.93959998898208,
+          "audio_duration_sec": 4.753877551020408,
+          "rtf": 0.02775410148304337,
+          "rms_dbfs": -20.24904783380539,
+          "peak_amplitude": 0.5828707814216614,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        }
+      ],
+      "summary": {
+        "overall": {
+          "clips": 8,
+          "ttfa_ms": {
+            "count": 8,
+            "min_ms": 44.93140010163188,
+            "mean_ms": 97.45523752644658,
+            "p50_ms": 101.44330014009029,
+            "p95_ms": 136.22925996314734,
+            "max_ms": 136.51710003614426
+          },
+          "total_synth_ms": {
+            "count": 8,
+            "min_ms": 59.35880006290972,
+            "mean_ms": 101.65958752622828,
+            "p50_ms": 103.35860005579889,
+            "p95_ms": 136.2426299485378,
+            "max_ms": 136.5304000210017
+          },
+          "rtf": {
+            "count": 8,
+            "min_ms": 0.026565747566564824,
+            "mean_ms": 0.028289606696791977,
+            "p50_ms": 0.02830372727672778,
+            "p95_ms": 0.02982813034962104,
+            "max_ms": 0.03045775431048099
+          },
+          "mean_rtf": 0.028289606696791977,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.125,
+          "mean_audio_duration_sec": 3.6141609977324265
+        },
+        "short_clause": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 44.93140010163188,
+            "mean_ms": 61.81807507527992,
+            "p50_ms": 63.847400015220046,
+            "p95_ms": 73.70153515366837,
+            "max_ms": 74.64610016904771
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 59.35880006290972,
+            "mean_ms": 70.21102507133037,
+            "p50_ms": 71.51125010568649,
+            "p95_ms": 77.89223003201187,
+            "max_ms": 78.46280001103878
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.0276364345732086,
+            "mean_ms": 0.028702974706021015,
+            "p50_ms": 0.02835885497019723,
+            "p95_ms": 0.030184571020842616,
+            "max_ms": 0.03045775431048099
+          },
+          "mean_rtf": 0.028702974706021015,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.25,
+          "mean_audio_duration_sec": 2.4477551020408166
+        },
+        "balanced_sentence": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 128.24050011113286,
+            "mean_ms": 133.09239997761324,
+            "p50_ms": 133.80599988158792,
+            "p95_ms": 136.39374000485986,
+            "max_ms": 136.51710003614426
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 128.254400100559,
+            "mean_ms": 133.1081499811262,
+            "p50_ms": 133.82389990147203,
+            "p95_ms": 136.40706998994574,
+            "max_ms": 136.5304000210017
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.026565747566564824,
+            "mean_ms": 0.027876238687562935,
+            "p50_ms": 0.02814018923783147,
+            "p95_ms": 0.028638945950713323,
+            "max_ms": 0.028658828708023984
+          },
+          "mean_rtf": 0.027876238687562935,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 4.780566893424036
+        }
+      },
+      "ttfa_ms": {
+        "count": 8,
+        "min_ms": 44.93140010163188,
+        "mean_ms": 97.45523752644658,
+        "p50_ms": 101.44330014009029,
+        "p95_ms": 136.22925996314734,
+        "max_ms": 136.51710003614426
+      },
+      "ttfa_short_clause_ms": {
+        "count": 4,
+        "min_ms": 44.93140010163188,
+        "mean_ms": 61.81807507527992,
+        "p50_ms": 63.847400015220046,
+        "p95_ms": 73.70153515366837,
+        "max_ms": 74.64610016904771
+      },
+      "ttfa_balanced_sentence_ms": {
+        "count": 4,
+        "min_ms": 128.24050011113286,
+        "mean_ms": 133.09239997761324,
+        "p50_ms": 133.80599988158792,
+        "p95_ms": 136.39374000485986,
+        "max_ms": 136.51710003614426
+      },
+      "total_synth_ms": {
+        "count": 8,
+        "min_ms": 59.35880006290972,
+        "mean_ms": 101.65958752622828,
+        "p50_ms": 103.35860005579889,
+        "p95_ms": 136.2426299485378,
+        "max_ms": 136.5304000210017
+      },
+      "mean_rtf": 0.028289606696791977,
+      "audio_valid_rate": 1.0,
+      "callback_chunks_mean": 1.125,
+      "resources": {
+        "samples": 47,
+        "baseline_vram_mb": 143.0,
+        "peak_vram_mb": 143.0,
+        "delta_vram_mb": 0.0,
+        "vram_budget_mb": 4800.0,
+        "within_budget": true,
+        "avg_cpu_percent": 32.53,
+        "peak_cpu_percent": 100.0,
+        "zero_vram_threshold_mb": 25.0
+      },
+      "zero_vram_verified": true,
+      "targets": {
+        "ttfa_p50_short_clause_ms_target": 180.0,
+        "ttfa_p95_short_clause_ms_target": 240.0,
+        "rtf_target": 0.5,
+        "ttfa_p50_short_clause_met": true,
+        "ttfa_p95_short_clause_met": true,
+        "mean_rtf_met": true,
+        "audio_valid_rate_met": true
+      },
+      "speed_check": {
+        "clip_id": "en_01",
+        "speed_1_0": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.5541950113378684,
+              "ttfa_ms": 38.356800097972155,
+              "total_synth_ms": 71.44309999421239,
+              "rtf": 0.027970886982819305
+            },
+            {
+              "duration_sec": 2.507755102040816,
+              "ttfa_ms": 39.70519988797605,
+              "total_synth_ms": 70.79459982924163,
+              "rtf": 0.028230268486595378
+            },
+            {
+              "duration_sec": 2.414875283446712,
+              "ttfa_ms": 39.45789998397231,
+              "total_synth_ms": 68.80010012537241,
+              "rtf": 0.028490125596538116
+            },
+            {
+              "duration_sec": 2.345215419501134,
+              "ttfa_ms": 38.27859996818006,
+              "total_synth_ms": 68.21679999120533,
+              "rtf": 0.029087647737586587
+            },
+            {
+              "duration_sec": 2.5309750566893423,
+              "ttfa_ms": 44.37630018219352,
+              "total_synth_ms": 72.32300005853176,
+              "rtf": 0.028575153226967916
+            }
+          ],
+          "mean_duration_sec": 2.4706031746031747,
+          "mean_ttfa_ms": 40.03496002405882,
+          "mean_total_synth_ms": 70.3155199997127,
+          "mean_rtf": 0.02847081640610146
+        },
+        "speed_1_2": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.2407256235827666,
+              "ttfa_ms": 37.43320005014539,
+              "total_synth_ms": 65.18650008365512,
+              "rtf": 0.029091692172210883
+            },
+            {
+              "duration_sec": 2.182675736961451,
+              "ttfa_ms": 36.63580003194511,
+              "total_synth_ms": 66.50190008804202,
+              "rtf": 0.030468062187112007
+            },
+            {
+              "duration_sec": 2.182675736961451,
+              "ttfa_ms": 35.92350007966161,
+              "total_synth_ms": 64.80640009976923,
+              "rtf": 0.029691263343581943
+            },
+            {
+              "duration_sec": 2.136235827664399,
+              "ttfa_ms": 39.86310004256666,
+              "total_synth_ms": 68.62089992500842,
+              "rtf": 0.03212234297185877
+            },
+            {
+              "duration_sec": 2.2175056689342405,
+              "ttfa_ms": 34.18309986591339,
+              "total_synth_ms": 65.9107998944819,
+              "rtf": 0.02972294538762528
+            }
+          ],
+          "mean_duration_sec": 2.191963718820862,
+          "mean_ttfa_ms": 36.80774001404643,
+          "mean_total_synth_ms": 66.20530001819134,
+          "mean_rtf": 0.030219261212477776
+        },
+        "duration_ratio": 0.887218045112782,
+        "shorter_at_1_2x": true,
+        "sid": 0
+      },
+      "sample_wav": "D:\\BTL\\models\\tts\\samples\\sherpa_piper_en.wav",
+      "probe_evidence": {}
+    },
+    "sherpa_piper_zh": {
+      "status": "ok",
+      "label": "Piper ZH (huayan-medium)",
+      "language": "zh",
+      "engine": "sherpa_onnx",
+      "model": {
+        "engine": "sherpa_onnx",
+        "sherpa_onnx_version": "1.13.4",
+        "model_family": "piper",
+        "archive": "vits-piper-zh_CN-huayan-medium.tar.bz2",
+        "model_dir": "D:\\BTL\\models\\tts\\vits-piper-zh_CN-huayan-medium",
+        "model_file": "D:\\BTL\\models\\tts\\vits-piper-zh_CN-huayan-medium\\zh_CN-huayan-medium.onnx",
+        "model_size_bytes": 63201423,
+        "model_sha256": "04234ec24907e9efa7e153669e07d4e0cf6d260adc005323aa929386dae53f86",
+        "tokens_file": "D:\\BTL\\models\\tts\\vits-piper-zh_CN-huayan-medium\\tokens.txt",
+        "sample_rate_hz": 22050,
+        "num_speakers": 1,
+        "data_dir": "D:\\BTL\\models\\tts\\vits-piper-zh_CN-huayan-medium\\espeak-ng-data"
+      },
+      "voice": {
+        "sid": 0,
+        "name": "zh_CN-huayan-medium"
+      },
+      "config": {
+        "provider": "cpu",
+        "num_threads": 4,
+        "speed": 1.0
+      },
+      "warmup_clips": 2,
+      "per_clip": [
+        {
+          "clip_id": "zh_01",
+          "language": "zh",
+          "style": "short_clause",
+          "text": "\u5404\u4f4d\u597d\uff0c\u8bf7\u5148\u770b\u4e00\u4e0b\u4eca\u5929\u7684\u8bae\u7a0b\u3002",
+          "sid": 0,
+          "ttfa_ms": 85.4813999030739,
+          "total_synth_ms": 85.49640001729131,
+          "audio_duration_sec": 2.8560544217687074,
+          "rtf": 0.029935143870383533,
+          "rms_dbfs": -21.115800557628546,
+          "peak_amplitude": 0.5149177312850952,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "zh_02",
+          "language": "zh",
+          "style": "short_clause",
+          "text": "\u4e0d\u597d\u610f\u601d\uff0c\u6211\u7684\u9ea6\u514b\u98ce\u521a\u624d\u9759\u97f3\u4e86\u3002",
+          "sid": 0,
+          "ttfa_ms": 91.27059997990727,
+          "total_synth_ms": 91.28429996781051,
+          "audio_duration_sec": 2.8602267573696145,
+          "rtf": 0.03191505699071196,
+          "rms_dbfs": -20.09355252352387,
+          "peak_amplitude": 0.5651648640632629,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "zh_03",
+          "language": "zh",
+          "style": "short_clause",
+          "text": "\u8fd9\u4e2a\u6570\u636e\u80fd\u4e0d\u80fd\u518d\u786e\u8ba4\u4e00\u4e0b\uff1f",
+          "sid": 0,
+          "ttfa_ms": 75.82170004025102,
+          "total_synth_ms": 75.83460002206266,
+          "audio_duration_sec": 2.2488888888888887,
+          "rtf": 0.03372091898214249,
+          "rms_dbfs": -20.97143306727023,
+          "peak_amplitude": 0.5626894235610962,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "zh_04",
+          "language": "zh",
+          "style": "short_clause",
+          "text": "\u6d4b\u8bd5\u73af\u5883\u4eca\u5929\u4e0b\u5348\u4f1a\u66f4\u65b0\u5230\u6700\u65b0\u7248\u672c\u3002",
+          "sid": 0,
+          "ttfa_ms": 102.26100008003414,
+          "total_synth_ms": 102.2751999553293,
+          "audio_duration_sec": 3.4713832199546486,
+          "rtf": 0.02946237665937253,
+          "rms_dbfs": -20.701198231538317,
+          "peak_amplitude": 0.5148378014564514,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "zh_05",
+          "language": "zh",
+          "style": "balanced_sentence",
+          "text": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210 API \u7f51\u5173\u7684\u5347\u7ea7\uff0c\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+          "sid": 0,
+          "ttfa_ms": 173.16499981097877,
+          "total_synth_ms": 173.18199994042516,
+          "audio_duration_sec": 5.274875283446712,
+          "rtf": 0.03283148712233903,
+          "rms_dbfs": -20.966757775726705,
+          "peak_amplitude": 0.5595201849937439,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "zh_06",
+          "language": "zh",
+          "style": "balanced_sentence",
+          "text": "\u751f\u4ea7\u73af\u5883\u7684\u54cd\u5e94\u65f6\u95f4\u8d85\u6807\uff0c\u8bf7\u8fd0\u7ef4\u56e2\u961f\u7acb\u523b\u6392\u67e5\u3002",
+          "sid": 0,
+          "ttfa_ms": 126.09259993769228,
+          "total_synth_ms": 126.10940006561577,
+          "audio_duration_sec": 4.098321995464852,
+          "rtf": 0.030770983881980657,
+          "rms_dbfs": -22.52887368451779,
+          "peak_amplitude": 0.47880518436431885,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "zh_07",
+          "language": "zh",
+          "style": "balanced_sentence",
+          "text": "\u8fd9\u4e2a\u5b63\u5ea6\u7684\u76ee\u6807\u662f\u628a\u5ba2\u6237\u6d41\u5931\u7387\u964d\u4f4e\u767e\u5206\u4e4b\u5341\u4e94\uff0c\u8bf7\u5927\u5bb6\u591a\u591a\u914d\u5408\u3002",
+          "sid": 0,
+          "ttfa_ms": 168.01380016840994,
+          "total_synth_ms": 168.02950017154217,
+          "audio_duration_sec": 5.645759637188209,
+          "rtf": 0.029762071177232563,
+          "rms_dbfs": -22.01935918594892,
+          "peak_amplitude": 0.5666755437850952,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        },
+        {
+          "clip_id": "zh_08",
+          "language": "zh",
+          "style": "balanced_sentence",
+          "text": "\u6211\u5efa\u8bae\u628a\u6570\u636e\u5e93\u8fc1\u79fb\u653e\u5230\u5468\u672b\u505a\uff0c\u8fd9\u6837\u5bf9\u7528\u6237\u5f71\u54cd\u6700\u5c0f\u3002",
+          "sid": 0,
+          "ttfa_ms": 147.1704998984933,
+          "total_synth_ms": 147.184900008142,
+          "audio_duration_sec": 4.598548752834467,
+          "rtf": 0.032006815175639865,
+          "rms_dbfs": -19.78416211462904,
+          "peak_amplitude": 0.6282994747161865,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 22050
+        }
+      ],
+      "summary": {
+        "overall": {
+          "clips": 8,
+          "ttfa_ms": {
+            "count": 8,
+            "min_ms": 75.82170004025102,
+            "mean_ms": 121.15957497735508,
+            "p50_ms": 114.17680000886321,
+            "p95_ms": 171.36207993607968,
+            "max_ms": 173.16499981097877
+          },
+          "total_synth_ms": {
+            "count": 8,
+            "min_ms": 75.83460002206266,
+            "mean_ms": 121.17453751852736,
+            "p50_ms": 114.19230001047254,
+            "p95_ms": 171.3786250213161,
+            "max_ms": 173.18199994042516
+          },
+          "rtf": {
+            "count": 8,
+            "min_ms": 0.02946237665937253,
+            "mean_ms": 0.031300606732475325,
+            "p50_ms": 0.031343020436346306,
+            "p95_ms": 0.033409617831211276,
+            "max_ms": 0.03372091898214249
+          },
+          "mean_rtf": 0.031300606732475325,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 3.8817573696145122
+        },
+        "short_clause": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 75.82170004025102,
+            "mean_ms": 88.70867500081658,
+            "p50_ms": 88.37599994149059,
+            "p95_ms": 100.61244006501511,
+            "max_ms": 102.26100008003414
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 75.83460002206266,
+            "mean_ms": 88.72262499062344,
+            "p50_ms": 88.39034999255091,
+            "p95_ms": 100.62656495720148,
+            "max_ms": 102.2751999553293
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.02946237665937253,
+            "mean_ms": 0.031258374125652626,
+            "p50_ms": 0.030925100430547747,
+            "p95_ms": 0.03345003968342791,
+            "max_ms": 0.03372091898214249
+          },
+          "mean_rtf": 0.031258374125652626,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 2.8591383219954647
+        },
+        "balanced_sentence": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 126.09259993769228,
+            "mean_ms": 153.61047495389357,
+            "p50_ms": 157.59215003345162,
+            "p95_ms": 172.39231986459345,
+            "max_ms": 173.16499981097877
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 126.10940006561577,
+            "mean_ms": 153.62645004643127,
+            "p50_ms": 157.60720008984208,
+            "p95_ms": 172.4091249750927,
+            "max_ms": 173.18199994042516
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.029762071177232563,
+            "mean_ms": 0.03134283933929803,
+            "p50_ms": 0.03138889952881026,
+            "p95_ms": 0.03270778633033415,
+            "max_ms": 0.03283148712233903
+          },
+          "mean_rtf": 0.03134283933929803,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 4.90437641723356
+        }
+      },
+      "ttfa_ms": {
+        "count": 8,
+        "min_ms": 75.82170004025102,
+        "mean_ms": 121.15957497735508,
+        "p50_ms": 114.17680000886321,
+        "p95_ms": 171.36207993607968,
+        "max_ms": 173.16499981097877
+      },
+      "ttfa_short_clause_ms": {
+        "count": 4,
+        "min_ms": 75.82170004025102,
+        "mean_ms": 88.70867500081658,
+        "p50_ms": 88.37599994149059,
+        "p95_ms": 100.61244006501511,
+        "max_ms": 102.26100008003414
+      },
+      "ttfa_balanced_sentence_ms": {
+        "count": 4,
+        "min_ms": 126.09259993769228,
+        "mean_ms": 153.61047495389357,
+        "p50_ms": 157.59215003345162,
+        "p95_ms": 172.39231986459345,
+        "max_ms": 173.16499981097877
+      },
+      "total_synth_ms": {
+        "count": 8,
+        "min_ms": 75.83460002206266,
+        "mean_ms": 121.17453751852736,
+        "p50_ms": 114.19230001047254,
+        "p95_ms": 171.3786250213161,
+        "max_ms": 173.18199994042516
+      },
+      "mean_rtf": 0.031300606732475325,
+      "audio_valid_rate": 1.0,
+      "callback_chunks_mean": 1.0,
+      "resources": {
+        "samples": 58,
+        "baseline_vram_mb": 143.0,
+        "peak_vram_mb": 143.0,
+        "delta_vram_mb": 0.0,
+        "vram_budget_mb": 4800.0,
+        "within_budget": true,
+        "avg_cpu_percent": 37.59,
+        "peak_cpu_percent": 100.0,
+        "zero_vram_threshold_mb": 25.0
+      },
+      "zero_vram_verified": true,
+      "targets": {
+        "ttfa_p50_short_clause_ms_target": 180.0,
+        "ttfa_p95_short_clause_ms_target": 240.0,
+        "rtf_target": 0.5,
+        "ttfa_p50_short_clause_met": true,
+        "ttfa_p95_short_clause_met": true,
+        "mean_rtf_met": true,
+        "audio_valid_rate_met": true
+      },
+      "speed_check": {
+        "clip_id": "zh_01",
+        "speed_1_0": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.705124716553288,
+              "ttfa_ms": 82.08389999344945,
+              "total_synth_ms": 82.09649985656142,
+              "rtf": 0.03034850827919091
+            },
+            {
+              "duration_sec": 2.6586848072562357,
+              "ttfa_ms": 77.3222001735121,
+              "total_synth_ms": 77.33380002900958,
+              "rtf": 0.029087238855070644
+            },
+            {
+              "duration_sec": 2.6259410430839,
+              "ttfa_ms": 78.91480019316077,
+              "total_synth_ms": 78.92800006084144,
+              "rtf": 0.030057034322502743
+            },
+            {
+              "duration_sec": 2.716734693877551,
+              "ttfa_ms": 81.4259999897331,
+              "total_synth_ms": 81.43959986045957,
+              "rtf": 0.029977016174598248
+            },
+            {
+              "duration_sec": 2.7747845804988662,
+              "ttfa_ms": 81.49789995513856,
+              "total_synth_ms": 81.51100017130375,
+              "rtf": 0.029375613784277714
+            }
+          ],
+          "mean_duration_sec": 2.696253968253968,
+          "mean_ttfa_ms": 80.2489600609988,
+          "mean_total_synth_ms": 80.26177999563515,
+          "mean_rtf": 0.02976908228312805
+        },
+        "speed_1_2": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.5309750566893423,
+              "ttfa_ms": 76.95259992033243,
+              "total_synth_ms": 76.96569990366697,
+              "rtf": 0.030409505498778973
+            },
+            {
+              "duration_sec": 2.4388208616780047,
+              "ttfa_ms": 74.63649986311793,
+              "total_synth_ms": 74.64939984492958,
+              "rtf": 0.03060880814081927
+            },
+            {
+              "duration_sec": 2.507755102040816,
+              "ttfa_ms": 72.62250012718141,
+              "total_synth_ms": 72.63580011203885,
+              "rtf": 0.028964471073322784
+            },
+            {
+              "duration_sec": 2.589024943310658,
+              "ttfa_ms": 75.05049998871982,
+              "total_synth_ms": 75.06419997662306,
+              "rtf": 0.028993231668381067
+            },
+            {
+              "duration_sec": 2.589024943310658,
+              "ttfa_ms": 75.74449991807342,
+              "total_synth_ms": 75.75790002010763,
+              "rtf": 0.029261170393837112
+            }
+          ],
+          "mean_duration_sec": 2.5311201814058957,
+          "mean_ttfa_ms": 75.001319963485,
+          "mean_total_synth_ms": 75.01459997147322,
+          "mean_rtf": 0.02964743735502784
+        },
+        "duration_ratio": 0.938754364836407,
+        "shorter_at_1_2x": true,
+        "sid": 0
+      },
+      "sample_wav": "D:\\BTL\\models\\tts\\samples\\sherpa_piper_zh.wav",
+      "probe_evidence": {}
+    },
+    "sherpa_kokoro_multi_en": {
+      "status": "ok",
+      "label": "Kokoro-82M EN (af_heart)",
+      "language": "en",
+      "engine": "sherpa_onnx",
+      "model": {
+        "engine": "sherpa_onnx",
+        "sherpa_onnx_version": "1.13.4",
+        "model_family": "kokoro",
+        "archive": "kokoro-multi-lang-v1_0.tar.bz2",
+        "model_dir": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0",
+        "model_file": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0\\model.onnx",
+        "model_size_bytes": 325560556,
+        "model_sha256": "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11",
+        "tokens_file": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0\\tokens.txt",
+        "sample_rate_hz": 24000,
+        "num_speakers": 54,
+        "voices_file": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0\\voices.bin",
+        "lexicon_file": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0\\lexicon-us-en.txt"
+      },
+      "voice": {
+        "sid": 3,
+        "name": "af_heart"
+      },
+      "config": {
+        "provider": "cpu",
+        "num_threads": 4,
+        "speed": 1.0
+      },
+      "warmup_clips": 2,
+      "per_clip": [
+        {
+          "clip_id": "en_01",
+          "language": "en",
+          "style": "short_clause",
+          "text": "Good morning, everyone. Thanks for joining.",
+          "sid": 3,
+          "ttfa_ms": 376.2451000511646,
+          "total_synth_ms": 698.14100000076,
+          "audio_duration_sec": 2.5860416666666666,
+          "rtf": 0.2699651011039755,
+          "rms_dbfs": -23.612177641265482,
+          "peak_amplitude": 0.46997907757759094,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 2,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "en_02",
+          "language": "en",
+          "style": "short_clause",
+          "text": "Sorry, your audio is breaking up a little.",
+          "sid": 3,
+          "ttfa_ms": 512.1347000822425,
+          "total_synth_ms": 512.149800080806,
+          "audio_duration_sec": 2.1980833333333334,
+          "rtf": 0.23299835466389932,
+          "rms_dbfs": -24.219903319861096,
+          "peak_amplitude": 0.3812530040740967,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "en_03",
+          "language": "en",
+          "style": "short_clause",
+          "text": "Let's park that for now and take it offline.",
+          "sid": 3,
+          "ttfa_ms": 557.402899954468,
+          "total_synth_ms": 557.4159999378026,
+          "audio_duration_sec": 2.3427083333333334,
+          "rtf": 0.23793657622956443,
+          "rms_dbfs": -24.4308064761466,
+          "peak_amplitude": 0.41136986017227173,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "en_04",
+          "language": "en",
+          "style": "short_clause",
+          "text": "Can you go back to the previous slide, please?",
+          "sid": 3,
+          "ttfa_ms": 540.6013999599963,
+          "total_synth_ms": 540.6152999494225,
+          "audio_duration_sec": 2.27625,
+          "rtf": 0.23750260294318395,
+          "rms_dbfs": -23.453319863049224,
+          "peak_amplitude": 0.4774869680404663,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "en_05",
+          "language": "en",
+          "style": "balanced_sentence",
+          "text": "Last night's production deployment failed because the Kubernetes cluster ran out of memory.",
+          "sid": 3,
+          "ttfa_ms": 1124.7770998161286,
+          "total_synth_ms": 1124.790099915117,
+          "audio_duration_sec": 4.779958333333333,
+          "rtf": 0.235313787584993,
+          "rms_dbfs": -23.981026336914365,
+          "peak_amplitude": 0.36714547872543335,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "en_06",
+          "language": "en",
+          "style": "balanced_sentence",
+          "text": "We are on track to hit the SLA, with latency under one second for most requests.",
+          "sid": 3,
+          "ttfa_ms": 1028.4895999357104,
+          "total_synth_ms": 1028.5062999464571,
+          "audio_duration_sec": 4.482291666666667,
+          "rtf": 0.22945992283258165,
+          "rms_dbfs": -24.024954361476887,
+          "peak_amplitude": 0.39841049909591675,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "en_07",
+          "language": "en",
+          "style": "balanced_sentence",
+          "text": "I will share the updated API documentation with the QA team right after this call.",
+          "sid": 3,
+          "ttfa_ms": 1190.0727001484483,
+          "total_synth_ms": 1190.087900031358,
+          "audio_duration_sec": 5.1237916666666665,
+          "rtf": 0.23226703532339002,
+          "rms_dbfs": -24.191327899052716,
+          "peak_amplitude": 0.46142303943634033,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "en_08",
+          "language": "en",
+          "style": "balanced_sentence",
+          "text": "Fourth-quarter revenue grew twenty percent year over year, led by enterprise customers.",
+          "sid": 3,
+          "ttfa_ms": 1060.792800039053,
+          "total_synth_ms": 1060.8099000528455,
+          "audio_duration_sec": 4.735166666666666,
+          "rtf": 0.22402799620981567,
+          "rms_dbfs": -24.08076791912398,
+          "peak_amplitude": 0.42861831188201904,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        }
+      ],
+      "summary": {
+        "overall": {
+          "clips": 8,
+          "ttfa_ms": {
+            "count": 8,
+            "min_ms": 376.2451000511646,
+            "mean_ms": 798.8145374984015,
+            "p50_ms": 792.9462499450892,
+            "p95_ms": 1167.2192400321364,
+            "max_ms": 1190.0727001484483
+          },
+          "total_synth_ms": {
+            "count": 8,
+            "min_ms": 512.149800080806,
+            "mean_ms": 839.0645374893211,
+            "p50_ms": 863.3236499736086,
+            "p95_ms": 1167.2336699906737,
+            "max_ms": 1190.087900031358
+          },
+          "rtf": {
+            "count": 8,
+            "min_ms": 0.22402799620981567,
+            "mean_ms": 0.23743392211142544,
+            "p50_ms": 0.23415607112444614,
+            "p95_ms": 0.2587551173979316,
+            "max_ms": 0.2699651011039755
+          },
+          "mean_rtf": 0.23743392211142544,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.125,
+          "mean_audio_duration_sec": 3.5655364583333333
+        },
+        "short_clause": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 376.2451000511646,
+            "mean_ms": 496.59602501196787,
+            "p50_ms": 526.3680500211194,
+            "p95_ms": 554.8826749552973,
+            "max_ms": 557.402899954468
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 512.149800080806,
+            "mean_ms": 577.0805249921978,
+            "p50_ms": 549.0156499436125,
+            "p95_ms": 677.0322499913163,
+            "max_ms": 698.14100000076
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.23299835466389932,
+            "mean_ms": 0.2446006587351558,
+            "p50_ms": 0.23771958958637418,
+            "p95_ms": 0.2651608223728138,
+            "max_ms": 0.2699651011039755
+          },
+          "mean_rtf": 0.2446006587351558,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.25,
+          "mean_audio_duration_sec": 2.3507708333333333
+        },
+        "balanced_sentence": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 1028.4895999357104,
+            "mean_ms": 1101.033049984835,
+            "p50_ms": 1092.7849499275908,
+            "p95_ms": 1180.2783600986004,
+            "max_ms": 1190.0727001484483
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 1028.5062999464571,
+            "mean_ms": 1101.0485499864444,
+            "p50_ms": 1092.7999999839813,
+            "p95_ms": 1180.2932300139219,
+            "max_ms": 1190.087900031358
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.22402799620981567,
+            "mean_ms": 0.2302671854876951,
+            "p50_ms": 0.23086347907798582,
+            "p95_ms": 0.23485677474575256,
+            "max_ms": 0.235313787584993
+          },
+          "mean_rtf": 0.2302671854876951,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.0,
+          "mean_audio_duration_sec": 4.780302083333333
+        }
+      },
+      "ttfa_ms": {
+        "count": 8,
+        "min_ms": 376.2451000511646,
+        "mean_ms": 798.8145374984015,
+        "p50_ms": 792.9462499450892,
+        "p95_ms": 1167.2192400321364,
+        "max_ms": 1190.0727001484483
+      },
+      "ttfa_short_clause_ms": {
+        "count": 4,
+        "min_ms": 376.2451000511646,
+        "mean_ms": 496.59602501196787,
+        "p50_ms": 526.3680500211194,
+        "p95_ms": 554.8826749552973,
+        "max_ms": 557.402899954468
+      },
+      "ttfa_balanced_sentence_ms": {
+        "count": 4,
+        "min_ms": 1028.4895999357104,
+        "mean_ms": 1101.033049984835,
+        "p50_ms": 1092.7849499275908,
+        "p95_ms": 1180.2783600986004,
+        "max_ms": 1190.0727001484483
+      },
+      "total_synth_ms": {
+        "count": 8,
+        "min_ms": 512.149800080806,
+        "mean_ms": 839.0645374893211,
+        "p50_ms": 863.3236499736086,
+        "p95_ms": 1167.2336699906737,
+        "max_ms": 1190.087900031358
+      },
+      "mean_rtf": 0.23743392211142544,
+      "audio_valid_rate": 1.0,
+      "callback_chunks_mean": 1.125,
+      "resources": {
+        "samples": 320,
+        "baseline_vram_mb": 143.0,
+        "peak_vram_mb": 143.0,
+        "delta_vram_mb": 0.0,
+        "vram_budget_mb": 4800.0,
+        "within_budget": true,
+        "avg_cpu_percent": 35.2,
+        "peak_cpu_percent": 100.0,
+        "zero_vram_threshold_mb": 25.0
+      },
+      "zero_vram_verified": true,
+      "targets": {
+        "ttfa_p50_short_clause_ms_target": 180.0,
+        "ttfa_p95_short_clause_ms_target": 240.0,
+        "rtf_target": 0.5,
+        "ttfa_p50_short_clause_met": false,
+        "ttfa_p95_short_clause_met": false,
+        "mean_rtf_met": true,
+        "audio_valid_rate_met": true
+      },
+      "speed_check": {
+        "clip_id": "en_01",
+        "speed_1_0": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.5928333333333335,
+              "ttfa_ms": 379.12940001115203,
+              "total_synth_ms": 700.6844999268651,
+              "rtf": 0.2702389277856393
+            },
+            {
+              "duration_sec": 2.592875,
+              "ttfa_ms": 371.8744998332113,
+              "total_synth_ms": 696.3339999783784,
+              "rtf": 0.26855671792060104
+            },
+            {
+              "duration_sec": 2.5860416666666666,
+              "ttfa_ms": 368.76620003022254,
+              "total_synth_ms": 693.6711000744253,
+              "rtf": 0.2682366293689875
+            },
+            {
+              "duration_sec": 2.592875,
+              "ttfa_ms": 373.1374000199139,
+              "total_synth_ms": 695.9635999519378,
+              "rtf": 0.26841386489974944
+            },
+            {
+              "duration_sec": 2.5929166666666665,
+              "ttfa_ms": 367.60309990495443,
+              "total_synth_ms": 697.504699928686,
+              "rtf": 0.26900390162764687
+            }
+          ],
+          "mean_duration_sec": 2.591508333333333,
+          "mean_ttfa_ms": 372.10211995989084,
+          "mean_total_synth_ms": 696.8315799720585,
+          "mean_rtf": 0.26889000832052484
+        },
+        "speed_1_2": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.2270833333333333,
+              "ttfa_ms": 333.4123999811709,
+              "total_synth_ms": 612.9181999713182,
+              "rtf": 0.2752111655624254
+            },
+            {
+              "duration_sec": 2.2219166666666665,
+              "ttfa_ms": 321.46090012975037,
+              "total_synth_ms": 602.707700105384,
+              "rtf": 0.2712557627147961
+            },
+            {
+              "duration_sec": 2.2270833333333333,
+              "ttfa_ms": 332.60300010442734,
+              "total_synth_ms": 613.4307999163866,
+              "rtf": 0.27544133204851784
+            },
+            {
+              "duration_sec": 2.2270833333333333,
+              "ttfa_ms": 323.08409991674125,
+              "total_synth_ms": 600.5104000214487,
+              "rtf": 0.2696398428534101
+            },
+            {
+              "duration_sec": 2.2270833333333333,
+              "ttfa_ms": 335.13699984177947,
+              "total_synth_ms": 610.3244998957962,
+              "rtf": 0.2740465481290759
+            }
+          ],
+          "mean_duration_sec": 2.22605,
+          "mean_ttfa_ms": 329.13947999477386,
+          "mean_total_synth_ms": 607.9783199820668,
+          "mean_rtf": 0.2731189302616451
+        },
+        "duration_ratio": 0.858978522803644,
+        "shorter_at_1_2x": true,
+        "sid": 3
+      },
+      "sample_wav": "D:\\BTL\\models\\tts\\samples\\sherpa_kokoro_multi_en.wav",
+      "probe_evidence": {}
+    },
+    "sherpa_kokoro_multi_zh": {
+      "status": "ok",
+      "label": "Kokoro-82M ZH (zf_xiaobei)",
+      "language": "zh",
+      "engine": "sherpa_onnx",
+      "model": {
+        "engine": "sherpa_onnx",
+        "sherpa_onnx_version": "1.13.4",
+        "model_family": "kokoro",
+        "archive": "kokoro-multi-lang-v1_0.tar.bz2",
+        "model_dir": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0",
+        "model_file": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0\\model.onnx",
+        "model_size_bytes": 325560556,
+        "model_sha256": "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11",
+        "tokens_file": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0\\tokens.txt",
+        "sample_rate_hz": 24000,
+        "num_speakers": 54,
+        "voices_file": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0\\voices.bin",
+        "lexicon_file": "D:\\BTL\\models\\tts\\kokoro-multi-lang-v1_0\\lexicon-zh.txt"
+      },
+      "voice": {
+        "sid": 46,
+        "name": "zf_xiaobei"
+      },
+      "config": {
+        "provider": "cpu",
+        "num_threads": 4,
+        "speed": 1.0
+      },
+      "warmup_clips": 2,
+      "per_clip": [
+        {
+          "clip_id": "zh_01",
+          "language": "zh",
+          "style": "short_clause",
+          "text": "\u5404\u4f4d\u597d\uff0c\u8bf7\u5148\u770b\u4e00\u4e0b\u4eca\u5929\u7684\u8bae\u7a0b\u3002",
+          "sid": 46,
+          "ttfa_ms": 276.3988000806421,
+          "total_synth_ms": 908.5436000023037,
+          "audio_duration_sec": 3.0339583333333335,
+          "rtf": 0.2994581665873143,
+          "rms_dbfs": -20.972029843452297,
+          "peak_amplitude": 0.48396602272987366,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 2,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "zh_02",
+          "language": "zh",
+          "style": "short_clause",
+          "text": "\u4e0d\u597d\u610f\u601d\uff0c\u6211\u7684\u9ea6\u514b\u98ce\u521a\u624d\u9759\u97f3\u4e86\u3002",
+          "sid": 46,
+          "ttfa_ms": 422.5667000282556,
+          "total_synth_ms": 1041.064100107178,
+          "audio_duration_sec": 3.366625,
+          "rtf": 0.3092307875415819,
+          "rms_dbfs": -20.62368292440178,
+          "peak_amplitude": 0.4951457977294922,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 2,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "zh_03",
+          "language": "zh",
+          "style": "short_clause",
+          "text": "\u8fd9\u4e2a\u6570\u636e\u80fd\u4e0d\u80fd\u518d\u786e\u8ba4\u4e00\u4e0b\uff1f",
+          "sid": 46,
+          "ttfa_ms": 672.7824001573026,
+          "total_synth_ms": 672.7989001665264,
+          "audio_duration_sec": 2.4547916666666665,
+          "rtf": 0.27407576345576906,
+          "rms_dbfs": -20.977618099243994,
+          "peak_amplitude": 0.42759984731674194,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "zh_04",
+          "language": "zh",
+          "style": "short_clause",
+          "text": "\u6d4b\u8bd5\u73af\u5883\u4eca\u5929\u4e0b\u5348\u4f1a\u66f4\u65b0\u5230\u6700\u65b0\u7248\u672c\u3002",
+          "sid": 46,
+          "ttfa_ms": 850.8988998364657,
+          "total_synth_ms": 850.9177998639643,
+          "audio_duration_sec": 3.55425,
+          "rtf": 0.23940853903466675,
+          "rms_dbfs": -21.33189515327402,
+          "peak_amplitude": 0.41140443086624146,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 1,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "zh_05",
+          "language": "zh",
+          "style": "balanced_sentence",
+          "text": "\u6211\u4eec\u9700\u8981\u5728\u672c\u5468\u4e94\u4e4b\u524d\u5b8c\u6210 API \u7f51\u5173\u7684\u5347\u7ea7\uff0c\u5e76\u901a\u77e5\u6240\u6709\u5ba2\u6237\u3002",
+          "sid": 46,
+          "ttfa_ms": 664.5506001077592,
+          "total_synth_ms": 1915.3356000315398,
+          "audio_duration_sec": 6.2588333333333335,
+          "rtf": 0.3060211860620786,
+          "rms_dbfs": -20.51980058586905,
+          "peak_amplitude": 0.6254123449325562,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 4,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "zh_06",
+          "language": "zh",
+          "style": "balanced_sentence",
+          "text": "\u751f\u4ea7\u73af\u5883\u7684\u54cd\u5e94\u65f6\u95f4\u8d85\u6807\uff0c\u8bf7\u8fd0\u7ef4\u56e2\u961f\u7acb\u523b\u6392\u67e5\u3002",
+          "sid": 46,
+          "ttfa_ms": 664.8517001885921,
+          "total_synth_ms": 1262.787900166586,
+          "audio_duration_sec": 4.623291666666667,
+          "rtf": 0.27313610977025804,
+          "rms_dbfs": -20.926070580399298,
+          "peak_amplitude": 0.5867949724197388,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 2,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "zh_07",
+          "language": "zh",
+          "style": "balanced_sentence",
+          "text": "\u8fd9\u4e2a\u5b63\u5ea6\u7684\u76ee\u6807\u662f\u628a\u5ba2\u6237\u6d41\u5931\u7387\u964d\u4f4e\u767e\u5206\u4e4b\u5341\u4e94\uff0c\u8bf7\u5927\u5bb6\u591a\u591a\u914d\u5408\u3002",
+          "sid": 46,
+          "ttfa_ms": 997.56950000301,
+          "total_synth_ms": 1544.1723999101669,
+          "audio_duration_sec": 5.877291666666666,
+          "rtf": 0.2627353698758924,
+          "rms_dbfs": -21.068325279039396,
+          "peak_amplitude": 0.518268346786499,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 2,
+          "sample_rate_hz": 24000
+        },
+        {
+          "clip_id": "zh_08",
+          "language": "zh",
+          "style": "balanced_sentence",
+          "text": "\u6211\u5efa\u8bae\u628a\u6570\u636e\u5e93\u8fc1\u79fb\u653e\u5230\u5468\u672b\u505a\uff0c\u8fd9\u6837\u5bf9\u7528\u6237\u5f71\u54cd\u6700\u5c0f\u3002",
+          "sid": 46,
+          "ttfa_ms": 750.9504000190645,
+          "total_synth_ms": 1362.5473999418318,
+          "audio_duration_sec": 4.902291666666667,
+          "rtf": 0.27794090857680476,
+          "rms_dbfs": -20.70213758266476,
+          "peak_amplitude": 0.48308026790618896,
+          "clipped_fraction": 0.0,
+          "is_valid": true,
+          "callback_chunks": 2,
+          "sample_rate_hz": 24000
+        }
+      ],
+      "summary": {
+        "overall": {
+          "clips": 8,
+          "ttfa_ms": {
+            "count": 8,
+            "min_ms": 276.3988000806421,
+            "mean_ms": 662.5711250526365,
+            "p50_ms": 668.8170501729473,
+            "p95_ms": 946.2347899447195,
+            "max_ms": 997.56950000301
+          },
+          "total_synth_ms": {
+            "count": 8,
+            "min_ms": 672.7989001665264,
+            "mean_ms": 1194.7709625237621,
+            "p50_ms": 1151.926000136882,
+            "p95_ms": 1785.4284799890595,
+            "max_ms": 1915.3356000315398
+          },
+          "rtf": {
+            "count": 8,
+            "min_ms": 0.23940853903466675,
+            "mean_ms": 0.2802508538630457,
+            "p50_ms": 0.27600833601628694,
+            "p95_ms": 0.30810742702375576,
+            "max_ms": 0.3092307875415819
+          },
+          "mean_rtf": 0.2802508538630457,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 2.0,
+          "mean_audio_duration_sec": 4.258916666666667
+        },
+        "short_clause": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 276.3988000806421,
+            "mean_ms": 555.6617000256665,
+            "p50_ms": 547.6745500927791,
+            "p95_ms": 824.1814248845913,
+            "max_ms": 850.8988998364657
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 672.7989001665264,
+            "mean_ms": 868.3311000349931,
+            "p50_ms": 879.730699933134,
+            "p95_ms": 1021.1860250914469,
+            "max_ms": 1041.064100107178
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.23940853903466675,
+            "mean_ms": 0.280543314154833,
+            "p50_ms": 0.28676696502154164,
+            "p95_ms": 0.30776489439844174,
+            "max_ms": 0.3092307875415819
+          },
+          "mean_rtf": 0.280543314154833,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 1.5,
+          "mean_audio_duration_sec": 3.10240625
+        },
+        "balanced_sentence": {
+          "clips": 4,
+          "ttfa_ms": {
+            "count": 4,
+            "min_ms": 664.5506001077592,
+            "mean_ms": 769.4805500796065,
+            "p50_ms": 707.9010501038283,
+            "p95_ms": 960.5766350054182,
+            "max_ms": 997.56950000301
+          },
+          "total_synth_ms": {
+            "count": 4,
+            "min_ms": 1262.787900166586,
+            "mean_ms": 1521.2108250125311,
+            "p50_ms": 1453.3598999259993,
+            "p95_ms": 1859.6611200133339,
+            "max_ms": 1915.3356000315398
+          },
+          "rtf": {
+            "count": 4,
+            "min_ms": 0.2627353698758924,
+            "mean_ms": 0.27995839357125846,
+            "p50_ms": 0.2755385091735314,
+            "p95_ms": 0.3018091444392875,
+            "max_ms": 0.3060211860620786
+          },
+          "mean_rtf": 0.27995839357125846,
+          "audio_valid_rate": 1.0,
+          "callback_chunks_mean": 2.5,
+          "mean_audio_duration_sec": 5.415427083333333
+        }
+      },
+      "ttfa_ms": {
+        "count": 8,
+        "min_ms": 276.3988000806421,
+        "mean_ms": 662.5711250526365,
+        "p50_ms": 668.8170501729473,
+        "p95_ms": 946.2347899447195,
+        "max_ms": 997.56950000301
+      },
+      "ttfa_short_clause_ms": {
+        "count": 4,
+        "min_ms": 276.3988000806421,
+        "mean_ms": 555.6617000256665,
+        "p50_ms": 547.6745500927791,
+        "p95_ms": 824.1814248845913,
+        "max_ms": 850.8988998364657
+      },
+      "ttfa_balanced_sentence_ms": {
+        "count": 4,
+        "min_ms": 664.5506001077592,
+        "mean_ms": 769.4805500796065,
+        "p50_ms": 707.9010501038283,
+        "p95_ms": 960.5766350054182,
+        "max_ms": 997.56950000301
+      },
+      "total_synth_ms": {
+        "count": 8,
+        "min_ms": 672.7989001665264,
+        "mean_ms": 1194.7709625237621,
+        "p50_ms": 1151.926000136882,
+        "p95_ms": 1785.4284799890595,
+        "max_ms": 1915.3356000315398
+      },
+      "mean_rtf": 0.2802508538630457,
+      "audio_valid_rate": 1.0,
+      "callback_chunks_mean": 2.0,
+      "resources": {
+        "samples": 425,
+        "baseline_vram_mb": 143.0,
+        "peak_vram_mb": 143.0,
+        "delta_vram_mb": 0.0,
+        "vram_budget_mb": 4800.0,
+        "within_budget": true,
+        "avg_cpu_percent": 35.66,
+        "peak_cpu_percent": 100.0,
+        "zero_vram_threshold_mb": 25.0
+      },
+      "zero_vram_verified": true,
+      "targets": {
+        "ttfa_p50_short_clause_ms_target": 180.0,
+        "ttfa_p95_short_clause_ms_target": 240.0,
+        "rtf_target": 0.5,
+        "ttfa_p50_short_clause_met": false,
+        "ttfa_p95_short_clause_met": false,
+        "mean_rtf_met": true,
+        "audio_valid_rate_met": true
+      },
+      "speed_check": {
+        "clip_id": "zh_01",
+        "speed_1_0": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 3.033875,
+              "ttfa_ms": 274.162600049749,
+              "total_synth_ms": 890.7592000905424,
+              "rtf": 0.2936044497846953
+            },
+            {
+              "duration_sec": 3.029375,
+              "ttfa_ms": 277.04759989865124,
+              "total_synth_ms": 898.2923999428749,
+              "rtf": 0.29652730346783573
+            },
+            {
+              "duration_sec": 3.029375,
+              "ttfa_ms": 270.0783000327647,
+              "total_synth_ms": 901.2247000355273,
+              "rtf": 0.2974952589347728
+            },
+            {
+              "duration_sec": 3.027,
+              "ttfa_ms": 272.61579991318285,
+              "total_synth_ms": 894.1196000669152,
+              "rtf": 0.29538143378490755
+            },
+            {
+              "duration_sec": 3.0339583333333335,
+              "ttfa_ms": 269.18080006726086,
+              "total_synth_ms": 897.0905002206564,
+              "rtf": 0.2956831972161746
+            }
+          ],
+          "mean_duration_sec": 3.0307166666666667,
+          "mean_ttfa_ms": 272.61701999232173,
+          "mean_total_synth_ms": 896.2972800713032,
+          "mean_rtf": 0.29573832863767724
+        },
+        "speed_1_2": {
+          "repeats": 5,
+          "runs": [
+            {
+              "duration_sec": 2.64525,
+              "ttfa_ms": 234.372999984771,
+              "total_synth_ms": 782.5440999586135,
+              "rtf": 0.29582992154186316
+            },
+            {
+              "duration_sec": 2.6477916666666665,
+              "ttfa_ms": 242.96329985372722,
+              "total_synth_ms": 787.4242998659611,
+              "rtf": 0.2973890694569856
+            },
+            {
+              "duration_sec": 2.6478333333333333,
+              "ttfa_ms": 234.70170004293323,
+              "total_synth_ms": 777.552800020203,
+              "rtf": 0.2936562472538061
+            },
+            {
+              "duration_sec": 2.647875,
+              "ttfa_ms": 229.79960008524358,
+              "total_synth_ms": 776.9063001032919,
+              "rtf": 0.2934074682918536
+            },
+            {
+              "duration_sec": 2.6477083333333336,
+              "ttfa_ms": 231.29060002975166,
+              "total_synth_ms": 788.5487000457942,
+              "rtf": 0.2978230986088451
+            }
+          ],
+          "mean_duration_sec": 2.647291666666667,
+          "mean_ttfa_ms": 234.62563999928534,
+          "mean_total_synth_ms": 782.5952399987727,
+          "mean_rtf": 0.2956211610306707
+        },
+        "duration_ratio": 0.8734870190219035,
+        "shorter_at_1_2x": true,
+        "sid": 46
+      },
+      "sample_wav": "D:\\BTL\\models\\tts\\samples\\sherpa_kokoro_multi_zh.wav",
+      "probe_evidence": {}
+    }
+  },
+  "comparison_summary": {
+    "selected_by_language": {
+      "vi": "sherpa_piper_vi",
+      "en": "sherpa_piper_en",
+      "zh": "sherpa_piper_zh"
+    },
+    "per_language": {
+      "vi": {
+        "winner": "sherpa_piper_vi",
+        "label": "Piper VI (vais1000-medium)",
+        "mean_rtf": 0.029614847568899823,
+        "short_clause_ttfa_p50_ms": 67.37725005950779,
+        "short_clause_ttfa_p95_ms": 69.4415501318872,
+        "delta_vram_mb": 0.0
+      },
+      "en": {
+        "winner": "sherpa_piper_en",
+        "label": "Piper EN (lessac-medium)",
+        "mean_rtf": 0.028289606696791977,
+        "short_clause_ttfa_p50_ms": 63.847400015220046,
+        "short_clause_ttfa_p95_ms": 73.70153515366837,
+        "delta_vram_mb": 0.0
+      },
+      "zh": {
+        "winner": "sherpa_piper_zh",
+        "label": "Piper ZH (huayan-medium)",
+        "mean_rtf": 0.031300606732475325,
+        "short_clause_ttfa_p50_ms": 88.37599994149059,
+        "short_clause_ttfa_p95_ms": 100.61244006501511,
+        "delta_vram_mb": 0.0
+      }
+    },
+    "all_languages_have_ok_candidate": true,
+    "rationale": "Winner per language is the valid CPU candidate with the lowest mean RTF, tie-broken by short-clause TTFA p95. All candidates are 100% CPU."
+  }
+}
