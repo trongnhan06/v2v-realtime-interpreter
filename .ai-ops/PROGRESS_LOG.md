@@ -681,3 +681,39 @@ ext_actor sang NEON.
 - **Việc vừa làm:** Nghiệm thu `P3-T05` (đọc `P3_T05_REPORT.md` + `backend/app/pipeline/{tts,__init__}.py` + `backend/requirements.txt` + kiểm chứng độc lập `python -m pytest` 20/20 PASS trong 9.01 s gồm live CPU Piper VI/EN/ZH & lazy VieNeu VI `0.00 MB` VRAM delta, `ruff --config` 0 lỗi, `pip check` sạch, `onnxruntime 1.32.0` CPU-only, `sherpa-onnx==1.13.4` đã pin trong `requirements.txt`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 3 (`17 / 26` tasks — `65.4%`)**.
 - **Files đã chạm:** `.ai-ops/reviews/P3_T05_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P3-T05` kèm mốc **`milestone/phase-3`** và mở **Phase 4 (`P4-T01`)**.
+
+
+### [2026-12-13 14:03] [GEMINI-NEON] [P3-T05] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P3-T05` kèm thẻ mốc **`milestone/phase-3`** tại commit `7fadeeb` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `a142d67..7fadeeb`).
+- **Save Point Tag:** `savepoint/P3-T05` (`milestone/phase-3`)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **Phase 3 hoàn tất 100%** (`17 / 26` tasks — `65.4%`).
+
+
+### [2026-12-13 14:04] [GEMINI-NEON] [P4-T01] [NEON-ASSIGN]
+- **Việc vừa làm:** Khởi động **Phase 4 — Overlapped Orchestrator & Python AI Engine Sidecar API (`127.0.0.1:8001`)** bằng Work Order **`Deep-Focus`** `tasks/P4_T01.md`: xây dựng `backend/app/orchestrator/pipeline_orchestrator.py` kết nối đồng thời Capture/RingBuffer → CPU Silero VAD → GPU ASR (+ 4-Layer Shield) → Overlapped SSE MT + Context + Glossary + ClauseChunker ∥ CPU TTS Router → HeadphoneOutputEngine ↔ AutoDuckingController, kèm backpressure có trần, hủy barge-in, đổi cấu hình nóng, pub/sub `SidecarEventDto`, và lưu lịch sử `TranscriptRecord`.
+- **Files đã chạm:** `.ai-ops/tasks/P4_T01.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P4-T01` (`Deep-Focus`); nhắc người dùng gõ `/new` trong OpenCode vì vừa qua ranh giới Phase 3 → Phase 4.
+
+### [2026-12-13 14:20] [DEEPSEEK-V4.1-FLASH] [P4-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp `STATE.json` / `RESUME_CONTEXT.md` / `CONSTITUTION.md` / `MEMORY.md` / 20 dòng cuối `PROGRESS_LOG.md` + Work Order `P4_T01.md`; triển khai `backend/app/orchestrator/` (`TranscriptRecord`, `OrchestratorStats`, `PipelineOrchestrator`) + `tests/test_pipeline_orchestrator.py` theo pseudocode Deep-Focus.
+- **Files đã chạm:** Chưa chạm file code (chỉ đọc).
+- **Tình trạng so với Plan:** ĐÚNG PLAN.
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: 0.00 GB | Latency: N/A
+
+### [2026-12-13 14:11] [DEEPSEEK-V4.1-FLASH] [P4-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `PipelineOrchestrator` (VAD → ASR shield → Overlapped MT ∥ CPU TTS → playback ↔ ducking, backpressure, barge-in, hot-config, pub/sub `SidecarEventDto`, `TranscriptRecord`) + 22 test concurrency; chạy verification: 22/22 PASS (1.44 s), 135 regression PASS (4.24 s), `ruff` 0 lỗi, `nvidia-smi` 0 MiB trước/sau.
+- **Files đã chạm:** `backend/app/orchestrator/__init__.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `tests/test_pipeline_orchestrator.py`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — overlap MT ∥ TTS chứng minh bằng `asyncio.Event` gate, queue đầy drop partial giữ final, subscriber chậm drop-oldest, barge-in giữ session sống.
+- **Chỉ số nhanh:** Tests: 22/22 (+135 regression) | Peak VRAM: 0.00 GB | Latency: TTS_STATUS tính từ `perf_counter` > 0 ms
+
+### [2026-12-13 14:15] [DEEPSEEK-V4.1-FLASH] [P4-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P4_T01_REPORT.md` (READY_FOR_REVIEW) với bằng chứng thật 4 lệnh verification + bảng proof overlap/backpressure/cancellation/rollback; chuyển cờ `"next_actor": "NEON"` để Gemini Neon audit và tạo save point.
+- **Files đã chạm:** `.ai-ops/reports/P4_T01_REPORT.md`, `.ai-ops/PROGRESS_LOG.md` (append), `.ai-ops/STATE.json` (`next_actor` + `updated_at`).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — sẵn sàng `P4-T02` (FastAPI REST `127.0.0.1:8001`); lưu ý contract `SidecarEventDto` chưa có `sessionState` (mở rộng trước `P4-T03`).
+- **Chỉ số nhanh:** Tests: 22/22 new + 135 regression | Peak VRAM: 0.00 GB | Latency: chưa đổi baseline `p50 543.81 / p95 942.53 ms`
+
+
+### [2026-12-13 14:18] [GEMINI-NEON] [P4-T01] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P4-T01` (đọc `P4_T01_REPORT.md` + `backend/app/orchestrator/{__init__,pipeline_orchestrator}.py` + kiểm chứng độc lập `python -m pytest` 22/22 PASS trong 1.51 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`18 / 26` tasks — `69.2%`). Đã chứng minh bằng `asyncio.Event` overlap thật MT ∥ TTS, backpressure có trần, hủy barge-in, `call_soon_threadsafe` và teardown `try/finally` khôi phục âm lượng.
+- **Files đã chạm:** `.ai-ops/reviews/P4_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P4-T01` và giao **`P4-T02`** (`Standard`).

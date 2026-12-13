@@ -1,0 +1,1012 @@
+"""Overlapped 3-stage pipeline orchestrator for one live interpretation session.
+
+Phase 2 owns the Windows audio layer and Phase 3 owns the five AI modules. This
+module is the conductor that makes them one pipeline:
+
+``AudioRingBuffer`` -> CPU Silero VAD (stage 1) -> GPU ASR + 4-layer shield
+(stage 2) -> overlapped SSE MT / sliding context / live glossary /
+``StreamingClauseChunker`` (stage 3A) **in parallel with** CPU TTS + headphone
+playback (stage 3B) -> ``AutoDuckingController``.
+
+Three invariants drive the design:
+
+* **Real overlap.** The first clause released by the chunker is handed to the
+  already awaiting TTS task while ``LlamaMtClient.stream_translate`` is still
+  reading the remaining tokens, so TTFA never waits for the full sentence.
+* **Bounded backpressure.** Every stage queue has a fixed ``maxsize``; overload
+  drops stale ``partial`` work first, always preserves the newest ``final``,
+  and every ``/ws/events`` subscriber owns its own bounded queue so one slow
+  browser tab can never stall the audio/AI path.
+* **Zero-leak teardown.** ``stop_session()`` and a failed ``start_session()``
+  both stop capture, playback and ducking (restoring the meeting app's original
+  volume) inside ``try/finally`` and leave no running asyncio task behind.
+
+The ASR worker, MT client and TTS router are owned by the Sidecar lifespan (they
+stay warm across sessions); only capture, playback, ducking and the four
+per-session asyncio tasks are created and destroyed here.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Final
+from uuid import uuid4
+
+from app.audio.capture import create_capture_source
+from app.audio.ducking import AutoDuckingController, DuckingStats
+from app.audio.playback import HeadphoneOutputEngine
+from app.audio.ring_buffer import AudioRingBuffer
+from app.core.schemas import (
+    AudioSourceMode,
+    GlossaryEntryDto,
+    LanguageCode,
+    LatencyBreakdownDto,
+    SessionConfigDto,
+    SessionState,
+    SessionStatusResponse,
+    SidecarEventDto,
+    SidecarEventType,
+    SpeedMode,
+)
+from app.pipeline.asr import AsrTranscriptEvent, StreamingAsrWorker
+from app.pipeline.context import (
+    ClauseChunk,
+    MtGlossaryFormatter,
+    SlidingContextManager,
+    StreamingClauseChunker,
+)
+from app.pipeline.mt_client import LlamaMtClient
+from app.pipeline.tts import CpuTtsRouter
+from app.pipeline.vad import DualModeVadEndpointing, VadSpeechSegment
+
+_LOGGER = logging.getLogger(__name__)
+
+CaptureFactory = Callable[[SessionConfigDto, AudioRingBuffer, Callable[[str], None]], Any]
+PlaybackFactory = Callable[[SessionConfigDto], Any]
+DuckingFactory = Callable[[SessionConfigDto, Callable[[DuckingStats], None]], Any]
+RingBufferFactory = Callable[[], AudioRingBuffer]
+
+_SENTINEL: Final[object] = object()
+_FRAME_READ_TIMEOUT_S: Final[float] = 0.05
+_CAPTURE_FRAME_MS: Final[float] = 32.0
+_TASK_JOIN_TIMEOUT_S: Final[float] = 5.0
+_CANCEL_WAIT_S: Final[float] = 1.0
+_SUPPORTED_LANGS: Final[frozenset[str]] = frozenset({"vi", "en", "zh"})
+
+
+def _default_capture_factory(
+    config: SessionConfigDto,
+    ring_buffer: AudioRingBuffer,
+    on_error: Callable[[str], None],
+) -> Any:
+    """Build the real Phase 2 capture source selected by ``config.source_mode``."""
+    return create_capture_source(config, ring_buffer, on_error=on_error)
+
+
+def _default_playback_factory(config: SessionConfigDto) -> Any:
+    """Build the real headphone output engine for ``config.output_device_id``."""
+    return HeadphoneOutputEngine(
+        device_id=config.output_device_id,
+        adaptive_speed_enabled=config.adaptive_speed_enabled,
+    )
+
+
+def _default_ducking_factory(
+    config: SessionConfigDto,
+    on_state_change: Callable[[DuckingStats], None],
+) -> Any:
+    """Build the real ``pycaw`` auto-ducking controller for the configured PID."""
+    return AutoDuckingController(
+        target_pid=config.target_process_pid,
+        enabled=config.auto_ducking_enabled,
+        ducking_level=config.ducking_level,
+        on_state_change=on_state_change,
+    )
+
+
+def _default_ring_buffer_factory() -> AudioRingBuffer:
+    """Build the bounded ``16 kHz`` capture ring buffer."""
+    return AudioRingBuffer()
+
+
+def _idle_config() -> SessionConfigDto:
+    """Valid placeholder config used by ``session_status()`` before the first start."""
+    return SessionConfigDto(
+        source_mode=AudioSourceMode.MICROPHONE,
+        target_process_pid=None,
+        input_device_id=None,
+        output_device_id=None,
+        source_lang=LanguageCode.EN,
+        target_lang=LanguageCode.VI,
+        speed_mode=SpeedMode.ULTRA_FAST,
+        auto_ducking_enabled=True,
+        ducking_level=0.3,
+        adaptive_speed_enabled=True,
+    )
+
+
+def _force_put(queue: asyncio.Queue[Any], item: Any) -> None:
+    """Enqueue ``item`` even when the queue is full, evicting the oldest entry."""
+    while True:
+        try:
+            queue.put_nowait(item)
+        except asyncio.QueueFull:
+            with contextlib.suppress(asyncio.QueueEmpty):
+                queue.get_nowait()
+            continue
+        return
+
+
+def _discard_queue(queue: asyncio.Queue[Any]) -> None:
+    """Drop every pending item but keep a shutdown sentinel already in the queue."""
+    sentinels: list[Any] = []
+    while True:
+        try:
+            item = queue.get_nowait()
+        except asyncio.QueueEmpty:
+            break
+        if item is _SENTINEL:
+            sentinels.append(item)
+    for sentinel in sentinels:
+        _force_put(queue, sentinel)
+
+
+@dataclass(frozen=True, slots=True)
+class TranscriptRecord:
+    """One finished bilingual utterance, kept for ``.txt`` / ``.md`` / ``.srt`` export."""
+
+    utterance_id: str
+    sequence: int
+    started_at: datetime
+    ended_at: datetime
+    source_lang: LanguageCode
+    target_lang: LanguageCode
+    source_text: str
+    translated_text: str
+    latency: LatencyBreakdownDto | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OrchestratorStats:
+    """Consistent snapshot of the orchestrator state and session counters."""
+
+    state: SessionState
+    session_id: str | None
+    utterances_completed: int
+    partials_emitted: int
+    clauses_synthesized: int
+    dropped_partials: int
+    dropped_finals: int
+    dropped_mt_utterances: int
+    dropped_subscriber_events: int
+    cancellations: int
+    errors: int
+    last_total_ttfa_ms: float
+
+
+@dataclass(frozen=True, slots=True)
+class _TtsClauseTask:
+    """One speakable clause queued for the concurrent CPU TTS stage."""
+
+    utterance_id: str
+    clause: ClauseChunk
+    target_lang: LanguageCode
+    commit_timestamp_s: float
+    asr_ms: float
+    mt_ttft_ms: float
+
+
+class PipelineOrchestrator:
+    """Wire capture, VAD, ASR, overlapped MT/TTS and playback into one session.
+
+    All heavy dependencies (``vad``, ``asr_worker``, ``mt_client``, ``tts_router``)
+    are injected and kept warm by the Sidecar; the four audio factories default
+    to the real Phase 2 classes but can be replaced by lightweight fakes so the
+    concurrency contract is testable without GPU, speakers or ``pycaw``.
+    """
+
+    def __init__(
+        self,
+        *,
+        vad: DualModeVadEndpointing,
+        asr_worker: StreamingAsrWorker,
+        mt_client: LlamaMtClient,
+        tts_router: CpuTtsRouter,
+        context_manager: SlidingContextManager | None = None,
+        glossary_formatter: MtGlossaryFormatter | None = None,
+        capture_factory: CaptureFactory | None = None,
+        playback_factory: PlaybackFactory | None = None,
+        ducking_factory: DuckingFactory | None = None,
+        ring_buffer_factory: RingBufferFactory | None = None,
+        asr_queue_maxsize: int = 4,
+        mt_queue_maxsize: int = 4,
+        tts_queue_maxsize: int = 8,
+        subscriber_queue_maxsize: int = 64,
+    ) -> None:
+        for name, value in (
+            ("asr_queue_maxsize", asr_queue_maxsize),
+            ("mt_queue_maxsize", mt_queue_maxsize),
+            ("tts_queue_maxsize", tts_queue_maxsize),
+            ("subscriber_queue_maxsize", subscriber_queue_maxsize),
+        ):
+            if not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer, got {value!r}")
+
+        self._vad = vad
+        self._asr_worker = asr_worker
+        self._mt_client = mt_client
+        self._tts_router = tts_router
+        self._context_manager = context_manager or SlidingContextManager()
+        self._glossary_formatter = glossary_formatter or MtGlossaryFormatter()
+        self._capture_factory = capture_factory or _default_capture_factory
+        self._playback_factory = playback_factory or _default_playback_factory
+        self._ducking_factory = ducking_factory or _default_ducking_factory
+        self._ring_buffer_factory = ring_buffer_factory or _default_ring_buffer_factory
+
+        self._asr_queue_maxsize = asr_queue_maxsize
+        self._mt_queue_maxsize = mt_queue_maxsize
+        self._tts_queue_maxsize = tts_queue_maxsize
+        self._subscriber_queue_maxsize = subscriber_queue_maxsize
+
+        self._state: SessionState = SessionState.IDLE
+        self._config: SessionConfigDto = _idle_config()
+        self._session_id: str | None = None
+        self._started_at: datetime = datetime.now(UTC)
+        self._error_message: str | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._stop_event: asyncio.Event | None = None
+
+        self._ring_buffer: AudioRingBuffer | None = None
+        self._capture: Any | None = None
+        self._playback: Any | None = None
+        self._ducker: Any | None = None
+
+        self._asr_queue: asyncio.Queue[Any] | None = None
+        self._mt_queue: asyncio.Queue[Any] | None = None
+        self._tts_queue: asyncio.Queue[Any] | None = None
+        self._tasks: list[asyncio.Task[None]] = []
+        self._active_mt_task: asyncio.Task[None] | None = None
+
+        self._subscribers: set[asyncio.Queue[SidecarEventDto]] = set()
+        self._transcripts: list[TranscriptRecord] = []
+
+        self._sequence = 0
+        self._transcript_sequence = 0
+        self._utterances_completed = 0
+        self._partials_emitted = 0
+        self._clauses_synthesized = 0
+        self._dropped_partials = 0
+        self._dropped_finals = 0
+        self._dropped_mt_utterances = 0
+        self._dropped_subscriber_events = 0
+        self._cancellations = 0
+        self._errors = 0
+        self._last_total_ttfa_ms = 0.0
+
+    # ------------------------------------------------------------------ session
+
+    async def start_session(self, config: SessionConfigDto) -> SessionStatusResponse:
+        """Start capture, playback, ducking and the four pipeline loops."""
+        if self._state in (SessionState.RUNNING, SessionState.STARTING):
+            raise RuntimeError("Session already active")
+
+        self._state = SessionState.STARTING
+        self._config = config
+        self._session_id = uuid4().hex[:12]
+        self._started_at = datetime.now(UTC)
+        self._error_message = None
+        self._reset_session_counters()
+        self._stop_event = asyncio.Event()
+        self._loop = asyncio.get_running_loop()
+        self._asr_queue = asyncio.Queue(maxsize=self._asr_queue_maxsize)
+        self._mt_queue = asyncio.Queue(maxsize=self._mt_queue_maxsize)
+        self._tts_queue = asyncio.Queue(maxsize=self._tts_queue_maxsize)
+
+        try:
+            self._vad.reset()
+            self._vad.set_speed_mode(config.speed_mode)
+            self._asr_worker.set_source_language(config.source_lang)
+            self._asr_worker.reset_stream()
+            self._context_manager.clear()
+
+            ring_buffer = self._ring_buffer_factory()
+            self._ring_buffer = ring_buffer
+
+            ducker = self._ducking_factory(config, self._on_ducking_stats)
+            self._ducker = ducker
+            ducker.set_enabled(config.auto_ducking_enabled)
+            ducker.set_ducking_level(config.ducking_level)
+            ducker.set_target_pid(config.target_process_pid)
+            ducker.start()
+
+            playback = self._playback_factory(config)
+            self._playback = playback
+            playback.start()
+            playback.set_adaptive_speed(config.adaptive_speed_enabled)
+            playback.set_playback_state_callback(ducker.on_speaking_changed)
+
+            capture = self._capture_factory(config, ring_buffer, self._on_capture_error)
+            self._capture = capture
+            capture.start()
+
+            self._tasks = [
+                asyncio.create_task(self._vad_loop(), name="p4-vad-loop"),
+                asyncio.create_task(self._asr_loop(), name="p4-asr-loop"),
+                asyncio.create_task(self._mt_loop(), name="p4-mt-loop"),
+                asyncio.create_task(self._tts_loop(), name="p4-tts-loop"),
+            ]
+        except BaseException as exc:
+            self._state = SessionState.ERROR
+            self._error_message = str(exc) or exc.__class__.__name__
+            await self._shutdown_pipeline()
+            self._emit(
+                SidecarEventType.ERROR,
+                source_lang=config.source_lang,
+                target_lang=config.target_lang,
+                error_message=self._error_message,
+            )
+            self._emit_session_state()
+            _LOGGER.exception("Session start failed; all resources rolled back")
+            raise
+
+        self._state = SessionState.RUNNING
+        self._emit_session_state()
+        _LOGGER.info("Session %s started (%s)", self._session_id, config.source_mode.value)
+        return self.session_status()
+
+    async def stop_session(self) -> SessionStatusResponse:
+        """Stop the session and release every audio/ducking/task resource idempotently."""
+        if self._state in (SessionState.IDLE, SessionState.STOPPING):
+            return self.session_status()
+
+        self._state = SessionState.STOPPING
+        await self._shutdown_pipeline()
+        self._state = SessionState.IDLE
+        self._emit_session_state()
+        _LOGGER.info("Session %s stopped", self._session_id)
+        return self.session_status()
+
+    async def update_config(self, config: SessionConfigDto) -> SessionStatusResponse:
+        """Apply a hot config change to the running session."""
+        if self._state is not SessionState.RUNNING:
+            raise RuntimeError("No active session to update")
+        current = self._config
+        if config.source_mode != current.source_mode:
+            raise ValueError(
+                "source_mode cannot change while a session is running; stop and start again"
+            )
+        if (
+            config.source_mode is AudioSourceMode.PROCESS_LOOPBACK
+            and config.target_process_pid != current.target_process_pid
+        ):
+            raise ValueError(
+                "target_process_pid cannot change while capturing a process; "
+                "stop and start again"
+            )
+
+        self._config = config
+        self._vad.set_speed_mode(config.speed_mode)
+        self._asr_worker.set_source_language(config.source_lang)
+        playback = self._playback
+        if playback is not None:
+            playback.set_adaptive_speed(config.adaptive_speed_enabled)
+        ducker = self._ducker
+        if ducker is not None:
+            ducker.set_enabled(config.auto_ducking_enabled)
+            ducker.set_ducking_level(config.ducking_level)
+            ducker.set_target_pid(config.target_process_pid)
+        self._emit_session_state()
+        return self.session_status()
+
+    # ------------------------------------------------------------- glossary & history
+
+    def set_glossary(self, entries: Sequence[GlossaryEntryDto]) -> list[GlossaryEntryDto]:
+        """Replace the live glossary for both ASR biasing and MT prompts."""
+        applied = tuple(entries)
+        self._asr_worker.set_glossary(applied)
+        self._glossary_formatter.set_entries(applied)
+        return list(applied)
+
+    def get_glossary(self) -> list[GlossaryEntryDto]:
+        """Return a copy of the current live glossary."""
+        return self._glossary_formatter.get_entries()
+
+    def get_transcript_history(self) -> list[TranscriptRecord]:
+        """Return every finished utterance recorded in this process."""
+        return list(self._transcripts)
+
+    def clear_transcript_history(self) -> None:
+        """Drop the recorded transcript history."""
+        self._transcripts.clear()
+
+    # ------------------------------------------------------------------ barge-in
+
+    async def cancel_current_utterance(self) -> None:
+        """Abort the in-flight MT stream, drop queued speech and flush playback."""
+        task = self._active_mt_task
+        if task is not None and not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, TimeoutError):
+                await asyncio.wait_for(task, timeout=_CANCEL_WAIT_S)
+        tts_queue = self._tts_queue
+        if tts_queue is not None:
+            _discard_queue(tts_queue)
+        playback = self._playback
+        if playback is not None:
+            playback.flush()
+
+    def ingest_browser_pcm16(self, data: bytes | bytearray | memoryview) -> int:
+        """Push Browser Tab Capture PCM16LE bytes; ``0`` outside ``BROWSER_TAB`` mode."""
+        capture = self._capture
+        if capture is None or self._config.source_mode is not AudioSourceMode.BROWSER_TAB:
+            return 0
+        ingest = getattr(capture, "ingest_pcm16", None)
+        if not callable(ingest):
+            return 0
+        return int(ingest(data))
+
+    # ------------------------------------------------------------------ events
+
+    def subscribe_events(self) -> asyncio.Queue[SidecarEventDto]:
+        """Create a bounded subscriber queue fed by every published event."""
+        queue: asyncio.Queue[SidecarEventDto] = asyncio.Queue(
+            maxsize=self._subscriber_queue_maxsize
+        )
+        self._subscribers.add(queue)
+        return queue
+
+    def unsubscribe_events(self, queue: asyncio.Queue[SidecarEventDto]) -> None:
+        """Remove a subscriber queue (idempotent)."""
+        self._subscribers.discard(queue)
+
+    # ------------------------------------------------------------------ status
+
+    def session_status(self) -> SessionStatusResponse:
+        """Return the frozen ``SessionStatusResponse`` for the current state."""
+        return SessionStatusResponse(
+            state=self._state,
+            session_id=self._session_id or "",
+            config=self._config,
+            started_at=self._started_at,
+            error_message=self._error_message,
+        )
+
+    def stats(self) -> OrchestratorStats:
+        """Return a consistent snapshot of the orchestrator counters."""
+        return OrchestratorStats(
+            state=self._state,
+            session_id=self._session_id,
+            utterances_completed=self._utterances_completed,
+            partials_emitted=self._partials_emitted,
+            clauses_synthesized=self._clauses_synthesized,
+            dropped_partials=self._dropped_partials,
+            dropped_finals=self._dropped_finals,
+            dropped_mt_utterances=self._dropped_mt_utterances,
+            dropped_subscriber_events=self._dropped_subscriber_events,
+            cancellations=self._cancellations,
+            errors=self._errors,
+            last_total_ttfa_ms=self._last_total_ttfa_ms,
+        )
+
+    # ------------------------------------------------------------------ stage 1: VAD
+
+    async def _vad_loop(self) -> None:
+        stop_event = self._stop_event
+        ring_buffer = self._ring_buffer
+        if stop_event is None or ring_buffer is None:
+            return
+        while not stop_event.is_set():
+            frame = await asyncio.to_thread(ring_buffer.read_frame, _FRAME_READ_TIMEOUT_S)
+            if frame is None:
+                if ring_buffer.closed:
+                    return
+                continue
+            decision = await asyncio.to_thread(self._vad.process_frame, frame)
+            if decision.partial_segment is not None:
+                self._enqueue_asr(decision.partial_segment)
+            if decision.final_segment is not None:
+                self._enqueue_asr(decision.final_segment)
+
+    def _enqueue_asr(self, segment: VadSpeechSegment) -> None:
+        """Enqueue a VAD segment; drop partials first and always keep the newest final."""
+        queue = self._asr_queue
+        if queue is None:
+            return
+        if not segment.is_final:
+            try:
+                queue.put_nowait(segment)
+            except asyncio.QueueFull:
+                self._dropped_partials += 1
+            return
+        while True:
+            try:
+                queue.put_nowait(segment)
+                return
+            except asyncio.QueueFull:
+                try:
+                    evicted = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    continue
+                if isinstance(evicted, VadSpeechSegment) and not evicted.is_final:
+                    self._dropped_partials += 1
+                else:
+                    self._dropped_finals += 1
+
+    # ------------------------------------------------------------------ stage 2: ASR
+
+    async def _asr_loop(self) -> None:
+        queue = self._asr_queue
+        if queue is None:
+            return
+        while True:
+            segment = await queue.get()
+            if segment is _SENTINEL:
+                return
+            try:
+                event = await asyncio.to_thread(self._asr_worker.transcribe_segment, segment)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self._record_error(f"ASR failed: {exc}")
+                continue
+            if event is None:
+                continue
+            config = self._config
+            source_lang = self._resolve_source_language(event.language)
+            utterance_id = f"utt-{event.segment_id}"
+            if event.is_final:
+                self._emit(
+                    SidecarEventType.FINAL_ASR,
+                    utterance_id=utterance_id,
+                    source_lang=source_lang,
+                    target_lang=config.target_lang,
+                    source_text=event.text,
+                    is_final=True,
+                )
+                self._enqueue_mt(event)
+            else:
+                self._partials_emitted += 1
+                self._emit(
+                    SidecarEventType.PARTIAL_ASR,
+                    utterance_id=utterance_id,
+                    source_lang=source_lang,
+                    target_lang=config.target_lang,
+                    source_text=event.text,
+                    is_final=False,
+                )
+
+    def _enqueue_mt(self, event: AsrTranscriptEvent) -> None:
+        """Enqueue a final transcript for MT, evicting the oldest turn under load."""
+        queue = self._mt_queue
+        if queue is None:
+            return
+        while True:
+            try:
+                queue.put_nowait(event)
+                return
+            except asyncio.QueueFull:
+                self._dropped_mt_utterances += 1
+                with contextlib.suppress(asyncio.QueueEmpty):
+                    queue.get_nowait()
+
+    # -------------------------------------------------- stage 3A: overlapped MT
+
+    async def _mt_loop(self) -> None:
+        queue = self._mt_queue
+        if queue is None:
+            return
+        stop_event = self._stop_event
+        while True:
+            event = await queue.get()
+            if event is _SENTINEL:
+                return
+            turn = asyncio.create_task(self._run_mt_turn(event), name="p4-mt-turn")
+            self._active_mt_task = turn
+            try:
+                await turn
+            except asyncio.CancelledError:
+                if stop_event is not None and stop_event.is_set():
+                    raise
+                self._cancellations += 1
+            except Exception as exc:
+                self._record_error(f"MT turn failed: {exc}")
+            finally:
+                self._active_mt_task = None
+
+    async def _run_mt_turn(self, asr_event: AsrTranscriptEvent) -> None:
+        config = self._config
+        target_lang = config.target_lang
+        source_lang = self._resolve_source_language(asr_event.language)
+        utterance_id = f"utt-{asr_event.segment_id}"
+
+        if source_lang is target_lang:
+            self._record_transcript(
+                asr_event,
+                source_lang=source_lang,
+                target_lang=target_lang,
+                translated_text=asr_event.text,
+            )
+            self._emit(
+                SidecarEventType.FINAL_MT,
+                utterance_id=utterance_id,
+                source_lang=source_lang,
+                target_lang=target_lang,
+                source_text=asr_event.text,
+                translated_text=asr_event.text,
+                is_final=True,
+            )
+            return
+
+        chunker = StreamingClauseChunker(target_lang, speed_mode=config.speed_mode)
+        context_block = self._context_manager.format_context_block()
+        glossary_block = self._glossary_formatter.format_glossary_block(
+            source_lang=source_lang,
+            target_lang=target_lang,
+            source_text=asr_event.text,
+        )
+        accumulated = ""
+        mt_ttft_ms = 0.0
+        try:
+            async for token in self._mt_client.stream_translate(
+                asr_event.text,
+                target_lang,
+                context_block=context_block,
+                glossary_block=glossary_block,
+            ):
+                if not token.is_final:
+                    accumulated = token.accumulated_text
+                    mt_ttft_ms = token.ttft_ms
+                    self._emit(
+                        SidecarEventType.PARTIAL_MT,
+                        utterance_id=utterance_id,
+                        source_lang=source_lang,
+                        target_lang=target_lang,
+                        source_text=asr_event.text,
+                        translated_text=accumulated,
+                        is_final=False,
+                    )
+                    for clause in chunker.feed(token.delta):
+                        await self._queue_tts_clause(
+                            asr_event, utterance_id, clause, target_lang, mt_ttft_ms
+                        )
+                    continue
+
+                accumulated = token.accumulated_text or accumulated
+                mt_ttft_ms = token.ttft_ms or mt_ttft_ms
+                tail = chunker.flush()
+                if tail is not None:
+                    await self._queue_tts_clause(
+                        asr_event, utterance_id, tail, target_lang, mt_ttft_ms
+                    )
+                if accumulated.strip():
+                    self._context_manager.add_turn(
+                        asr_event.text,
+                        accumulated,
+                        source_lang=source_lang,
+                        target_lang=target_lang,
+                    )
+                self._record_transcript(
+                    asr_event,
+                    source_lang=source_lang,
+                    target_lang=target_lang,
+                    translated_text=accumulated,
+                )
+                self._emit(
+                    SidecarEventType.FINAL_MT,
+                    utterance_id=utterance_id,
+                    source_lang=source_lang,
+                    target_lang=target_lang,
+                    source_text=asr_event.text,
+                    translated_text=accumulated,
+                    is_final=True,
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self._record_error(
+                f"MT failed for {utterance_id}: {exc}",
+                utterance_id=utterance_id,
+                source_lang=source_lang,
+                target_lang=target_lang,
+                source_text=asr_event.text,
+            )
+
+    async def _queue_tts_clause(
+        self,
+        asr_event: AsrTranscriptEvent,
+        utterance_id: str,
+        clause: ClauseChunk,
+        target_lang: LanguageCode,
+        mt_ttft_ms: float,
+    ) -> None:
+        """Hand one clause to the concurrent TTS stage (bounded backpressure)."""
+        queue = self._tts_queue
+        if queue is None:
+            return
+        await queue.put(
+            _TtsClauseTask(
+                utterance_id=utterance_id,
+                clause=clause,
+                target_lang=target_lang,
+                commit_timestamp_s=asr_event.commit_timestamp_s,
+                asr_ms=asr_event.asr_latency_ms,
+                mt_ttft_ms=mt_ttft_ms,
+            )
+        )
+
+    # -------------------------------------------------- stage 3B: CPU TTS overlap
+
+    async def _tts_loop(self) -> None:
+        queue = self._tts_queue
+        if queue is None:
+            return
+        while True:
+            item = await queue.get()
+            if item is _SENTINEL:
+                return
+            playback = self._playback
+            if playback is None:
+                continue
+            try:
+                speed = playback.recommended_tts_speed()
+                result = await asyncio.to_thread(
+                    self._tts_router.synthesize,
+                    item.clause.text,
+                    item.target_lang,
+                    speed=speed,
+                )
+                first_audio_s = time.perf_counter()
+                playback.enqueue(
+                    result.samples,
+                    sample_rate_hz=result.sample_rate_hz,
+                    already_speed_adjusted=result.already_speed_adjusted,
+                )
+                self._clauses_synthesized += 1
+                latency: LatencyBreakdownDto | None = None
+                if item.clause.is_first:
+                    total_ttfa_ms = (first_audio_s - item.commit_timestamp_s) * 1000.0
+                    self._last_total_ttfa_ms = total_ttfa_ms
+                    latency = LatencyBreakdownDto(
+                        capture_ms=_CAPTURE_FRAME_MS,
+                        asr_ms=item.asr_ms,
+                        mt_ttft_ms=item.mt_ttft_ms,
+                        tts_ttfa_ms=result.ttfa_ms,
+                        total_ttfa_ms=total_ttfa_ms,
+                    )
+                self._emit(
+                    SidecarEventType.TTS_STATUS,
+                    utterance_id=item.utterance_id,
+                    target_lang=item.target_lang,
+                    translated_text=item.clause.text,
+                    is_final=item.clause.is_final,
+                    latency=latency,
+                    tts_speed_multiplier=result.applied_speed,
+                    tts_queue_seconds=playback.queued_seconds(),
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self._record_error(
+                    f"TTS failed for {item.utterance_id}: {exc}",
+                    utterance_id=item.utterance_id,
+                    target_lang=item.target_lang,
+                )
+
+    # ------------------------------------------------------------------ helpers
+
+    def _resolve_source_language(self, detected: str) -> LanguageCode:
+        config = self._config
+        if config.source_lang is not LanguageCode.AUTO:
+            return config.source_lang
+        value = str(detected).strip().lower()
+        if value in _SUPPORTED_LANGS:
+            return LanguageCode(value)
+        return LanguageCode.AUTO
+
+    def _record_transcript(
+        self,
+        asr_event: AsrTranscriptEvent,
+        *,
+        source_lang: LanguageCode,
+        target_lang: LanguageCode,
+        translated_text: str,
+    ) -> None:
+        ended_at = datetime.now(UTC)
+        elapsed_s = max(time.perf_counter() - asr_event.commit_timestamp_s, 0.0)
+        started_at = ended_at - timedelta(seconds=elapsed_s)
+        self._transcript_sequence += 1
+        self._utterances_completed += 1
+        self._transcripts.append(
+            TranscriptRecord(
+                utterance_id=f"utt-{asr_event.segment_id}",
+                sequence=self._transcript_sequence,
+                started_at=started_at,
+                ended_at=ended_at,
+                source_lang=source_lang,
+                target_lang=target_lang,
+                source_text=asr_event.text,
+                translated_text=translated_text,
+            )
+        )
+
+    def _record_error(self, message: str, **fields: Any) -> None:
+        self._errors += 1
+        _LOGGER.warning(message)
+        self._emit(SidecarEventType.ERROR, error_message=message, **fields)
+
+    def _reset_session_counters(self) -> None:
+        self._utterances_completed = 0
+        self._partials_emitted = 0
+        self._clauses_synthesized = 0
+        self._dropped_partials = 0
+        self._dropped_finals = 0
+        self._dropped_mt_utterances = 0
+        self._dropped_subscriber_events = 0
+        self._cancellations = 0
+        self._errors = 0
+        self._last_total_ttfa_ms = 0.0
+        self._transcripts.clear()
+
+    def _emit_session_state(self) -> None:
+        self._emit(
+            SidecarEventType.SESSION_STATE,
+            source_lang=self._config.source_lang,
+            target_lang=self._config.target_lang,
+            error_message=self._error_message if self._state is SessionState.ERROR else None,
+        )
+
+    def _emit(
+        self,
+        event_type: SidecarEventType,
+        *,
+        utterance_id: str | None = None,
+        source_lang: LanguageCode | None = None,
+        target_lang: LanguageCode | None = None,
+        source_text: str | None = None,
+        translated_text: str | None = None,
+        is_final: bool | None = None,
+        latency: LatencyBreakdownDto | None = None,
+        tts_speed_multiplier: float | None = None,
+        tts_queue_seconds: float | None = None,
+        ducking_active: bool | None = None,
+        error_message: str | None = None,
+    ) -> None:
+        self._sequence += 1
+        event = SidecarEventDto(
+            event_type=event_type,
+            timestamp=datetime.now(UTC),
+            utterance_id=utterance_id,
+            sequence=self._sequence,
+            source_lang=source_lang,
+            target_lang=target_lang,
+            source_text=source_text,
+            translated_text=translated_text,
+            is_final=is_final,
+            latency=latency,
+            tts_speed_multiplier=tts_speed_multiplier,
+            tts_queue_seconds=tts_queue_seconds,
+            ducking_active=ducking_active,
+            error_message=error_message,
+        )
+        for queue in tuple(self._subscribers):
+            self._offer_event(queue, event)
+
+    def _offer_event(
+        self, queue: asyncio.Queue[SidecarEventDto], event: SidecarEventDto
+    ) -> None:
+        """Drop the oldest event of one saturated subscriber instead of blocking."""
+        try:
+            queue.put_nowait(event)
+            return
+        except asyncio.QueueFull:
+            self._dropped_subscriber_events += 1
+        with contextlib.suppress(asyncio.QueueEmpty):
+            queue.get_nowait()
+        with contextlib.suppress(asyncio.QueueFull):
+            queue.put_nowait(event)
+
+    def _dispatch(self, callback: Callable[[], None]) -> None:
+        """Run a capture/ducking callback on the session event loop thread."""
+        loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        try:
+            loop.call_soon_threadsafe(callback)
+        except RuntimeError:  # the loop closed between the check and the call
+            _LOGGER.debug("Dropping callback: session loop is closed")
+
+    def _on_capture_error(self, message: str) -> None:
+        self._dispatch(lambda: self._record_error(f"Capture failed: {message}"))
+
+    def _on_ducking_stats(self, stats: DuckingStats) -> None:
+        self._dispatch(lambda: self._handle_ducking_stats(stats))
+
+    def _handle_ducking_stats(self, stats: DuckingStats) -> None:
+        self._emit(
+            SidecarEventType.DUCKING_STATE,
+            ducking_active=stats.is_ducked,
+            error_message=stats.last_error,
+        )
+
+    # ------------------------------------------------------------------ teardown
+
+    async def _shutdown_pipeline(self) -> None:
+        stop_event = self._stop_event
+        if stop_event is not None:
+            stop_event.set()
+
+        capture, self._capture = self._capture, None
+        if capture is not None:
+            with contextlib.suppress(Exception):
+                capture.stop()
+
+        ring_buffer, self._ring_buffer = self._ring_buffer, None
+        if ring_buffer is not None:
+            with contextlib.suppress(Exception):
+                ring_buffer.close()
+
+        for queue in (self._asr_queue, self._mt_queue, self._tts_queue):
+            if queue is None:
+                continue
+            _discard_queue(queue)
+            _force_put(queue, _SENTINEL)
+
+        active = self._active_mt_task
+        if active is not None and not active.done():
+            active.cancel()
+
+        await self._join_tasks()
+
+        playback, self._playback = self._playback, None
+        ducker, self._ducker = self._ducker, None
+        try:
+            if playback is not None:
+                with contextlib.suppress(Exception):
+                    playback.stop()
+        finally:
+            if ducker is not None:
+                with contextlib.suppress(Exception):
+                    ducker.stop()
+        self._active_mt_task = None
+        self._asr_queue = None
+        self._mt_queue = None
+        self._tts_queue = None
+
+    async def _join_tasks(self) -> None:
+        tasks = [task for task in self._tasks if not task.done()]
+        if tasks:
+            done, pending = await asyncio.wait(tasks, timeout=_TASK_JOIN_TIMEOUT_S)
+            for task in pending:
+                task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+            errors = [task.exception() for task in done if task.cancelled() is False]
+            for error in errors:
+                if error is not None and not isinstance(error, asyncio.CancelledError):
+                    _LOGGER.warning("Pipeline task ended with %s", error)
+        self._tasks.clear()
+
+    # ------------------------------------------------------------------ lifecycle
+
+    async def __aenter__(self) -> PipelineOrchestrator:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        await self.stop_session()
+
+
+__all__ = [
+    "CaptureFactory",
+    "DuckingFactory",
+    "OrchestratorStats",
+    "PipelineOrchestrator",
+    "PlaybackFactory",
+    "RingBufferFactory",
+    "TranscriptRecord",
+]

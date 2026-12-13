@@ -1,0 +1,1166 @@
+"""Unit / concurrency / backpressure / cancellation tests for ``P4-T01``.
+
+The orchestrator is exercised with fakes for capture, playback, ducking, VAD,
+ASR, MT and TTS so every accepted behaviour is proven deterministically and in a
+few seconds: wiring order, the true MT/TTS overlap (an ``asyncio.Event`` gate
+proves TTS synthesised clause 0 **before** the SSE stream produced its final
+token), bounded backpressure, hallucination-shield short-circuiting, barge-in
+cancellation, hot config, multi-subscriber drop-oldest and zero-leak teardown.
+
+Run with the project interpreter:
+
+    D:\\BTL\\.venv\\Scripts\\python.exe -m pytest -c D:\\BTL\\backend\\pyproject.toml
+        D:\\BTL\\tests\\test_pipeline_orchestrator.py -v
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from app.audio.ducking import DuckingStats  # noqa: E402
+from app.audio.ring_buffer import AudioFrame  # noqa: E402
+from app.core.schemas import (  # noqa: E402
+    AudioSourceMode,
+    GlossaryEntryDto,
+    LanguageCode,
+    SessionConfigDto,
+    SessionState,
+    SidecarEventType,
+    SpeedMode,
+    dump_camel_json,
+)
+from app.orchestrator import OrchestratorStats, PipelineOrchestrator  # noqa: E402
+from app.pipeline.asr import AsrTranscriptEvent  # noqa: E402
+from app.pipeline.mt_client import MtTokenEvent, MtTranslationError  # noqa: E402
+from app.pipeline.tts import TtsSynthesisError  # noqa: E402
+from app.pipeline.vad import VadFrameDecision, VadSpeechSegment  # noqa: E402
+
+VI = LanguageCode.VI
+EN = LanguageCode.EN
+ZH = LanguageCode.ZH
+AUTO = LanguageCode.AUTO
+
+
+# --------------------------------------------------------------------------------------
+# Builders
+# --------------------------------------------------------------------------------------
+
+
+def _config(
+    *,
+    source_mode: AudioSourceMode = AudioSourceMode.MICROPHONE,
+    target_process_pid: int | None = None,
+    source_lang: LanguageCode = EN,
+    target_lang: LanguageCode = VI,
+    speed_mode: SpeedMode = SpeedMode.ULTRA_FAST,
+    auto_ducking_enabled: bool = True,
+    ducking_level: float = 0.3,
+    adaptive_speed_enabled: bool = True,
+) -> SessionConfigDto:
+    return SessionConfigDto(
+        source_mode=source_mode,
+        target_process_pid=target_process_pid,
+        input_device_id=None,
+        output_device_id=None,
+        source_lang=source_lang,
+        target_lang=target_lang,
+        speed_mode=speed_mode,
+        auto_ducking_enabled=auto_ducking_enabled,
+        ducking_level=ducking_level,
+        adaptive_speed_enabled=adaptive_speed_enabled,
+    )
+
+
+def _segment(segment_id: int, *, is_final: bool, duration_ms: float = 800.0) -> VadSpeechSegment:
+    samples = int(16_000 * duration_ms / 1000.0)
+    return VadSpeechSegment(
+        segment_id=segment_id,
+        audio=np.zeros(samples, dtype=np.float32),
+        sample_rate_hz=16_000,
+        is_final=is_final,
+        commit_reason="silence" if is_final else "partial",
+        duration_ms=duration_ms,
+        speech_frames=max(samples // 512, 1),
+        mean_speech_prob=0.9,
+        max_speech_prob=0.95,
+        rms_dbfs=-18.0,
+        commit_timestamp_s=time.perf_counter(),
+    )
+
+
+def _partial(segment_id: int) -> VadFrameDecision:
+    return VadFrameDecision(
+        speech_prob=0.9,
+        is_speech=True,
+        state="speaking",
+        partial_segment=_segment(segment_id, is_final=False),
+    )
+
+
+def _final(segment_id: int) -> VadFrameDecision:
+    return VadFrameDecision(
+        speech_prob=0.2,
+        is_speech=False,
+        state="idle",
+        final_segment=_segment(segment_id, is_final=True),
+    )
+
+
+def _frame(sequence: int = 0) -> AudioFrame:
+    return AudioFrame(
+        samples=np.zeros(512, dtype=np.float32),
+        sequence=sequence,
+        timestamp_s=time.perf_counter(),
+        rms_dbfs=-60.0,
+    )
+
+
+def _asr_event(
+    segment_id: int,
+    text: str,
+    *,
+    is_final: bool,
+    language: str = "en",
+    asr_latency_ms: float = 120.0,
+) -> AsrTranscriptEvent:
+    return AsrTranscriptEvent(
+        segment_id=segment_id,
+        text=text,
+        stable_text=text,
+        unstable_text="",
+        language=language,
+        language_probability=0.99,
+        is_final=is_final,
+        commit_timestamp_s=time.perf_counter(),
+        asr_latency_ms=asr_latency_ms,
+        mean_logprob=-0.2,
+        max_no_speech_prob=0.01,
+    )
+
+
+def _mt_token(delta: str, accumulated: str, *, is_final: bool = False) -> MtTokenEvent:
+    return MtTokenEvent(
+        delta=delta,
+        accumulated_text=accumulated,
+        is_final=is_final,
+        ttft_ms=40.0,
+        total_ms=55.0,
+        tokens_received=1,
+        cache_n=1,
+        prompt_cache_hit=True,
+    )
+
+
+def _ducking_stats(*, is_ducked: bool) -> DuckingStats:
+    return DuckingStats(
+        running=True,
+        enabled=True,
+        is_ducked=is_ducked,
+        target_pid=None,
+        ducking_level=0.3,
+        tracked_pids=(),
+        saved_volumes={},
+        duck_count=1 if is_ducked else 0,
+        restore_count=0 if is_ducked else 1,
+        last_error=None,
+    )
+
+
+# --------------------------------------------------------------------------------------
+# Fakes
+# --------------------------------------------------------------------------------------
+
+
+class FakeRingBuffer:
+    """Minimal ring buffer fed frame by frame; ``close`` wakes readers."""
+
+    def __init__(self, frames: list[AudioFrame] | None = None) -> None:
+        self.frames: list[AudioFrame] = list(frames or [])
+        self._closed = False
+        self.close_calls = 0
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    def read_frame(self, timeout_s: float = 0.05) -> AudioFrame | None:
+        if self._closed:
+            return None
+        if self.frames:
+            return self.frames.pop(0)
+        time.sleep(min(timeout_s, 0.004))
+        return None
+
+    def close(self) -> None:
+        self._closed = True
+        self.close_calls += 1
+
+    def clear(self) -> None:
+        self.frames.clear()
+
+
+class FakeVad:
+    def __init__(self, decisions: list[VadFrameDecision] | None = None) -> None:
+        self.decisions: list[VadFrameDecision] = list(decisions or [])
+        self.mode: SpeedMode | None = None
+        self.reset_count = 0
+        self.frames_processed = 0
+
+    def process_frame(self, frame: AudioFrame) -> VadFrameDecision:
+        self.frames_processed += 1
+        if not self.decisions:
+            return VadFrameDecision(speech_prob=0.0, is_speech=False, state="idle")
+        return self.decisions.pop(0)
+
+    def set_speed_mode(self, mode: SpeedMode) -> None:
+        self.mode = mode
+
+    def reset(self) -> None:
+        self.reset_count += 1
+
+
+class FakeAsrWorker:
+    def __init__(self, handler: Any) -> None:
+        self.handler = handler
+        self.calls: list[VadSpeechSegment] = []
+        self.source_lang: LanguageCode | None = None
+        self.glossary: list[GlossaryEntryDto] = []
+        self.reset_count = 0
+
+    def transcribe_segment(self, segment: VadSpeechSegment) -> AsrTranscriptEvent | None:
+        self.calls.append(segment)
+        return self.handler(segment)
+
+    def set_source_language(self, language: LanguageCode) -> None:
+        self.source_lang = language
+
+    def set_glossary(self, entries: Any) -> None:
+        self.glossary = list(entries)
+
+    def reset_stream(self) -> None:
+        self.reset_count += 1
+
+
+class FakeMtClient:
+    def __init__(self, script: Any) -> None:
+        self._script = script
+        self.calls: list[dict[str, Any]] = []
+
+    async def stream_translate(
+        self,
+        source_text: str,
+        target_lang: LanguageCode,
+        *,
+        context_block: str | None = None,
+        glossary_block: str | None = None,
+    ) -> Any:
+        self.calls.append(
+            {
+                "text": source_text,
+                "target": target_lang,
+                "context": context_block,
+                "glossary": glossary_block,
+            }
+        )
+        async for event in self._script(source_text, target_lang):
+            yield event
+
+
+@dataclass
+class FakeTtsResult:
+    samples: np.ndarray
+    sample_rate_hz: int
+    applied_speed: float
+    already_speed_adjusted: bool
+    ttfa_ms: float
+    total_synth_ms: float = 10.0
+
+
+class FakeTtsRouter:
+    def __init__(
+        self, *, order: list[str] | None = None, gate: asyncio.Event | None = None
+    ) -> None:
+        self.calls: list[tuple[str, LanguageCode, float]] = []
+        self.order = order if order is not None else []
+        self.gate = gate
+        self.failure: Exception | None = None
+
+    def synthesize(
+        self,
+        text: str,
+        target_lang: LanguageCode,
+        *,
+        speed: float = 1.0,
+        on_chunk: Any = None,
+    ) -> FakeTtsResult:
+        if self.failure is not None:
+            raise self.failure
+        self.calls.append((text, target_lang, speed))
+        self.order.append("tts")
+        if self.gate is not None:
+            self.gate.set()
+        return FakeTtsResult(
+            samples=np.zeros(800, dtype=np.float32),
+            sample_rate_hz=16_000,
+            applied_speed=1.0,
+            already_speed_adjusted=True,
+            ttfa_ms=25.0,
+        )
+
+
+class FakeCapture:
+    def __init__(self, ring: Any, *, mode: AudioSourceMode, order: list[str]) -> None:
+        self.ring = ring
+        self.mode = mode
+        self.order = order
+        self.started = False
+        self.stop_calls = 0
+        self.ingested: list[bytes] = []
+
+    def start(self) -> None:
+        self.started = True
+        self.order.append("capture.start")
+
+    def stop(self) -> None:
+        self.started = False
+        self.stop_calls += 1
+
+    def ingest_pcm16(self, data: bytes | bytearray | memoryview) -> int:
+        payload = bytes(data)
+        self.ingested.append(payload)
+        return len(payload) // 2
+
+
+class FakePlayback:
+    def __init__(self, order: list[str]) -> None:
+        self.order = order
+        self.started = False
+        self.stop_calls = 0
+        self.flush_calls = 0
+        self.enqueued: list[tuple[np.ndarray, int, bool]] = []
+        self.callback: Any = None
+        self.adaptive_speed: bool | None = None
+        self.stop_error: Exception | None = None
+
+    def start(self) -> None:
+        self.started = True
+        self.order.append("playback.start")
+
+    def stop(self) -> None:
+        self.stop_calls += 1
+        if self.stop_error is not None:
+            raise self.stop_error
+
+    def set_playback_state_callback(self, callback: Any) -> None:
+        self.callback = callback
+        self.order.append("playback.callback")
+
+    def set_adaptive_speed(self, enabled: bool) -> None:
+        self.adaptive_speed = enabled
+
+    def recommended_tts_speed(self) -> float:
+        return 1.0
+
+    def enqueue(
+        self,
+        samples: np.ndarray,
+        *,
+        sample_rate_hz: int,
+        already_speed_adjusted: bool = False,
+    ) -> float:
+        self.enqueued.append((samples, sample_rate_hz, already_speed_adjusted))
+        return 1.0
+
+    def queued_seconds(self) -> float:
+        return 0.0
+
+    def flush(self) -> int:
+        self.flush_calls += 1
+        return 800
+
+
+class FakeDucker:
+    def __init__(self, on_state_change: Any, order: list[str]) -> None:
+        self.on_state_change = on_state_change
+        self.order = order
+        self.started = False
+        self.stop_calls = 0
+        self.enabled: bool | None = None
+        self.level: float | None = None
+        self.target_pid: int | None = None
+        self.speaking: bool | None = None
+
+    def start(self) -> None:
+        self.started = True
+        self.order.append("ducker.start")
+
+    def stop(self) -> None:
+        self.started = False
+        self.stop_calls += 1
+
+    def set_enabled(self, enabled: bool) -> None:
+        self.enabled = enabled
+
+    def set_ducking_level(self, level: float) -> None:
+        self.level = level
+
+    def set_target_pid(self, pid: int | None) -> None:
+        self.target_pid = pid
+
+    def on_speaking_changed(self, speaking: bool) -> None:
+        self.speaking = speaking
+
+    def emit(self, stats: DuckingStats) -> None:
+        self.on_state_change(stats)
+
+
+@dataclass
+class Harness:
+    order: list[str] = field(default_factory=list)
+    ring: FakeRingBuffer | None = None
+    capture: FakeCapture | None = None
+    playback: FakePlayback | None = None
+    ducker: FakeDucker | None = None
+
+
+def _build(
+    *,
+    vad: FakeVad,
+    asr: FakeAsrWorker,
+    mt: FakeMtClient,
+    tts: FakeTtsRouter,
+    frames: list[AudioFrame] | None = None,
+    subscriber_queue_maxsize: int = 64,
+    playback_factory_override: Any = None,
+    ducking_factory_override: Any = None,
+    **kwargs: Any,
+) -> tuple[PipelineOrchestrator, Harness]:
+    harness = Harness()
+
+    def ring_buffer_factory() -> FakeRingBuffer:
+        harness.ring = FakeRingBuffer(frames)
+        harness.order.append("ring")
+        return harness.ring
+
+    def capture_factory(config: SessionConfigDto, ring: Any, on_error: Any) -> FakeCapture:
+        harness.capture = FakeCapture(ring, mode=config.source_mode, order=harness.order)
+        return harness.capture
+
+    def playback_factory(config: SessionConfigDto) -> FakePlayback:
+        if playback_factory_override is not None:
+            return playback_factory_override(config)
+        harness.playback = FakePlayback(harness.order)
+        return harness.playback
+
+    def ducking_factory(config: SessionConfigDto, on_state_change: Any) -> FakeDucker:
+        if ducking_factory_override is not None:
+            return ducking_factory_override(config, on_state_change)
+        harness.ducker = FakeDucker(on_state_change, harness.order)
+        return harness.ducker
+
+    orchestrator = PipelineOrchestrator(
+        vad=vad,
+        asr_worker=asr,
+        mt_client=mt,
+        tts_router=tts,
+        capture_factory=capture_factory,
+        playback_factory=playback_factory,
+        ducking_factory=ducking_factory,
+        ring_buffer_factory=ring_buffer_factory,
+        subscriber_queue_maxsize=subscriber_queue_maxsize,
+        **kwargs,
+    )
+    return orchestrator, harness
+
+
+async def _next_event(
+    queue: asyncio.Queue[Any],
+    *,
+    event_type: SidecarEventType | None = None,
+    predicate: Any = None,
+    timeout: float = 3.0,
+) -> Any:
+    async def _wait() -> Any:
+        while True:
+            event = await queue.get()
+            if event_type is not None and event.event_type != event_type:
+                continue
+            if predicate is not None and not predicate(event):
+                continue
+            return event
+
+    return await asyncio.wait_for(_wait(), timeout=timeout)
+
+
+async def _wait_until(predicate: Any, *, timeout: float = 3.0) -> None:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while not predicate():
+        if loop.time() > deadline:
+            raise AssertionError("condition not reached before timeout")
+        await asyncio.sleep(0.01)
+
+
+def _echo_final(language: str = "en") -> Any:
+    def handler(segment: VadSpeechSegment) -> AsrTranscriptEvent:
+        return _asr_event(
+            segment.segment_id,
+            "Hello team.",
+            is_final=segment.is_final,
+            language=language,
+        )
+
+    return handler
+
+
+# --------------------------------------------------------------------------------------
+# Session lifecycle
+# --------------------------------------------------------------------------------------
+
+
+async def test_start_session_wires_audio_in_documented_order() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+    events = orchestrator.subscribe_events()
+
+    status = await orchestrator.start_session(_config())
+    try:
+        assert status.state is SessionState.RUNNING
+        assert len(status.session_id) == 12
+        assert status.started_at.tzinfo is not None
+        assert harness.order[:5] == [
+            "ring",
+            "ducker.start",
+            "playback.start",
+            "playback.callback",
+            "capture.start",
+        ]
+        assert vad.reset_count == 1
+        assert vad.mode is SpeedMode.ULTRA_FAST
+        assert asr.source_lang is EN
+        assert asr.reset_count == 1
+        assert harness.ducker is not None
+        assert harness.ducker.enabled is True
+        assert harness.ducker.level == 0.3
+        assert harness.playback is not None
+        assert harness.playback.adaptive_speed is True
+        assert harness.playback.callback == harness.ducker.on_speaking_changed
+        started = await _next_event(events, event_type=SidecarEventType.SESSION_STATE)
+        assert started.sequence == 1
+        assert orchestrator.stats().state is SessionState.RUNNING
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_start_session_rejects_double_start() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(_config())
+    try:
+        with pytest.raises(RuntimeError, match="already active"):
+            await orchestrator.start_session(_config())
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_start_session_rolls_back_every_resource_on_failure() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+
+    def failing_playback(config: SessionConfigDto) -> Any:
+        raise RuntimeError("no output device")
+
+    orchestrator, harness = _build(
+        vad=vad,
+        asr=asr,
+        mt=mt,
+        tts=tts,
+        playback_factory_override=failing_playback,
+    )
+    events = orchestrator.subscribe_events()
+
+    with pytest.raises(RuntimeError, match="no output device"):
+        await orchestrator.start_session(_config())
+
+    stats = orchestrator.stats()
+    assert stats.state is SessionState.ERROR
+    assert orchestrator.session_status().error_message == "no output device"
+    assert harness.ducker is not None and harness.ducker.stop_calls == 1
+    assert harness.ring is not None and harness.ring.closed is True
+    assert harness.capture is None  # capture is created only after playback starts
+    error = await _next_event(events, event_type=SidecarEventType.ERROR)
+    assert "no output device" in (error.error_message or "")
+    session_event = await _next_event(events, event_type=SidecarEventType.SESSION_STATE)
+    assert session_event.sequence > error.sequence
+
+    stopped = await orchestrator.stop_session()
+    assert stopped.state is SessionState.IDLE
+
+
+async def test_stop_session_is_idempotent_and_restores_audio() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    await _next_event(events, event_type=SidecarEventType.SESSION_STATE)
+    first = await orchestrator.stop_session()
+    assert first.state is SessionState.IDLE
+    assert harness.capture is not None and harness.capture.stop_calls == 1
+    assert harness.capture.started is False
+    assert harness.playback is not None and harness.playback.stop_calls == 1
+    assert harness.ducker is not None and harness.ducker.stop_calls == 1
+    assert harness.ring is not None and harness.ring.closed is True
+
+    await _next_event(events, event_type=SidecarEventType.SESSION_STATE)
+    assert events.qsize() == 0
+    second = await orchestrator.stop_session()
+    assert second.state is SessionState.IDLE
+    assert events.qsize() == 0
+    assert harness.playback.stop_calls == 1
+    assert orchestrator.stats().state is SessionState.IDLE
+
+
+async def test_stop_restores_ducking_even_when_playback_stop_fails() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(_config())
+    assert harness.playback is not None
+    harness.playback.stop_error = RuntimeError("device vanished")
+
+    status = await orchestrator.stop_session()
+
+    assert status.state is SessionState.IDLE
+    assert harness.ducker is not None and harness.ducker.stop_calls == 1
+
+
+# --------------------------------------------------------------------------------------
+# Full event flow + overlap
+# --------------------------------------------------------------------------------------
+
+
+def _clause_script() -> Any:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        yield _mt_token("Xin chào ", "Xin chào ")
+        yield _mt_token("", "Xin chào các bạn, hôm nay trời đẹp.", is_final=True)
+
+    return script
+
+
+async def test_full_event_flow_contract_and_latency() -> None:
+    vad = FakeVad([_partial(1), _final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(
+            segment.segment_id,
+            "Hello team." if segment.is_final else "Hello",
+            is_final=segment.is_final,
+        )
+    )
+    mt = FakeMtClient(_clause_script())
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(
+        vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame(0), _frame(1)]
+    )
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    await _next_event(events, event_type=SidecarEventType.SESSION_STATE)
+    received = []
+    while True:
+        event = await _next_event(events, timeout=3.0)
+        received.append(event)
+        types_so_far = {item.event_type for item in received}
+        if {
+            SidecarEventType.FINAL_MT,
+            SidecarEventType.TTS_STATUS,
+        } <= types_so_far:
+            break
+
+    types = [event.event_type for event in received]
+    assert SidecarEventType.PARTIAL_ASR in types
+    assert SidecarEventType.FINAL_ASR in types
+    assert SidecarEventType.PARTIAL_MT in types
+    assert SidecarEventType.FINAL_MT in types
+    assert SidecarEventType.TTS_STATUS in types
+    sequences = [event.sequence for event in received]
+    assert sequences == sorted(sequences)
+    assert len(set(sequences)) == len(sequences)
+
+    final_mt = next(event for event in received if event.event_type == SidecarEventType.FINAL_MT)
+    assert final_mt.is_final is True
+    assert final_mt.source_text == "Hello team."
+    assert final_mt.translated_text == "Xin chào các bạn, hôm nay trời đẹp."
+    wire = json.loads(dump_camel_json(final_mt))
+    assert wire["eventType"] == "finalMt"
+    assert wire["translatedText"] == "Xin chào các bạn, hôm nay trời đẹp."
+    assert wire["utteranceId"] == "utt-1"
+
+    tts_status = next(
+        event for event in received if event.event_type == SidecarEventType.TTS_STATUS
+    )
+    assert tts_status.latency is not None
+    assert tts_status.latency.capture_ms == 32.0
+    assert tts_status.latency.asr_ms == 120.0
+    assert tts_status.latency.mt_ttft_ms == 40.0
+    assert tts_status.latency.tts_ttfa_ms == 25.0
+    assert tts_status.latency.total_ttfa_ms > 0.0
+    assert orchestrator.stats().last_total_ttfa_ms == tts_status.latency.total_ttfa_ms
+    assert harness.playback is not None and len(harness.playback.enqueued) == 1
+
+    assert harness.ducker is not None
+    harness.ducker.emit(_ducking_stats(is_ducked=True))
+    ducking = await _next_event(events, event_type=SidecarEventType.DUCKING_STATE)
+    assert ducking.ducking_active is True
+
+    history = orchestrator.get_transcript_history()
+    assert len(history) == 1
+    assert history[0].utterance_id == "utt-1"
+    assert history[0].source_text == "Hello team."
+    assert history[0].translated_text == "Xin chào các bạn, hôm nay trời đẹp."
+    assert history[0].started_at.tzinfo is not None
+    orchestrator.clear_transcript_history()
+    assert orchestrator.get_transcript_history() == []
+
+    await orchestrator.stop_session()
+
+
+async def test_tts_starts_before_mt_final_token() -> None:
+    order: list[str] = []
+    gate = asyncio.Event()
+
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        yield _mt_token("Xin chào các bạn, ", "Xin chào các bạn, ")
+        await asyncio.wait_for(gate.wait(), timeout=2.0)
+        order.append("mt.final")
+        yield _mt_token("", "Xin chào các bạn, hôm nay trời đẹp.", is_final=True)
+
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(segment.segment_id, "Hello everyone.", is_final=True)
+    )
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter(order=order, gate=gate)
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        await _next_event(events, event_type=SidecarEventType.FINAL_MT)
+        await _next_event(events, event_type=SidecarEventType.TTS_STATUS)
+        assert "tts" in order and "mt.final" in order
+        assert order.index("tts") < order.index("mt.final")
+        assert tts.calls[0][0] == "Xin chào các bạn,"
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_same_language_auto_skips_mt_and_tts() -> None:
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(
+            segment.segment_id, "Good morning.", is_final=True, language="en"
+        )
+    )
+    mt = FakeMtClient(_clause_script())
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config(source_lang=AUTO, target_lang=EN))
+    try:
+        final_mt = await _next_event(events, event_type=SidecarEventType.FINAL_MT)
+        assert final_mt.source_lang is EN
+        assert final_mt.translated_text == "Good morning."
+        assert mt.calls == []
+        assert tts.calls == []
+        history = orchestrator.get_transcript_history()
+        assert len(history) == 1 and history[0].translated_text == "Good morning."
+    finally:
+        await orchestrator.stop_session()
+
+
+# --------------------------------------------------------------------------------------
+# Backpressure
+# --------------------------------------------------------------------------------------
+
+
+async def test_asr_queue_drops_partial_and_preserves_final() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    orchestrator._asr_queue = asyncio.Queue(maxsize=2)
+    orchestrator._enqueue_asr(_segment(1, is_final=True))
+    orchestrator._enqueue_asr(_segment(2, is_final=True))
+    orchestrator._enqueue_asr(_segment(3, is_final=False))
+    stats = orchestrator.stats()
+    assert stats.dropped_partials == 1
+    assert stats.dropped_finals == 0
+
+    orchestrator._enqueue_asr(_segment(4, is_final=True))
+    stats = orchestrator.stats()
+    assert stats.dropped_partials == 1
+    assert stats.dropped_finals == 1
+    remaining = [orchestrator._asr_queue.get_nowait() for _ in range(2)]
+    assert [segment.segment_id for segment in remaining] == [2, 4]
+    assert all(segment.is_final for segment in remaining)
+
+
+async def test_asr_final_evicts_stale_partial() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    orchestrator._asr_queue = asyncio.Queue(maxsize=2)
+    orchestrator._enqueue_asr(_segment(1, is_final=False))
+    orchestrator._enqueue_asr(_segment(1, is_final=True))
+    orchestrator._enqueue_asr(_segment(2, is_final=True))
+
+    stats = orchestrator.stats()
+    assert stats.dropped_partials == 1
+    assert stats.dropped_finals == 0
+    remaining = [orchestrator._asr_queue.get_nowait() for _ in range(2)]
+    assert [segment.segment_id for segment in remaining] == [1, 2]
+    assert all(segment.is_final for segment in remaining)
+
+
+async def test_mt_queue_drops_oldest_utterance() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    orchestrator._mt_queue = asyncio.Queue(maxsize=2)
+    for segment_id in (1, 2, 3):
+        orchestrator._enqueue_mt(_asr_event(segment_id, f"line {segment_id}", is_final=True))
+
+    assert orchestrator.stats().dropped_mt_utterances == 1
+    remaining = [orchestrator._mt_queue.get_nowait() for _ in range(2)]
+    assert [event.segment_id for event in remaining] == [2, 3]
+
+
+async def test_slow_subscriber_never_blocks_pipeline() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(
+        vad=vad, asr=asr, mt=mt, tts=tts, subscriber_queue_maxsize=2
+    )
+    queue = orchestrator.subscribe_events()
+
+    for _ in range(5):
+        orchestrator._emit(SidecarEventType.TELEMETRY)
+
+    assert queue.qsize() == 2
+    assert orchestrator.stats().dropped_subscriber_events == 3
+    first = queue.get_nowait()
+    second = queue.get_nowait()
+    assert (first.sequence, second.sequence) == (4, 5)
+    orchestrator.unsubscribe_events(queue)
+    orchestrator._emit(SidecarEventType.TELEMETRY)
+    assert orchestrator.stats().dropped_subscriber_events == 3
+
+
+# --------------------------------------------------------------------------------------
+# Shield, cancellation and hot config
+# --------------------------------------------------------------------------------------
+
+
+async def test_hallucination_shield_none_calls_neither_mt_nor_tts() -> None:
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(lambda segment: None)
+    mt = FakeMtClient(_clause_script())
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        await _wait_until(lambda: len(asr.calls) == 1)
+        await asyncio.sleep(0.05)
+        assert mt.calls == []
+        assert tts.calls == []
+        assert orchestrator.stats().utterances_completed == 0
+        assert orchestrator.stats().state is SessionState.RUNNING
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_barge_in_cancels_turn_and_session_keeps_working() -> None:
+    call_count = 0
+
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            yield _mt_token("Xin chào các bạn, ", "Xin chào các bạn, ")
+            await asyncio.Event().wait()
+            return
+        yield _mt_token("Câu hai, ", "Câu hai, ")
+        yield _mt_token("", "Câu hai, xong.", is_final=True)
+
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(
+            segment.segment_id,
+            f"utterance {segment.segment_id}",
+            is_final=True,
+        )
+    )
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        await _next_event(events, event_type=SidecarEventType.PARTIAL_MT)
+        await orchestrator.cancel_current_utterance()
+        await _wait_until(lambda: orchestrator.stats().cancellations == 1)
+        assert orchestrator._tts_queue is not None
+        assert orchestrator._tts_queue.qsize() == 0
+        assert harness.playback is not None and harness.playback.flush_calls >= 1
+        assert orchestrator.stats().state is SessionState.RUNNING
+
+        assert harness.ring is not None
+        harness.ring.frames.append(_frame(1))
+        vad.decisions.append(_final(2))
+        final_mt = await _next_event(
+            events,
+            event_type=SidecarEventType.FINAL_MT,
+            predicate=lambda event: event.utterance_id == "utt-2",
+        )
+        assert final_mt.translated_text == "Câu hai, xong."
+        history = orchestrator.get_transcript_history()
+        assert history[-1].source_text == "utterance 2"
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_update_config_applies_hot_and_validates_source_mode() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(_config())
+    try:
+        updated = _config(
+            source_lang=EN,
+            target_lang=ZH,
+            speed_mode=SpeedMode.BALANCED,
+            auto_ducking_enabled=False,
+            ducking_level=0.5,
+            adaptive_speed_enabled=False,
+        )
+        status = await orchestrator.update_config(updated)
+        assert status.config.target_lang is ZH
+        assert vad.mode is SpeedMode.BALANCED
+        assert asr.source_lang is EN
+        assert harness.playback is not None and harness.playback.adaptive_speed is False
+        assert harness.ducker is not None
+        assert harness.ducker.enabled is False
+        assert harness.ducker.level == 0.5
+
+        with pytest.raises(ValueError, match="source_mode"):
+            await orchestrator.update_config(_config(source_mode=AudioSourceMode.BROWSER_TAB))
+        assert orchestrator.session_status().config.source_mode is AudioSourceMode.MICROPHONE
+    finally:
+        await orchestrator.stop_session()
+
+    with pytest.raises(RuntimeError, match="No active session"):
+        await orchestrator.update_config(_config())
+
+
+async def test_update_config_rejects_process_pid_change_while_capturing() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(
+        _config(source_mode=AudioSourceMode.PROCESS_LOOPBACK, target_process_pid=4242)
+    )
+    try:
+        with pytest.raises(ValueError, match="target_process_pid"):
+            await orchestrator.update_config(
+                _config(source_mode=AudioSourceMode.PROCESS_LOOPBACK, target_process_pid=4343)
+            )
+        status = await orchestrator.update_config(
+            _config(
+                source_mode=AudioSourceMode.PROCESS_LOOPBACK,
+                target_process_pid=4242,
+                ducking_level=0.4,
+            )
+        )
+        assert status.config.target_process_pid == 4242
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_set_glossary_syncs_asr_and_mt_formatter() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    entry = GlossaryEntryDto(
+        source_term="zero-shot",
+        target_term="không cần huấn luyện",
+        source_lang=EN,
+        target_lang=VI,
+    )
+    applied = orchestrator.set_glossary([entry])
+
+    assert applied == [entry]
+    assert asr.glossary == [entry]
+    assert orchestrator.get_glossary() == [entry]
+
+
+async def test_ingest_browser_pcm16_only_in_browser_mode() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    assert orchestrator.ingest_browser_pcm16(b"\x00" * 8) == 0
+
+    await orchestrator.start_session(_config(source_mode=AudioSourceMode.BROWSER_TAB))
+    try:
+        assert orchestrator.ingest_browser_pcm16(b"\x00" * 8) == 4
+        assert harness.capture is not None and harness.capture.ingested == [b"\x00" * 8]
+    finally:
+        await orchestrator.stop_session()
+
+    assert orchestrator.ingest_browser_pcm16(b"\x00" * 8) == 0
+
+    await orchestrator.start_session(_config(source_mode=AudioSourceMode.MICROPHONE))
+    try:
+        assert orchestrator.ingest_browser_pcm16(b"\x00" * 8) == 0
+    finally:
+        await orchestrator.stop_session()
+
+
+# --------------------------------------------------------------------------------------
+# Errors and idle status
+# --------------------------------------------------------------------------------------
+
+
+async def test_mt_failure_emits_error_and_keeps_session_running() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        raise MtTranslationError("llama-server HTTP 500")
+        yield _mt_token("", "", is_final=True)  # pragma: no cover - generator shape
+
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(segment.segment_id, "Hello again.", is_final=True)
+    )
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        error = await _next_event(events, event_type=SidecarEventType.ERROR)
+        assert "llama-server HTTP 500" in (error.error_message or "")
+        assert orchestrator.stats().errors == 1
+        assert orchestrator.stats().state is SessionState.RUNNING
+        assert tts.calls == []
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_tts_failure_emits_error_and_keeps_session_running() -> None:
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(segment.segment_id, "Hello again.", is_final=True)
+    )
+    mt = FakeMtClient(_clause_script())
+    tts = FakeTtsRouter()
+    tts.failure = TtsSynthesisError("voice missing")
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        error = await _next_event(events, event_type=SidecarEventType.ERROR)
+        assert "voice missing" in (error.error_message or "")
+        assert orchestrator.stats().errors >= 1
+        assert orchestrator.stats().state is SessionState.RUNNING
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_session_status_and_stats_before_first_start() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    status = orchestrator.session_status()
+    assert status.state is SessionState.IDLE
+    assert status.session_id == ""
+    assert status.started_at.tzinfo is not None
+    assert status.config.source_lang is not status.config.target_lang
+
+    stats = orchestrator.stats()
+    assert isinstance(stats, OrchestratorStats)
+    assert stats.state is SessionState.IDLE
+    assert stats.session_id is None
+    assert stats.utterances_completed == 0
+    assert stats.dropped_subscriber_events == 0
+    assert stats.last_total_ttfa_ms == 0.0
+
+
+async def test_async_context_manager_stops_session() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    async with orchestrator as active:
+        await active.start_session(_config())
+    assert orchestrator.session_status().state is SessionState.IDLE
+    assert harness.ducker is not None and harness.ducker.stop_calls == 1
