@@ -789,3 +789,42 @@ ext_actor sang NEON.
 - **Việc vừa làm:** Nghiệm thu `P4-T03` (đọc `P4_T03_REPORT.md` + `backend/app/api/{websockets,__init__}.py` + `backend/app/main.py` + kiểm chứng độc lập `python -m pytest` 21/21 PASS trong 5.74 s, `ruff --config` 0 lỗi, import-safe `0.0 MB` VRAM / 0 `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 4 (`20 / 26` tasks — `76.9%`)**. Toàn bộ tầng Python AI Engine Sidecar (`127.0.0.1:8001`) đã hoàn thiện 100%.
 - **Files đã chạm:** `.ai-ops/reviews/P4_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P4-T03` kèm mốc **`milestone/phase-4`** và mở **Phase 5 — C# .NET 8.0 Blazor Interactive Server (`P5-T01`)**.
+
+
+### [2026-12-13 15:04] [GEMINI-NEON] [P4-T03] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P4-T03` kèm thẻ mốc **`milestone/phase-4`** tại commit `c6bc97a` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `527f7ad..c6bc97a`).
+- **Save Point Tag:** `savepoint/P4-T03` (`milestone/phase-4`)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **Phase 4 hoàn tất 100%** (`20 / 26` tasks — `76.9%`); toàn bộ Python AI Engine Sidecar (`127.0.0.1:8001`) sẵn sàng.
+
+
+### [2026-12-13 15:05] [GEMINI-NEON] [P5-T01] [NEON-ASSIGN]
+- **Việc vừa làm:** Khởi động **Phase 5 — C# .NET 8.0 Blazor Interactive Server Web Cockpit (`http://localhost:5000`)** bằng Work Order **`Standard`** `tasks/P5_T01.md`: tạo project `web/V2VInterpreter.Web` (`net8.0`, SDK `8.0.428` qua `web/global.json`, thêm vào `V2VInterpreter.sln`), xây dựng `SidecarOptions`, `ISidecarApiClient`/`SidecarApiClient` (đủ 11 frozen `camelCase` REST endpoints + `ExportTranscriptAsync` + `SidecarApiException`), `ISidecarEventStreamClient`/`SidecarEventStreamClient` (`ClientWebSocket` `/ws/events`, multi-frame, auto-reconnect backoff, `IAsyncDisposable` scoped per circuit), khung giao diện tiếng Việt **Companion Shell** (`Home.razor` + `wwwroot/app.css` 100% offline không Node.js/CDN), và 15–20 xUnit tests (`SidecarClientTests.cs`).
+- **Files đã chạm:** `.ai-ops/tasks/P5_T01.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P5-T01` (`Standard`); nhắc người dùng gõ `/new` trong OpenCode vì vừa qua ranh giới Phase 4 → Phase 5.
+
+
+### [2026-12-13 15:20] [DEEPSEEK-V4.1-FLASH] [P5-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Đã đọc `STATE.json`, `RESUME_CONTEXT.md`, `CONSTITUTION.md`, `MEMORY.md`, 20 dòng cuối `PROGRESS_LOG.md`, Work Order `P5_T01.md` và toàn bộ `V2VInterpreter.Contracts`. Kế hoạch: tạo `web/V2VInterpreter.Web` (Blazor Interactive Server `net8.0`, `http://localhost:5000`), `SidecarOptions` + `SidecarApiClient` (11 REST) + `SidecarEventStreamClient` (`/ws/events`, reconnect backoff, `IAsyncDisposable`), Companion Shell tiếng Việt + 20 xUnit tests.
+- **Files đã chạm:** `.ai-ops/PROGRESS_LOG.md` (Chưa chạm mã nguồn)
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: 0.00 GB | Latency: n/a
+
+
+### [2026-12-13 15:12] [DEEPSEEK-V4.1-FLASH] [P5-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất project `web/V2VInterpreter.Web` (Blazor Interactive Server `net8.0`) + `SidecarOptions`, `SidecarApiClient` (11 REST), `SidecarEventStreamClient` (`/ws/events`, multi-frame, backoff, `IAsyncDisposable`) + Companion Shell tiếng Việt responsive. `dotnet build -warnaserror`: 0 warning/0 error; `dotnet test`: 87/87 PASS (67 cũ + 20 mới); smoke `http://localhost:5000` → HTTP 200 HTML tiếng Việt, 0 process sót.
+- **Files đã chạm:** `web/V2VInterpreter.sln`, `web/V2VInterpreter.Web/**` (20 tệp), `web/V2VInterpreter.Tests/{V2VInterpreter.Tests.csproj,SidecarClientTests.cs}`
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 87/87 pass | Peak VRAM: 0.00 GB (web tier, delta 0 MB) | Latency: HTTP 200 < 1 s; WebApp RAM 70.0 MB
+
+
+### [2026-12-13 15:14] [DEEPSEEK-V4.1-FLASH] [P5-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P5_T01_REPORT.md` với đủ output thật (build/test/smoke/git + placeholder scan) và metrics; chuyển cờ `next_actor` sang `NEON`.
+- **Files đã chạm:** `.ai-ops/reports/P5_T01_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json` (`next_actor`)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — READY_FOR_REVIEW
+- **Chỉ số nhanh:** Tests: 87/87 pass | Peak VRAM: 0.00 GB | Latency: HTTP 200 / build 0.81 s / test 0.60 s
+
+
+### [2026-12-13 15:20] [GEMINI-NEON] [P5-T01] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P5-T01` (đọc `P5_T01_REPORT.md` + `Program.cs`, `SidecarOptions.cs`, `SidecarApiClient.cs`, `SidecarEventStreamClient.cs`, `Home.razor`, `App.razor`, `appsettings.json`, `launchSettings.json` + kiểm chứng độc lập `dotnet --version` `8.0.428`, `dotnet build --configuration Release -warnaserror` 0 lỗi/0 cảnh báo trong 0.72 s, `dotnet test --configuration Release` 87/87 PASS trong 130 ms, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`21 / 26` tasks — `80.8%`**).
+- **Files đã chạm:** `.ai-ops/reviews/P5_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P5-T01` và giao **`P5-T02`** (`Standard`).

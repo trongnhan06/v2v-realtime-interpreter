@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\V2VInterpreter.Contracts\V2VInterpreter.Contracts.csproj" />
+    <ProjectReference Include="..\V2VInterpreter.Web\V2VInterpreter.Web.csproj" />
   </ItemGroup>
 
 </Project>

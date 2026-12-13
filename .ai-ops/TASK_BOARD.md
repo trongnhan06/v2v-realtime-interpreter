@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `20 / 26` tasks completed (`76.9%`) — Phase 0, 1, 2, 3 & 4 DONE, opening Phase 5 (`0/3`)
+> **Progress:** `21 / 26` tasks completed (`80.8%`) — Phase 0–4 DONE, Phase 5 in progress (`1/3`)
 
 ---
 
@@ -65,7 +65,7 @@
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
-| `P5-T01` | C# .NET 8.0 Blazor Interactive Server App (`web/V2VInterpreter.Web`), Sidecar REST/WS Client (`IAsyncDisposable`) & Companion Shell | `Standard` | `TODO` | 0 | — | Compact sidebar-friendly Blazor cockpit, `dotnet build` 0 errors |
+| `P5-T01` | C# .NET 8.0 Blazor Interactive Server App (`web/V2VInterpreter.Web`), Sidecar REST/WS Client (`IAsyncDisposable`) & Companion Shell | `Standard` | `DONE` | 1 | `savepoint/P5-T01` | Approved; `net8.0` (`8.0.428`), 11 REST + `/ws/events` `IAsyncDisposable`, Companion Shell, `dotnet build -warnaserror` 0 warn/err, 87/87 xUnit PASS |
 | `P5-T02` | Blazor JS Interop Browser Tab Capture (`getDisplayMedia` + `AudioWorklet` 16kHz) & Session Control Panel | `Standard` | `TODO` | 0 | — | 1 minimal JS Interop pair streaming PCM to `:8001/ws/audio-in` + Source/Device/Process/Language/Mode UI |
 | `P5-T03` | Live SignalR Bilingual Subtitle Stream, Live Glossary Drawer, Ducking Slider, Telemetry Strip & Export UI + `dotnet test` | `Standard` | `TODO` | 0 | — | Full realtime SignalR UI + xUnit service/UI tests (`dotnet test` 100% PASS) |
 

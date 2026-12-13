@@ -1,0 +1,290 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@inject ISidecarApiClient Api
+@inject ISidecarEventStreamClient EventStream
+@inject ILogger<Home> Logger
+
+<PageTitle>Phiên Dịch Realtime</PageTitle>
+
+<header class="app-header">
+    <div class="brand">
+        <h1>Phiên Dịch Realtime</h1>
+        <p class="brand-sub">Tai nghe cá nhân · VI ↔ EN ↔ ZH · Localhost</p>
+    </div>
+    <div class="header-actions">
+        <span class="@ConnectionBadgeClass" role="status">@ConnectionLabel</span>
+        <button type="button" class="refresh-button" @onclick="RefreshHealthAsync" disabled="@_isChecking">
+            @(_isChecking ? "Đang kiểm tra..." : "Kiểm tra lại")
+        </button>
+    </div>
+</header>
+
+@if (_healthError is not null)
+{
+    <p class="offline-banner">
+        @_healthError
+    </p>
+}
+
+<section class="telemetry-strip" aria-label="Thông số phần cứng trực tiếp">
+    @if (ActiveTelemetry is { } telemetry)
+    {
+        <div class="metric">
+            <span class="metric-label">VRAM</span>
+            <span class="metric-value">@F0(telemetry.VramUsedMb) / @F0(telemetry.VramBudgetMb) MB</span>
+        </div>
+        <div class="metric">
+            <span class="metric-label">CPU</span>
+            <span class="metric-value">@F0(telemetry.CpuPercent)%</span>
+        </div>
+        <div class="metric">
+            <span class="metric-label">RAM</span>
+            <span class="metric-value">@F1(telemetry.RamUsedGb) / @F1(telemetry.RamTotalGb) GB</span>
+        </div>
+    }
+    else
+    {
+        <div class="metric metric-empty">
+            <span class="metric-label">Telemetry</span>
+            <span class="metric-value">Đang chờ số liệu từ Sidecar</span>
+        </div>
+    }
+    <div class="metric">
+        <span class="metric-label">llama-server</span>
+        <span class="metric-value">@LlamaLabel</span>
+    </div>
+    <div class="metric">
+        <span class="metric-label">Phiên</span>
+        <span class="metric-value">@SessionLabel</span>
+    </div>
+</section>
+
+<main class="workspace">
+    <section class="panel panel-controls" aria-label="Bảng điều khiển phiên và nguồn âm thanh">
+        <h2>Phiên &amp; Nguồn âm thanh</h2>
+        <p class="panel-hint">Cấu hình nguồn thu, cặp ngôn ngữ và tốc độ xử lý sẽ được kích hoạt ở bước <strong>P5-T02</strong>.</p>
+        <ul class="capability-list">
+            <li>Nguồn thu: Process Loopback · Tab trình duyệt · Micro</li>
+            <li>Cặp ngôn ngữ: VI ↔ EN ↔ ZH (tự nhận diện nguồn)</li>
+            <li>Tốc độ: Ultra-Fast (mục tiêu TTFA &lt; 1 giây)</li>
+            <li>Tự động giảm âm lượng ứng dụng đang họp</li>
+        </ul>
+        <p class="panel-footnote">Sidecar: <code>127.0.0.1:8001</code> · Giao thức: REST + WebSocket</p>
+    </section>
+
+    <section class="panel panel-subtitles" aria-label="Phụ đề song ngữ trực tiếp và từ điển chuyên ngành">
+        <div class="panel-heading">
+            <h2>Phụ đề song ngữ trực tiếp</h2>
+            <span class="stream-badge">@StreamLabel</span>
+        </div>
+
+        @if (_lastEvent is not null && HasSubtitle(_lastEvent))
+        {
+            <div class="subtitle-block">
+                <div class="subtitle-row">
+                    <span class="lang-tag">@LanguageLabel(_lastEvent.SourceLang)</span>
+                    <p class="subtitle-source">@_lastEvent.SourceText</p>
+                </div>
+                <div class="subtitle-row">
+                    <span class="lang-tag lang-tag-target">@LanguageLabel(_lastEvent.TargetLang)</span>
+                    <p class="subtitle-target">@_lastEvent.TranslatedText</p>
+                </div>
+                @if (_lastEvent.Latency is { } latency)
+                {
+                    <p class="latency-line">
+                        TTFA: @F0(latency.TotalTtfaMs) ms · ASR @F0(latency.AsrMs) ms · MT @F0(latency.MtTtftMs) ms · TTS @F0(latency.TtsTtfaMs) ms
+                    </p>
+                }
+            </div>
+        }
+        else
+        {
+            <p class="empty-hint">
+                Chưa có phụ đề. Khung này hiển thị bản dịch trực tiếp ngay khi pipeline AI Engine được kích hoạt.
+            </p>
+        }
+
+        <div class="glossary-slot">
+            <h3>Từ điển chuyên ngành</h3>
+            <p class="panel-hint">Quản lý thuật ngữ sống sẽ được kích hoạt ở bước <strong>P5-T03</strong>.</p>
+        </div>
+    </section>
+</main>
+
+@code {
+    private HealthResponse? _health;
+    private TelemetrySnapshotDto? _telemetry;
+    private SidecarEventDto? _lastEvent;
+    private SidecarConnectionState _streamState = SidecarConnectionState.Disconnected;
+    private string? _healthError;
+    private bool _isChecking;
+    private bool _disposed;
+
+    private TelemetrySnapshotDto? ActiveTelemetry => _telemetry ?? _health?.Telemetry;
+
+    private string ConnectionLabel => _streamState switch
+    {
+        SidecarConnectionState.Connected => "Đã kết nối Sidecar",
+        SidecarConnectionState.Connecting => "Đang kết nối...",
+        SidecarConnectionState.Reconnecting => "Đang kết nối lại...",
+        SidecarConnectionState.Disposed => "Đã đóng kết nối",
+        _ => "Sidecar chưa sẵn sàng",
+    };
+
+    private string ConnectionBadgeClass => _streamState switch
+    {
+        SidecarConnectionState.Connected => "badge badge-ok",
+        SidecarConnectionState.Connecting or SidecarConnectionState.Reconnecting => "badge badge-warn",
+        _ => "badge badge-bad",
+    };
+
+    private string StreamLabel => _streamState switch
+    {
+        SidecarConnectionState.Connected => "Luồng sự kiện: trực tiếp",
+        SidecarConnectionState.Connecting => "Luồng sự kiện: đang mở",
+        SidecarConnectionState.Reconnecting => "Luồng sự kiện: đang nối lại",
+        SidecarConnectionState.Disposed => "Luồng sự kiện: đã đóng",
+        _ => "Luồng sự kiện: ngoại tuyến",
+    };
+
+    private string LlamaLabel => _health is null
+        ? "Chưa rõ"
+        : _health.LlamaServerReady ? "Sẵn sàng" : "Chưa sẵn sàng";
+
+    private string SessionLabel => SessionStateLabel(_health?.SessionState ?? SessionState.Idle);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _streamState = EventStream.State;
+        EventStream.EventReceived += OnSidecarEvent;
+        EventStream.ConnectionStateChanged += OnConnectionStateChanged;
+
+        await RefreshHealthAsync();
+
+        try
+        {
+            await EventStream.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Không khởi động được luồng sự kiện Sidecar.");
+        }
+
+        if (!_disposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshHealthAsync()
+    {
+        _isChecking = true;
+        try
+        {
+            _health = await Api.GetHealthAsync();
+            _telemetry = _health.Telemetry;
+            _healthError = null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or SidecarApiException)
+        {
+            _health = null;
+            _healthError = "Sidecar chưa sẵn sàng — hãy bật AI Engine tại 127.0.0.1:8001 rồi bấm Kiểm tra lại.";
+            Logger.LogInformation(ex, "Kiểm tra sức khoẻ Sidecar thất bại.");
+        }
+        finally
+        {
+            _isChecking = false;
+            if (!_disposed)
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    private void OnSidecarEvent(SidecarEventDto sidecarEvent)
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _lastEvent = sidecarEvent;
+            if (sidecarEvent.Telemetry is not null)
+            {
+                _telemetry = sidecarEvent.Telemetry;
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private void OnConnectionStateChanged(SidecarConnectionState state)
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _streamState = state;
+            StateHasChanged();
+        });
+    }
+
+    private static bool HasSubtitle(SidecarEventDto sidecarEvent)
+        => !string.IsNullOrWhiteSpace(sidecarEvent.SourceText)
+           || !string.IsNullOrWhiteSpace(sidecarEvent.TranslatedText);
+
+    private static string LanguageLabel(LanguageCode? language) => language switch
+    {
+        LanguageCode.Vi => "VI",
+        LanguageCode.En => "EN",
+        LanguageCode.Zh => "ZH",
+        LanguageCode.Auto => "AUTO",
+        _ => "—",
+    };
+
+    private static string SessionStateLabel(SessionState state) => state switch
+    {
+        SessionState.Idle => "Chờ",
+        SessionState.Starting => "Đang khởi động",
+        SessionState.Running => "Đang chạy",
+        SessionState.Stopping => "Đang dừng",
+        SessionState.Error => "Lỗi",
+        _ => "Chờ",
+    };
+
+    private static string F0(double value) => value.ToString("0", CultureInfo.InvariantCulture);
+
+    private static string F1(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        EventStream.EventReceived -= OnSidecarEvent;
+        EventStream.ConnectionStateChanged -= OnConnectionStateChanged;
+
+        try
+        {
+            await EventStream.StopAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "Đóng luồng sự kiện Sidecar không hoàn tất sạch.");
+        }
+    }
+}
