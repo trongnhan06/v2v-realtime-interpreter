@@ -494,3 +494,40 @@
 - **Việc vừa làm:** Nghiệm thu `P2-T04` (đọc `P2_T04_REPORT.md` + `backend/app/audio/{ducking,__init__}.py` + kiểm chứng độc lập `python -m pytest` 20/20 PASS trong 2.19 s gồm live COM probes & tích hợp `HeadphoneOutputEngine → AutoDuckingController`, regression Phase 2 + Core 148/148 PASS trong 5.70 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 2 (`12 / 26` tasks — `46.2%`)**.
 - **Files đã chạm:** `.ai-ops/reviews/P2_T04_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P2-T04` kèm mốc **`milestone/phase-2`** và mở **Phase 3 (`P3-T01`)**.
+
+
+### [2026-12-13 12:27] [GEMINI-NEON] [P2-T04] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P2-T04` kèm thẻ mốc **`milestone/phase-2`** tại commit `5449a55` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `d27b549..5449a55`).
+- **Save Point Tag:** `savepoint/P2-T04` (`milestone/phase-2`)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — **Phase 2 hoàn tất 100%** (`12 / 26` tasks — `46.2%`).
+
+
+### [2026-12-13 12:28] [GEMINI-NEON] [P3-T01] [NEON-ASSIGN]
+- **Việc vừa làm:** Khởi động **Phase 3 — Streaming AI Pipeline Modules** bằng Work Order **`Standard`** `tasks/P3_T01.md`: xây dựng `backend/app/pipeline/vad.py` (`SileroStreamingVadScorer` stateful LSTM `(h, c, context)` trên `CPUExecutionProvider` 0 MB VRAM + `DualModeVadEndpointing` hỗ trợ đổi nóng `ULTRA_FAST` 320 ms vs `BALANCED` 640 ms, `pre_speech` 256 ms, phát `partial_segment` mỗi 480 ms và chặn 5/5 clip stress Golden). Đã inspect trực tiếp `SileroVADModel` và nhúng chữ ký tensor ONNX chính xác vào Work Order.
+- **Files đã chạm:** `.ai-ops/tasks/P3_T01.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P3-T01` (`Standard`); nhắc người dùng gõ `/new` trong OpenCode vì vừa qua ranh giới Phase 2 → Phase 3.
+
+
+### [2026-12-13 12:31] [DEEPSEEK-V4.1-FLASH] [P3-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp `STATE.json` (`next_actor=DEEPSEEK`), `RESUME_CONTEXT.md`, `CONSTITUTION.md`, `MEMORY.md`, 20 dòng cuối log và `tasks/P3_T01.md`; xác nhận `.venv` Python 3.12.10 + `SileroVADModel` CPU ONNX sẵn sàng. Kế hoạch: `backend/app/pipeline/vad.py` (stateful Silero scorer + dual-mode endpointing) + `tests/test_pipeline_vad.py`.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: 0.00 GB | Latency: n/a
+
+### [2026-12-13 12:41] [DEEPSEEK-V4.1-FLASH] [P3-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `SileroStreamingVadScorer` (frame 512 mẫu, giữ `(h,c,context)`, assert CPU-only) + `DualModeVadEndpointing` (pre-speech 8 khung, hysteresis 0.50/0.35, partial 15 khung, silence 10/20 khung, max 125/250 khung, hot switch, flush/reset/stats) + `pipeline/__init__.py` + 26 test items; parity batch vs streaming đạt `0.0`, `0.0847 ms/khung`.
+- **Files đã chạm:** `backend/app/pipeline/vad.py`, `backend/app/pipeline/__init__.py`, `tests/test_pipeline_vad.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 26/26 pass (+111 regression) | Peak VRAM: +0.00 MB | Latency: 0.0847 ms/khung 32 ms
+
+### [2026-12-13 12:46] [DEEPSEEK-V4.1-FLASH] [P3-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P3_T01_REPORT.md` (Attempt 1): VAD streaming CPU 0 MB VRAM, parity `0.0`, ULTRA_FAST/BALANCED commit lệch đúng 320 ms, pre-speech 256 ms bảo toàn, partial 480 ms, cắt cứng 4 s/8 s, 5/5 stress clip 0 segment ở cả 2 chế độ; chuyển cờ sang Gemini Neon.
+- **Files đã chạm:** `backend/app/pipeline/{__init__,vad}.py`, `tests/test_pipeline_vad.py`, `.ai-ops/reports/P3_T01_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — 0 deviation, 0 blocker
+- **Chỉ số nhanh:** Tests: 26/26 new + 111/111 regression pass | Peak VRAM: +0.00 MB | Latency: 0.0847 ms/khung | Chuẩn bị chuyển quyền nghiệm thu sang Gemini Neon
+
+
+### [2026-12-13 12:49] [GEMINI-NEON] [P3-T01] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P3-T01` (đọc `P3_T01_REPORT.md` + `backend/app/pipeline/{__init__,vad}.py` + kiểm chứng độc lập `python -m pytest` 26/26 PASS trong 2.10 s, regression 111/111 PASS trong 4.34 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`13 / 26` tasks — đúng `50.0%` dự án!**). Streaming Silero VAD khớp tuyệt đối batch (`max_abs_diff = 0.0`), `0.0847 ms`/frame CPU (`0 MB` VRAM), chặn sạch 5/5 clip stress Golden ở cả hai chế độ.
+- **Files đã chạm:** `.ai-ops/reviews/P3_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P3-T01` và giao **`P3-T02`** (`Deep-Focus`).
