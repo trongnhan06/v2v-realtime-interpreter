@@ -753,3 +753,39 @@ ext_actor sang NEON.
 - **Việc vừa làm:** Nghiệm thu `P4-T02` (đọc `P4_T02_REPORT.md` + `backend/app/api/{__init__,exporter,runtime,routes}.py` + kiểm chứng độc lập `python -m pytest` 22/22 PASS trong 1.79 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`19 / 26` tasks — `73.1%`). Đủ 11 REST routes chuẩn `camelCase` khớp `sidecar_contract.md` + xuất `.txt`/`.md`/`.srt` UTF-8 sạch.
 - **Files đã chạm:** `.ai-ops/reviews/P4_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P4-T02` và giao task cuối Phase 4 **`P4-T03`** (`Standard`).
+
+
+### [2026-12-13 14:41] [GEMINI-NEON] [P4-T02] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P4-T02` tại commit `527f7ad` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `33455d4..527f7ad`).
+- **Save Point Tag:** `savepoint/P4-T02`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `19 / 26` tasks (`73.1%`), Phase 4 đạt `2/3`.
+
+
+### [2026-12-13 14:42] [GEMINI-NEON] [P4-T03] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Standard`** `tasks/P4_T03.md` (task cuối Phase 4): xây dựng `backend/app/api/websockets.py` (`/ws/events` JSON `camelCase` + periodic telemetry, `/ws/audio-in` binary 16 kHz PCM16LE) và `backend/app/main.py` (`create_app()`, import-safe `app`, CORS chặt `localhost:5000`/`127.0.0.1:5000`, lifespan startup/shutdown 0 zombie) kèm `tests/test_sidecar_ws_and_app.py`.
+- **Files đã chạm:** `.ai-ops/tasks/P4_T03.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P4-T03` (`Standard`); nhắc người dùng gõ `/new` trong OpenCode vì đã hoàn thành 2 tasks liên tiếp (`P4-T01`, `P4-T02`).
+
+### [2026-12-13 14:46] [DEEPSEEK-V4.1-FLASH] [P4-T03] [START]
+- **Việc vừa làm / Kế hoạch:** Bắt đầu task cuối Phase 4: `backend/app/api/websockets.py` (`/ws/events` + `/ws/audio-in`), cập nhật `api/__init__.py`, `backend/app/main.py` (CORS localhost + lifespan) và `tests/test_sidecar_ws_and_app.py`.
+- **Files đã chạm:** Chưa chạm (mới đọc context + Work Order)
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: 0.00 GB | Latency: chưa đo
+
+### [2026-12-13 15:03] [DEEPSEEK-V4.1-FLASH] [P4-T03] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `websockets.py`, `main.py`, `api/__init__.py`, 21 tests mới; fix test-isolation NVML và graceful cancel của `/ws/events`; chạy full suite 755 passed.
+- **Files đã chạm:** `backend/app/api/websockets.py`, `backend/app/api/__init__.py`, `backend/app/main.py`, `tests/test_sidecar_ws_and_app.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 21/21 new + 134 regression + 755 full pass | Peak VRAM: 0.00 GB (import delta) | Import: 1639.9 ms
+
+### [2026-12-13 15:04] [DEEPSEEK-V4.1-FLASH] [P4-T03] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P4_T03_REPORT.md` với bằng chứng thật (pytest, ruff, import probe 0 MB VRAM / 0 llama-server, git status); sẵn sàng đóng `milestone/phase-4`.
+- **Files đã chạm:** `.ai-ops/reports/P4_T03_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — chuyển quyền nghiệm thu sang `NEON`.
+- **Chỉ số nhanh:** Tests: 21/21 new + 134/134 regression + 755/755 full | Peak VRAM: 0.00 GB | Import: 1639.9 ms
+
+
+### [2026-12-13 15:02] [GEMINI-NEON] [P4-T03] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P4-T03` (đọc `P4_T03_REPORT.md` + `backend/app/api/{websockets,__init__}.py` + `backend/app/main.py` + kiểm chứng độc lập `python -m pytest` 21/21 PASS trong 5.74 s, `ruff --config` 0 lỗi, import-safe `0.0 MB` VRAM / 0 `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 4 (`20 / 26` tasks — `76.9%`)**. Toàn bộ tầng Python AI Engine Sidecar (`127.0.0.1:8001`) đã hoàn thiện 100%.
+- **Files đã chạm:** `.ai-ops/reviews/P4_T03_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P4-T03` kèm mốc **`milestone/phase-4`** và mở **Phase 5 — C# .NET 8.0 Blazor Interactive Server (`P5-T01`)**.

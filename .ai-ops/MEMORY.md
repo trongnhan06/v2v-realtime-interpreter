@@ -130,3 +130,16 @@
   - `context.py`: `SlidingContextManager` (3 turns / 600 chars), `MtGlossaryFormatter` (relevance-ranked live glossary), `StreamingClauseChunker` (`ADR-004` dual-mode VI/EN/ZH clause emitter).
   - `tts.py`: `CpuTtsRouter` (`0.0 MB` VRAM, `sherpa-onnx==1.13.4` pinned in `backend/requirements.txt`, Piper VI/EN/ZH `73–83 ms` + lazy `VieNeu-TTS v3 Nano` 24 kHz, `prewarm()`, `already_speed_adjusted=True`, `loaded_model_labels()`).
 - **Important Sandbox Testing Note:** On Windows inside Antigravity sandbox, `asyncio` `ProactorEventLoop` tests require `BypassSandbox: true` (outside sandbox they pass in seconds).
+
+
+
+---
+
+## 10. Phase 4 Python AI Engine Sidecar Summary (`milestone/phase-4`, `P4-T01`..`P4-T03`)
+
+- **Complete `backend/app/orchestrator/` & `backend/app/api/` + `backend/app/main.py` Stack (65 Phase-4 unit & integration tests PASS):**
+  - `orchestrator/pipeline_orchestrator.py`: 4-task overlapped async pipeline (`vad_capture_loop` → `asr_worker_loop` → `mt_worker_loop` ∥ `tts_worker_loop`), bounded queues, barge-in `cancel_current()`, thread-safe `call_soon_threadsafe` event fanout, crash-safe teardown.
+  - `api/routes.py`, `api/runtime.py`, `api/exporter.py`: All 11 frozen `camelCase` REST endpoints under `/api/*` (`health`, `audio/devices`, `audio/processes`, `session/status`, `session/start`, `session/stop`, `session/config`, `session/cancel`, `glossary` GET/PUT, `transcript/export?format=txt|md|srt` UTF-8 with BOM-safe `.txt`/`.md`/`.srt`), thread-safe `SidecarRuntime`.
+  - `api/websockets.py` & `main.py`: `WS /ws/events` (immediate initial `telemetry` + periodic telemetry + orchestrator `SidecarEventDto` fanout with slow-client drop-oldest isolation), `WS /ws/audio-in` (binary 1024-byte `16 kHz` mono PCM16LE ingress for `browserTab` mode), strict CORS allowing `http://localhost:5000` & `http://127.0.0.1:5000`, FastAPI `lifespan` guaranteed `runtime.shutdown()`, import-safe (`0 MB` VRAM delta on import).
+- **Sidecar Launch Command (for Phase 5–6):** `D:\BTL\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir D:\BTL\backend --host 127.0.0.1 --port 8001`
+- **Phase 5 .NET 8.0 Reminder:** Always run `dotnet` from `D:\BTL\web` (or targeting `D:\BTL\web\V2VInterpreter.sln`) so `web/global.json` pins SDK **`8.0.428`**; always format numbers with `CultureInfo.InvariantCulture` (workstation culture is `vi-VN` decimal comma); ZERO Node.js/React/Vite/TypeScript (`ADR-002`).
