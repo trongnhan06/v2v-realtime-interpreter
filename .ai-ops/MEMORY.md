@@ -89,3 +89,18 @@
     - `sherpa_piper_vi` (`vits-piper-vi_VN-vais1000-medium`): `67.4/69.4 ms` short TTFA, RTF `0.030`.
     - `vieneu_tts_vi` (`vieneu==3.8.7`, `v3nano`, 4-step ONNX CPU, 24 kHz `Minh Quân`, isolated in `models/tts/vieneu/runtime`): `148.3/151.4 ms` short TTFA, RTF `0.055`, exact `0.830` speed ratio at `1.2x`.
   - Both VI options will be evaluated in `P1-T05` E2E co-residency before final Phase 1 ADR lock-in.
+
+
+---
+
+## 7. Phase 1 Joint Co-Residency Proof & Model Lock-In (`P1-T05`, `ADR-004`)
+
+- **Locked Production Stack (`D:\BTL\.ai-ops\ADR\ADR-004-PHASE1-MODEL-LOCK-IN.md`):**
+  - **VAD (CPU, `0.0 MB` VRAM):** Silero VAD v5 (`faster_whisper.vad.get_vad_model()`, `CPUExecutionProvider`), 512-sample (32 ms) frames (pad trailing zeros to multiple of 512), `threshold=0.5`, `min_speech_frames=8` (`256 ms`). Proven **5/5 (100%)** no-speech stress clips gated before ASR (`max_prob <= 0.13`, 0 phantom text).
+  - **ASR (GPU, `1.31 GB` delta VRAM):** `faster-whisper large-v3-turbo` **`compute_type="int8"`** (`beam_size=1`, `temperature=0.0`, `without_timestamps=True`, `condition_on_previous_text=False`, `vad_filter=False`). `int8_float16` gave no speedup; `float16` took `2331 MB` and was slower.
+  - **MT (Isolated GPU `:8081`, `1.29 GB` delta VRAM):** `HY-MT1.5-1.8B-Q4_K_M.gguf` on `llama-server.exe b13171` (`--ctx-size 1024 --n-gpu-layers 99 --parallel 1 --cache-reuse 256 --flash-attn on`), `100%` KV prompt cache hit, SSE TTFT `19.9 ms` p50.
+  - **TTS (CPU, `0.0 MB` VRAM default):** `sherpa-onnx==1.13.4` Piper VI/EN/ZH (`num_threads=4`, 22.05 kHz) as Ultra-Fast default; `VieNeu-TTS v3 Nano` (`Minh Quân`, 24 kHz, `+84 MB` ONNX arena) as optional natural VI voice.
+- **Verified Joint Numbers:** System Peak VRAM = **`2738.05 MB` (`2.74 GB` / `6144 MB`, `2.06 GB` headroom below `4.80 GB`)**; Overlapped Ultra-Fast TTFA (`N=24`, 6 directions `VI↔EN↔ZH`) = **`p50 543.81 ms`, `p95 942.53 ms`** (both beat `< 850 / < 1000 ms` SLA!); `balanced_e2e` (`N=6`) = `630.2 / 713.0 ms` (`overlap_saved p50 = 92.3 ms`); VieNeu VI (`N=8`) = `710.9 / 928.9 ms`.
+- **Tooling Quirk (IMPORTANT for Phase 2–6 Verification Commands):**
+  - Always invoke pytest as `D:\BTL\.venv\Scripts\python.exe -m pytest -c D:\BTL\backend\pyproject.toml ...` (not bare `pytest.exe`) so repo root `D:\BTL` is on `sys.path`.
+  - Always invoke ruff with `--config D:\BTL\backend\pyproject.toml` so project rule configuration applies cleanly.

@@ -321,3 +321,33 @@
 - **Việc vừa làm:** Nghiệm thu `P1-T04` (Report + đọc `bench_tts.py`, `tts_benchmark.json`, `test_bench_tts.py` + kiểm chứng độc lập `pytest` 18/18 PASS trong 0.36 s, `ruff` 0 lỗi, `pip check` sạch, `onnxruntime 1.32.0` CPU-only, `sherpa-onnx 1.13.4`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`7/26` tasks). Cả 6 candidate CPU đều `0.0 MB` delta VRAM: Piper EN/ZH/VI đạt `64–101 ms` (RTF `0.028–0.031`), `VieNeu-TTS v3 Nano` VI đạt `148 ms` (RTF `0.055`, 24 kHz); ghi nhớ bắt buộc pin `sherpa-onnx==1.13.4` vào `MEMORY.md`.
 - **Files đã chạm:** `.ai-ops/reviews/P1_T04_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P1-T04` và mở `P1-T05` (`Deep-Focus` — task cuối Phase 1).
+
+
+### [2026-12-13 10:02] [GEMINI-NEON] [P1-T04] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P1-T04` tại commit `6f22f65` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `299d8f8..6f22f65`).
+- **Save Point Tag:** `savepoint/P1-T04`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — 4/5 task Phase 1 hoàn tất (`7 / 26` tổng tiến độ — `26.9%`).
+
+
+### [2026-12-13 10:03] [GEMINI-NEON] [P1-T05] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order 10 mục **`Deep-Focus`** `tasks/P1_T05.md`: (Part A) ASR `compute_type` sweep (`int8` vs `int8_float16` vs `float16` + `temperature=0.0` + `without_timestamps=True`) trong 3 subprocess cô lập; (Part B) 4-engine Joint Co-Residency VRAM Stress (`CPU Silero VAD v5` + `GPU faster-whisper` + `GPU llama-server HY-MT1.5-1.8B` + `CPU TTS Router`, trần Peak VRAM ≤ 4.80 GB); (Part C) VAD Hallucination-Gate trên 5 clip stress + Overlapped E2E 24 cặp `short_clause` (`VI↔EN↔ZH`, SLA `p50 < 850 ms, p95 < 1000 ms`) + 6 cặp `balanced_sentence` + 8 cặp so sánh `VieNeu-TTS v3 Nano` vs Piper VI. Đã kiểm chứng sẵn API `faster_whisper.vad.get_vad_model()` (`CPUExecutionProvider`, 512-sample padding) và khóa sẵn pseudocode concurrency/teardown trong Mục 5.
+- **Files đã chạm:** `.ai-ops/tasks/P1_T05.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P1-T05` (`Deep-Focus`); nhắc người dùng gõ `/new` trong OpenCode vì đã hoàn thành 2 tasks liên tiếp (`P1-T03`, `P1-T04`).
+
+### [2026-12-13 10:20] [DEEPSEEK-V4.1-FLASH] [P1-T05] [START]
+- **Việc vừa làm / Kế hoạch:** Đọc STATE/RESUME/CONSTITUTION/MEMORY + Work Order P1-T05 (Deep-Focus); kiểm chứng trước Silero VAD `get_vad_model()` (`CPUExecutionProvider`) trên 5 clip stress: cả 5 đều `max_prob <= 0.13`, `longest_run = 0` frame ≥ 0.5 → cổng VAD sẽ chặn sạch. Bắt đầu viết `benchmarks/bench_joint.py` (Part A sweep 3 `compute_type` trong 3 subprocess cô lập; Part B/C 4-engine co-residency ≤ 4800 MB + overlapped SSE MT → clause detector → CPU TTS ThreadPoolExecutor + VieNeu VI comparison).
+- **Files đã chạm:** Chưa chạm file sản phẩm nào (chỉ đọc).
+- **Tình trạng so với Plan:** ĐÚNG PLAN (Attempt 1, complexity Deep-Focus).
+- **Chỉ số nhanh:** Tests: chưa chạy | Peak VRAM: n/a | Latency: n/a
+
+### [2026-12-13 11:14] [DEEPSEEK-V4.1-FLASH] [P1-T05] [SUBMIT]
+- **Việc vừa làm:** Hoàn tất cổng kiểm chứng cuối Phase 1: (A) sweep 3 `compute_type` trong 3 subprocess cô lập → `int8` thắng (`p50 505,09 ms`, `delta 1306,53 MB`); `int8_float16` không nhanh hơn (529,45 ms), `float16` vượt trần sweep (`2330,53 MB`); (B) 4 engine cùng cư trú, **System Peak VRAM `2738,05 MB` ≤ `4800 MB`** (VAD `+0,0`, Piper router `+0,0`, VieNeu `+84,0 MB`), 0 zombie, VRAM về `143,0 MB`; (C) VAD chặn 5/5 clip không lời trước ASR, **TTFA `p50 543,81 ms` / `p95 942,53 ms`** trên 24 lượt `short_clause` (`audio_valid_rate 1.0`, `prompt cache 1.0`), `balanced_e2e` `630,2/713,0 ms`, VieNeu VI `710,9/928,9 ms` (chrF 61,73 vs Piper VI 59,22, TTS chunk 186,8 vs 83,0 ms). Viết 20 test (24 item) + `benchmarks/joint_benchmark.json` (91.966 bytes) và `reports/P1_T05_REPORT.md`; chuyển quyền review cho Gemini Neon.
+- **Files đã chạm:** `benchmarks/bench_joint.py`, `benchmarks/joint_benchmark.json`, `tests/test_bench_joint.py`, `.ai-ops/reports/P1_T05_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN (Attempt 1, Deep-Focus) — READY_FOR_REVIEW; đề xuất `ADR-004` khóa `faster-whisper int8` + `HY-MT1.5-1.8B` + Piper VI mặc định, VieNeu v3 Nano là tùy chọn Balanced.
+- **Chỉ số nhanh:** Tests: 24 + 395 pass | Peak VRAM: 2738,05 MB (trần 4800) | TTFA p50/p95: 543,81 / 942,53 ms
+
+
+### [2026-12-13 11:16] [GEMINI-NEON] [P1-T05] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P1-T05` (đọc Report + `bench_joint.py` + `joint_benchmark.json` + `test_bench_joint.py` + kiểm chứng độc lập `python -m pytest` 24/24 PASS trong 0.99 s, regression 395/395 PASS trong 10.48 s, `ruff --config` 0 lỗi, `pip check` sạch, `onnxruntime 1.32.0` CPU-only, `sherpa-onnx 1.13.4`, 0 zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 1 (`8/26` tasks — `30.8%`)**. Ban hành **`ADR-004-PHASE1-MODEL-LOCK-IN.md`** khóa bộ 4 engine (`Peak VRAM 2.74 GB <= 4.80 GB`, Ultra-Fast TTFA `p50 543.81 ms / p95 942.53 ms`, 5/5 VAD gated).
+- **Files đã chạm:** `.ai-ops/reviews/P1_T05_REVIEW.md`, `.ai-ops/ADR/ADR-004-PHASE1-MODEL-LOCK-IN.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Tạo Save Point `savepoint/P1-T05` kèm mốc **`milestone/phase-1`** và mở **Phase 2 (`P2-T01`)**.
