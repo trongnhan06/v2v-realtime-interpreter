@@ -12,7 +12,7 @@ sliding context, the relevance-ranked live glossary block and the dual-mode
 clause chunker that feeds TTS while MT is still streaming. ``tts`` owns the
 language-routed CPU speech synthesizer: three ``sherpa-onnx`` Piper voices
 (``0 MB`` VRAM) plus the optional lazy ``VieNeu-TTS v3 Nano`` Vietnamese voice,
-with adaptive playback speed clamped to ``[1.0, 1.25]``.
+with adaptive playback speed clamped to ``[1.0, 1.35]``.
 """
 
 from __future__ import annotations
@@ -39,10 +39,12 @@ from app.pipeline.context import (
     DEFAULT_MAX_CONTEXT_SENTENCES,
     DEFAULT_MAX_GLOSSARY_CHARS,
     DEFAULT_MAX_GLOSSARY_ENTRIES,
+    DEFAULT_MAX_PROPER_NOUNS,
     ClauseChunk,
     ClauseReason,
     ContextTurn,
     MtGlossaryFormatter,
+    SessionProperNounTracker,
     SlidingContextManager,
     StreamingClauseChunker,
 )
@@ -103,6 +105,7 @@ __all__ = [
     "DEFAULT_MAX_CONTEXT_SENTENCES",
     "DEFAULT_MAX_GLOSSARY_CHARS",
     "DEFAULT_MAX_GLOSSARY_ENTRIES",
+    "DEFAULT_MAX_PROPER_NOUNS",
     "DEFAULT_TTS_MODELS_DIR",
     "DEFAULT_TTS_NUM_THREADS",
     "DEFAULT_VIENEU_RUNTIME_DIR",
@@ -143,6 +146,7 @@ __all__ = [
     "MtTranslationError",
     "RawAsrResult",
     "RawAsrSegment",
+    "SessionProperNounTracker",
     "SherpaPiperBackend",
     "ShieldVerdict",
     "SileroStreamingVadScorer",

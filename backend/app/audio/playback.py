@@ -21,6 +21,7 @@ This module solves the three real-time problems of that output path:
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import queue
@@ -42,6 +43,8 @@ DEFAULT_FADE_MS: Final[float] = 5.0
 DEFAULT_MAX_QUEUE_SECONDS: Final[float] = 12.0
 DEFAULT_IDLE_DEBOUNCE_MS: Final[float] = 120.0
 MIN_MAX_QUEUE_SECONDS: Final[float] = 0.5
+DEFAULT_DEVICE_POLL_SECONDS: Final[float] = 0.5
+_DEVICE_WATCHER_JOIN_TIMEOUT_S: Final[float] = 2.0
 
 _WSOLA_WINDOW_SECONDS: Final[float] = 0.024
 _WSOLA_MIN_WINDOW: Final[int] = 64
@@ -62,6 +65,62 @@ class AudioPlaybackError(RuntimeError):
     """Raised when the headphone output stream cannot be opened or driven."""
 
 
+DefaultEndpoint = tuple[str, str]
+
+
+def query_default_render_endpoint() -> DefaultEndpoint | None:
+    """Return ``(endpoint_guid, friendly_name)`` of the Windows default speaker.
+
+    The query runs with a balanced ``CoInitialize``/``CoUninitialize`` pair, so it
+    is safe both inside the dedicated watcher STA thread and from a plain test
+    thread. A missing endpoint or any COM error returns ``None`` instead of
+    raising: losing the default device must never crash a live session.
+    """
+    comtypes_module: Any | None = None
+    initialized = False
+    try:
+        import comtypes
+
+        comtypes_module = comtypes
+        comtypes.CoInitialize()
+        initialized = True
+        from pycaw.pycaw import AudioUtilities
+
+        device = AudioUtilities.GetSpeakers()
+        endpoint_id = getattr(device, "id", None)
+        if not endpoint_id:
+            getter = getattr(device, "GetId", None)
+            endpoint_id = getter() if callable(getter) else None
+        friendly_name = getattr(device, "FriendlyName", None)
+        if not endpoint_id:
+            return None
+        return (str(endpoint_id), str(friendly_name or endpoint_id))
+    except Exception as exc:  # COM / pycaw / no default endpoint
+        _LOGGER.debug("Default render endpoint query failed: %s", exc)
+        return None
+    finally:
+        if initialized and comtypes_module is not None:
+            with contextlib.suppress(Exception):
+                comtypes_module.CoUninitialize()
+
+
+def refresh_portaudio_devices() -> None:
+    """Re-enumerate PortAudio devices after Windows changed the default endpoint.
+
+    ``sounddevice`` only walks the device table at initialisation, so a headset
+    plugged in after startup is invisible until ``_terminate()``/``_initialize()``
+    run again. The caller must already have closed the previous stream.
+    """
+    import sounddevice
+
+    terminate = getattr(sounddevice, "_terminate", None)
+    initialize = getattr(sounddevice, "_initialize", None)
+    if callable(terminate):
+        terminate()
+    if callable(initialize):
+        initialize()
+
+
 @dataclass(frozen=True, slots=True)
 class PlaybackStats:
     """Snapshot of one headphone output engine's health and throughput counters."""
@@ -80,6 +139,8 @@ class PlaybackStats:
     dropped_samples: int
     output_underflows: int
     last_error: str | None
+    active_device_name: str = ""
+    device_swaps: int = 0
 
 
 def _validate_mono(samples: np.ndarray, *, name: str) -> np.ndarray:
@@ -357,6 +418,11 @@ class HeadphoneOutputEngine:
         on_error: Callable[[str], None] | None = None,
         device_info_fn: Callable[[int | None], Mapping[str, Any]] | None = None,
         stream_factory: Callable[..., Any] | None = None,
+        follow_system_default: bool | None = None,
+        default_endpoint_poll_s: float = DEFAULT_DEVICE_POLL_SECONDS,
+        default_endpoint_probe: Callable[[], DefaultEndpoint | None] | None = None,
+        portaudio_refresher: Callable[[], None] | None = None,
+        on_device_changed: Callable[[str], None] | None = None,
     ) -> None:
         if preferred_sample_rate is not None and preferred_sample_rate <= 0:
             raise ValueError(
@@ -372,8 +438,19 @@ class HeadphoneOutputEngine:
             raise ValueError(f"idle_debounce_ms must be >= 0, got {idle_debounce_ms}")
         if not 0.0 <= gain <= _MAX_GAIN:
             raise ValueError(f"gain must be in [0.0, {_MAX_GAIN}], got {gain}")
+        if default_endpoint_poll_s <= 0.0:
+            raise ValueError(
+                f"default_endpoint_poll_s must be positive, got {default_endpoint_poll_s}"
+            )
+
+        follow_default = device_id is None if follow_system_default is None else bool(
+            follow_system_default
+        )
+        if follow_default and device_id is not None:
+            raise ValueError("follow_system_default cannot be True with an explicit device_id")
 
         self._device_id = device_id
+        self._follow_system_default = follow_default
         self._preferred_sample_rate = preferred_sample_rate
         self._requested_channels = channels
         self._blocksize = blocksize
@@ -385,8 +462,20 @@ class HeadphoneOutputEngine:
         self._device_info_fn = device_info_fn or self._default_device_info
         self._stream_factory = stream_factory or self._default_stream_factory
         self._speed_controller = AdaptiveSpeedController(enabled=adaptive_speed_enabled)
+        self._default_endpoint_poll_s = float(default_endpoint_poll_s)
+        self._default_endpoint_probe = (
+            query_default_render_endpoint
+            if default_endpoint_probe is None
+            else default_endpoint_probe
+        )
+        self._probe_is_injected = default_endpoint_probe is not None
+        self._portaudio_refresher = (
+            refresh_portaudio_devices if portaudio_refresher is None else portaudio_refresher
+        )
+        self._on_device_changed = on_device_changed
 
         self._lock = threading.Lock()
+        self._device_lock = threading.RLock()
         self._fifo: deque[np.ndarray] = deque()
         self._fifo_offset = 0
         self._queued_samples = 0
@@ -398,6 +487,11 @@ class HeadphoneOutputEngine:
         self._output_underflows = 0
         self._last_error: str | None = None
         self._is_speaking = False
+        self._active_device_name = ""
+        self._device_swaps = 0
+        self._endpoint_id: str | None = None
+        self._last_swap_gap_ms = 0.0
+        self._stream_generation = 0
 
         self._stream: Any | None = None
         self._running = False
@@ -408,6 +502,10 @@ class HeadphoneOutputEngine:
         self._notifier_events: queue.Queue[bool | None] = queue.Queue()
         self._notifier_stop = threading.Event()
         self._notifier_thread: threading.Thread | None = None
+
+        self._watcher_stop = threading.Event()
+        self._watcher_thread: threading.Thread | None = None
+        self._pending_closes: list[threading.Thread] = []
 
     # ----------------------------------------------------------- lifecycle
 
@@ -426,6 +524,22 @@ class HeadphoneOutputEngine:
         with self._lock:
             return self._active_sr
 
+    @property
+    def follows_system_default(self) -> bool:
+        with self._lock:
+            return self._follow_system_default
+
+    @property
+    def active_device_name(self) -> str:
+        with self._lock:
+            return self._active_device_name
+
+    @property
+    def last_swap_gap_ms(self) -> float:
+        """Blocking audio gap of the most recent hot swap, in milliseconds."""
+        with self._lock:
+            return self._last_swap_gap_ms
+
     def start(self) -> None:
         """Open the output stream and the state-notifier thread (idempotent)."""
         with self._lock:
@@ -433,25 +547,14 @@ class HeadphoneOutputEngine:
                 return
 
         info = self._device_info()
-        native_rate = self._positive_int(info.get("default_samplerate"), _DEFAULT_FALLBACK_RATE_HZ)
-        device_channels = self._positive_int(info.get("max_output_channels"), 1)
-        out_channels = max(1, min(self._requested_channels, device_channels, _MAX_OUTPUT_CHANNELS))
-
-        attempts: list[tuple[int, int]] = []
-        preferred = self._preferred_sample_rate or native_rate
-        for candidate in (
-            (preferred, out_channels),
-            (native_rate, out_channels),
-            (native_rate, max(1, min(device_channels, _MAX_OUTPUT_CHANNELS))),
-        ):
-            if candidate not in attempts:
-                attempts.append(candidate)
+        attempts = self._attempt_formats(info)
+        gate = [1]
 
         stream: Any | None = None
         last_error: Exception | None = None
         for rate, channel_count in attempts:
             try:
-                stream = self._open_stream(rate, channel_count)
+                stream = self._open_stream(rate, channel_count, gate=gate)
             except Exception as exc:  # try the next device-native combination
                 last_error = exc
                 continue
@@ -466,6 +569,7 @@ class HeadphoneOutputEngine:
             self._stream = stream
             self._running = True
             self._silent_samples = 0
+            self._stream_generation = 1
 
         self._notifier_stop.clear()
         notifier = threading.Thread(
@@ -476,40 +580,52 @@ class HeadphoneOutputEngine:
         self._notifier_thread = notifier
         notifier.start()
 
+        if self._follow_system_default:
+            initial = self._safe_probe()
+            if initial is not None:
+                with self._lock:
+                    self._endpoint_id = initial[0]
+                    self._active_device_name = initial[1]
+            self._start_device_watcher()
+
     def stop(self) -> None:
-        """Flush, close the stream and join the notifier thread (idempotent)."""
-        with self._lock:
-            stream = self._stream
-            self._stream = None
-            self._running = False
-            speaking = self._is_speaking
-            self._is_speaking = False
-            self._fifo.clear()
-            self._fifo_offset = 0
-            self._queued_samples = 0
-            self._silent_samples = 0
+        """Flush, close the stream and join the watcher/notifier threads (idempotent)."""
+        self._stop_device_watcher()
+        self._join_pending_closes()
+        with self._device_lock:
+            with self._lock:
+                stream = self._stream
+                self._stream = None
+                self._running = False
+                speaking = self._is_speaking
+                self._is_speaking = False
+                self._fifo.clear()
+                self._fifo_offset = 0
+                self._queued_samples = 0
+                self._silent_samples = 0
+                self._stream_generation += 1
 
-        if speaking:
-            self._notifier_events.put(False)
+            if speaking:
+                self._notifier_events.put(False)
 
-        errors: list[str] = []
-        if stream is not None:
-            try:
-                stream.stop()
-            except Exception as exc:
-                errors.append(f"Headphone stop failed: {exc}")
-            try:
-                stream.close()
-            except Exception as exc:
-                errors.append(f"Headphone close failed: {exc}")
+            errors: list[str] = []
+            if stream is not None:
+                try:
+                    stream.stop()
+                except Exception as exc:
+                    errors.append(f"Headphone stop failed: {exc}")
+                try:
+                    stream.close()
+                except Exception as exc:
+                    errors.append(f"Headphone close failed: {exc}")
 
-        self._notifier_stop.set()
-        self._notifier_events.put(None)
-        notifier = self._notifier_thread
-        if notifier is not None and notifier is not threading.current_thread():
-            notifier.join(timeout=_NOTIFIER_JOIN_TIMEOUT_S)
-        self._notifier_thread = None
-        self._speed_controller.reset()
+            self._notifier_stop.set()
+            self._notifier_events.put(None)
+            notifier = self._notifier_thread
+            if notifier is not None and notifier is not threading.current_thread():
+                notifier.join(timeout=_NOTIFIER_JOIN_TIMEOUT_S)
+            self._notifier_thread = None
+            self._speed_controller.reset()
 
         for message in errors:
             self._record_error(message)
@@ -539,35 +655,36 @@ class HeadphoneOutputEngine:
         """
         if sample_rate_hz <= 0:
             raise ValueError(f"sample_rate_hz must be positive, got {sample_rate_hz}")
-        with self._lock:
-            if not self._running:
-                raise AudioPlaybackError("HeadphoneOutputEngine is not started")
-            output_rate = self._active_sr
+        with self._device_lock:
+            with self._lock:
+                if not self._running:
+                    raise AudioPlaybackError("HeadphoneOutputEngine is not started")
+                output_rate = self._active_sr
 
-        applied_speed = self._speed_controller.update(self.queued_seconds())
-        pcm = prepare_playback_pcm(
-            samples,
-            input_sample_rate=sample_rate_hz,
-            output_sample_rate=output_rate,
-            speed=1.0 if already_speed_adjusted else applied_speed,
-            gain=self._gain,
-        )
-        if pcm.size == 0:
-            return applied_speed
+            applied_speed = self._speed_controller.update(self.queued_seconds())
+            pcm = prepare_playback_pcm(
+                samples,
+                input_sample_rate=sample_rate_hz,
+                output_sample_rate=output_rate,
+                speed=1.0 if already_speed_adjusted else applied_speed,
+                gain=self._gain,
+            )
+            if pcm.size == 0:
+                return applied_speed
 
-        became_speaking = False
-        with self._lock:
-            if not self._running:
-                raise AudioPlaybackError("HeadphoneOutputEngine is not started")
-            pcm = self._trim_to_capacity_locked(pcm)
-            if pcm.size:
-                self._fifo.append(pcm)
-                self._queued_samples += int(pcm.size)
-                self._chunks_enqueued += 1
-                if not self._is_speaking:
-                    self._is_speaking = True
-                    became_speaking = True
-                self._silent_samples = 0
+            became_speaking = False
+            with self._lock:
+                if not self._running:
+                    raise AudioPlaybackError("HeadphoneOutputEngine is not started")
+                pcm = self._trim_to_capacity_locked(pcm)
+                if pcm.size:
+                    self._fifo.append(pcm)
+                    self._queued_samples += int(pcm.size)
+                    self._chunks_enqueued += 1
+                    if not self._is_speaking:
+                        self._is_speaking = True
+                        became_speaking = True
+                    self._silent_samples = 0
 
         if became_speaking:
             self._notifier_events.put(True)
@@ -615,6 +732,67 @@ class HeadphoneOutputEngine:
         with self._lock:
             self._on_playback_state_change = callback
 
+    def set_output_device(self, device_id: int | None) -> None:
+        """Switch the speaker now, or follow the Windows default when ``None``.
+
+        ``None`` enables the default-endpoint watcher (hot-swaps on headset /
+        Bluetooth changes while keeping the FIFO). An integer pins that PortAudio
+        device and disables the watcher. A failed switch never raises for a
+        device problem: the FIFO is preserved, the error is recorded, and the
+        watcher retries on its next poll.
+        """
+        if device_id is not None and (
+            isinstance(device_id, bool) or not isinstance(device_id, int) or device_id < 0
+        ):
+            raise ValueError(f"device_id must be None or a non-negative integer, got {device_id!r}")
+        new_follow = device_id is None
+        swap_ok = True
+        with self._device_lock:
+            with self._lock:
+                running = self._running
+                previous_id = self._device_id
+                previous_follow = self._follow_system_default
+                previous_name = self._active_device_name
+            if running:
+                name = self._friendly_name_for(device_id)
+                swap_ok = self._perform_hot_swap(
+                    target_device_id=device_id,
+                    friendly_name=name,
+                    refresh_portaudio=new_follow,
+                )
+                if not swap_ok and not new_follow:
+                    # Pinned device refused to open: restore the previous route so
+                    # the session keeps playing instead of going silent.
+                    with self._lock:
+                        self._device_id = previous_id
+                        self._follow_system_default = previous_follow
+                    self._perform_hot_swap(
+                        target_device_id=previous_id,
+                        friendly_name=previous_name,
+                        refresh_portaudio=False,
+                    )
+                    return
+            else:
+                with self._lock:
+                    self._device_id = device_id
+
+        with self._lock:
+            self._follow_system_default = new_follow
+            if not new_follow:
+                self._endpoint_id = None
+
+        if new_follow:
+            if running and swap_ok:
+                initial = self._safe_probe()
+                if initial is not None:
+                    with self._lock:
+                        self._endpoint_id = initial[0]
+                        self._active_device_name = initial[1]
+            if running:
+                self._start_device_watcher()
+        else:
+            self._stop_device_watcher()
+
     def queued_seconds(self) -> float:
         """Pending playback time in seconds, measured at the device rate."""
         with self._lock:
@@ -640,6 +818,8 @@ class HeadphoneOutputEngine:
                 dropped_samples=self._dropped_samples,
                 output_underflows=self._output_underflows,
                 last_error=self._last_error,
+                active_device_name=self._active_device_name,
+                device_swaps=self._device_swaps,
             )
 
     def flush(self) -> int:
@@ -683,8 +863,14 @@ class HeadphoneOutputEngine:
         frames: int,
         time_info: Any,
         status: Any,
+        gate: list[int] | None = None,
     ) -> None:
-        """PortAudio callback: FIFO drain only — never blocking work."""
+        """PortAudio callback: FIFO drain only — never blocking work.
+
+        ``gate`` is the per-stream generation token. After a hot swap the old
+        stream's gate is stale, so its callback outputs silence and never touches
+        the FIFO while the replacement stream drains it.
+        """
         try:
             if status is not None and getattr(status, "output_underflow", False):
                 with self._lock:
@@ -694,17 +880,19 @@ class HeadphoneOutputEngine:
             started = False
             stopped = False
             with self._lock:
-                copied = self._drain_locked(block)
-                if copied > 0:
-                    self._silent_samples = 0
-                elif self._is_speaking:
-                    self._silent_samples += int(frames)
-                    if self._silent_samples >= self._debounce_samples:
-                        self._is_speaking = False
-                        stopped = True
-                if not self._is_speaking and self._queued_samples > 0:
-                    self._is_speaking = True
-                    started = True
+                active = gate is None or gate[0] == self._stream_generation
+                copied = self._drain_locked(block) if active else 0
+                if active:
+                    if copied > 0:
+                        self._silent_samples = 0
+                    elif self._is_speaking:
+                        self._silent_samples += int(frames)
+                        if self._silent_samples >= self._debounce_samples:
+                            self._is_speaking = False
+                            stopped = True
+                    if not self._is_speaking and self._queued_samples > 0:
+                        self._is_speaking = True
+                        started = True
 
             if started:
                 self._notifier_events.put(True)
@@ -854,14 +1042,21 @@ class HeadphoneOutputEngine:
         )
         samples[start : start + take] *= ramp
 
-    def _open_stream(self, sample_rate: int, channels: int) -> Any:
+    def _make_callback(self, gate: list[int]) -> Callable[..., None]:
+        def callback(outdata: Any, frames: int, time_info: Any, status: Any) -> None:
+            self._audio_callback(outdata, frames, time_info, status, gate)
+
+        return callback
+
+    def _open_stream(self, sample_rate: int, channels: int, *, gate: list[int]) -> Any:
         stream = self._stream_factory(
             device=self._device_id,
             samplerate=sample_rate,
             channels=channels,
             dtype="float32",
             blocksize=self._blocksize,
-            callback=self._audio_callback,
+            latency="low",
+            callback=self._make_callback(gate),
         )
         # The PortAudio callback may fire the instant ``start()`` runs, so the
         # negotiated format must already be published.
@@ -881,13 +1076,469 @@ class HeadphoneOutputEngine:
             raise
         return stream
 
-    def _device_info(self) -> Mapping[str, Any]:
+    # ------------------------------------------- dynamic default device hot-swap
+
+    def _device_watcher_loop(self) -> None:
+        """Poll the Windows default endpoint and hot-swap without losing audio."""
+        com_ready = False
+        if not self._probe_is_injected:
+            try:
+                import comtypes
+
+                comtypes.CoInitialize()
+                com_ready = True
+            except Exception as exc:  # COM unavailable: keep probing with a plain call
+                _LOGGER.debug("Device watcher COM init failed: %s", exc)
         try:
-            info = self._device_info_fn(self._device_id)
+            initial = self._safe_probe()
+            if initial is not None:
+                with self._lock:
+                    if self._endpoint_id is None:
+                        self._endpoint_id = initial[0]
+                        self._active_device_name = initial[1]
+            while not self._watcher_stop.wait(self._default_endpoint_poll_s):
+                with self._lock:
+                    wanted = self._running and self._follow_system_default
+                if not wanted:
+                    continue
+                endpoint = self._safe_probe()
+                if endpoint is None:
+                    continue
+                endpoint_id, friendly_name = endpoint
+                with self._lock:
+                    current = self._endpoint_id
+                if endpoint_id == current:
+                    continue
+                self._hot_swap_default(endpoint_id, friendly_name)
+        finally:
+            if com_ready:
+                with contextlib.suppress(Exception):
+                    import comtypes
+
+                    comtypes.CoUninitialize()
+
+    def _hot_swap_default(self, endpoint_id: str, friendly_name: str) -> None:
+        """Swap to the new Windows default; retry on the next poll when it fails."""
+        with self._device_lock:
+            with self._lock:
+                if not (self._running and self._follow_system_default):
+                    return
+            swapped = self._perform_hot_swap(
+                target_device_id=None,
+                friendly_name=friendly_name,
+                refresh_portaudio=True,
+            )
+            if swapped:
+                with self._lock:
+                    self._endpoint_id = endpoint_id
+                    self._active_device_name = friendly_name
+
+    def _perform_hot_swap(
+        self,
+        *,
+        target_device_id: int | None,
+        friendly_name: str,
+        refresh_portaudio: bool,
+    ) -> bool:
+        """Reopen the output stream while preserving every unplayed FIFO sample.
+
+        The caller must hold ``_device_lock``. When the new device is already
+        enumerated by PortAudio the replacement stream is constructed *while the
+        old one keeps playing*; the old stream is then aborted and the new one
+        starts, so the audible gap excludes the ~100 ms device-open cost. A newly
+        plugged endpoint that PortAudio cannot see yet falls back to the
+        close-then-refresh-then-open path. Any failure restores the previous FIFO
+        byte-for-byte so the next watcher poll can retry without losing speech.
+        """
+        with self._lock:
+            if not self._running:
+                return False
+            old_device_id = self._device_id
+            old_sr = self._active_sr
+            old_channels = self._active_channels
+
+        open_device_id = target_device_id
+        info_device_id = target_device_id
+        if refresh_portaudio and target_device_id is None and not self._probe_is_injected:
+            resolved = self._find_output_device_by_name(friendly_name)
+            if resolved is not None:
+                open_device_id = resolved
+                info_device_id = resolved
+                refresh_portaudio = False
+        info = self._device_info_for(info_device_id)
+
+        prepared: tuple[Any, int, int] | None = None
+        if not refresh_portaudio:
+            prepared = self._prepare_stream(open_device_id, info)
+
+        if prepared is None:
+            return self._hot_swap_close_first(
+                target_device_id=target_device_id,
+                friendly_name=friendly_name,
+                info_device_id=info_device_id,
+                refresh_portaudio=refresh_portaudio,
+                old_device_id=old_device_id,
+                old_sr=old_sr,
+                old_channels=old_channels,
+            )
+
+        stream, rate, channels, gate = prepared
+        gap_started = time.perf_counter()
+        new_generation = self._stream_generation + 1
+        with self._lock:
+            old_stream = self._stream
+            self._stream = None
+            old_fifo = list(self._fifo)
+            old_offset = self._fifo_offset
+            old_queued = self._queued_samples
+            self._stream_generation = new_generation
+            self._active_sr = rate
+            self._active_channels = channels
+            self._debounce_samples = max(
+                1, round(rate * self._idle_debounce_ms / 1000.0)
+            )
+            self._retarget_fifo_locked(old_fifo, old_offset, old_sr, rate)
+            gate[0] = new_generation
+        try:
+            stream.start()
+        except Exception as exc:
+            with contextlib.suppress(Exception):
+                stream.close()
+            with self._lock:
+                self._stream_generation = new_generation - 1
+                self._active_sr = old_sr
+                self._active_channels = old_channels
+                self._debounce_samples = max(
+                    1, round(old_sr * self._idle_debounce_ms / 1000.0)
+                )
+                self._device_id = old_device_id
+                self._restore_fifo_locked(old_fifo, old_offset, old_queued)
+                self._stream = old_stream
+            self._record_error(f"Output hot-swap to {friendly_name!r} failed: {exc}")
+            return False
+
+        self._dispose_stream(old_stream, defer_close=True)
+        self._last_swap_gap_ms = (time.perf_counter() - gap_started) * 1000.0
+        self._finish_hot_swap(stream, target_device_id, friendly_name, rate, channels)
+        return True
+
+    def _hot_swap_close_first(
+        self,
+        *,
+        target_device_id: int | None,
+        friendly_name: str,
+        info_device_id: int | None,
+        refresh_portaudio: bool,
+        old_device_id: int | None,
+        old_sr: int,
+        old_channels: int,
+    ) -> bool:
+        """Fallback: close the old stream before refreshing/opening the new one."""
+        gap_started = time.perf_counter()
+        new_generation = self._stream_generation + 1
+        with self._lock:
+            old_stream = self._stream
+            self._stream = None
+            old_fifo = list(self._fifo)
+            old_offset = self._fifo_offset
+            old_queued = self._queued_samples
+            self._stream_generation = new_generation
+        self._dispose_stream(old_stream)
+        if refresh_portaudio:
+            self._join_pending_closes()
+            try:
+                self._portaudio_refresher()
+            except Exception as exc:
+                self._record_error(f"PortAudio device refresh failed: {exc}")
+
+        info = self._device_info_for(info_device_id)
+        last_error: Exception | None = None
+        for rate, channels in self._attempt_formats(info):
+            stream: Any | None = None
+            gate = [0]
+            try:
+                stream = self._stream_factory(
+                    device=target_device_id,
+                    samplerate=rate,
+                    channels=channels,
+                    dtype="float32",
+                    blocksize=self._blocksize,
+                    latency="low",
+                    callback=self._make_callback(gate),
+                )
+                with self._lock:
+                    self._active_sr = rate
+                    self._active_channels = channels
+                    self._debounce_samples = max(
+                        1, round(rate * self._idle_debounce_ms / 1000.0)
+                    )
+                    self._retarget_fifo_locked(old_fifo, old_offset, old_sr, rate)
+                    gate[0] = new_generation
+                stream.start()
+            except Exception as exc:
+                last_error = exc
+                if stream is not None:
+                    with contextlib.suppress(Exception):
+                        stream.close()
+                with self._lock:
+                    self._active_sr = old_sr
+                    self._active_channels = old_channels
+                    self._debounce_samples = max(
+                        1, round(old_sr * self._idle_debounce_ms / 1000.0)
+                    )
+                    self._restore_fifo_locked(old_fifo, old_offset, old_queued)
+                continue
+
+            self._last_swap_gap_ms = (time.perf_counter() - gap_started) * 1000.0
+            self._finish_hot_swap(stream, target_device_id, friendly_name, rate, channels)
+            return True
+
+        with self._lock:
+            self._active_sr = old_sr
+            self._active_channels = old_channels
+            self._debounce_samples = max(
+                1, round(old_sr * self._idle_debounce_ms / 1000.0)
+            )
+            self._device_id = old_device_id
+            self._restore_fifo_locked(old_fifo, old_offset, old_queued)
+        self._record_error(f"Output hot-swap to {friendly_name!r} failed: {last_error}")
+        return False
+
+    def _prepare_stream(
+        self, device_id: int | None, info: Mapping[str, Any]
+    ) -> tuple[Any, int, int, list[int]] | None:
+        """Construct (but do not start) the replacement stream while audio plays."""
+        for rate, channels in self._attempt_formats(info):
+            gate = [0]
+            try:
+                stream = self._stream_factory(
+                    device=device_id,
+                    samplerate=rate,
+                    channels=channels,
+                    dtype="float32",
+                    blocksize=self._blocksize,
+                    latency="low",
+                    callback=self._make_callback(gate),
+                )
+            except Exception as exc:
+                _LOGGER.debug("Replacement stream at %d Hz failed: %s", rate, exc)
+                continue
+            return (stream, rate, channels, gate)
+        return None
+
+    def _finish_hot_swap(
+        self,
+        stream: Any,
+        target_device_id: int | None,
+        friendly_name: str,
+        rate: int,
+        channels: int,
+    ) -> None:
+        with self._lock:
+            self._stream = stream
+            self._device_id = target_device_id
+            self._active_device_name = friendly_name
+            self._device_swaps += 1
+            self._last_error = None
+        self._notify_device_changed(friendly_name)
+        _LOGGER.info(
+            "Headphone output hot-swapped to %r (%d Hz, %d ch)",
+            friendly_name,
+            rate,
+            channels,
+        )
+
+    def _dispose_stream(self, stream: Any | None, *, defer_close: bool = False) -> None:
+        if stream is None:
+            return
+        aborter = getattr(stream, "abort", None)
+        if callable(aborter):
+            with contextlib.suppress(Exception):
+                aborter()
+        else:
+            with contextlib.suppress(Exception):
+                stream.stop()
+        if not defer_close:
+            with contextlib.suppress(Exception):
+                stream.close()
+            return
+        closer = threading.Thread(
+            target=self._close_stream_safely,
+            args=(stream,),
+            name="playback-stream-closer",
+            daemon=True,
+        )
+        with self._lock:
+            self._pending_closes = [t for t in self._pending_closes if t.is_alive()]
+            self._pending_closes.append(closer)
+        closer.start()
+
+    @staticmethod
+    def _close_stream_safely(stream: Any) -> None:
+        with contextlib.suppress(Exception):
+            stream.close()
+
+    def _join_pending_closes(self) -> None:
+        with self._lock:
+            pending = list(self._pending_closes)
+            self._pending_closes.clear()
+        for thread in pending:
+            if thread is not threading.current_thread():
+                thread.join(timeout=_DEVICE_WATCHER_JOIN_TIMEOUT_S)
+
+    def _retarget_fifo_locked(
+        self,
+        old_fifo: list[np.ndarray],
+        old_offset: int,
+        old_sr: int,
+        new_sr: int,
+    ) -> None:
+        """Resample queued mono PCM to ``new_sr`` and reset the playhead.
+
+        The FIFO stores mono blocks; the PortAudio callback duplicates them into
+        the device channel count, so a 1 -> 2 channel change needs no data
+        conversion, only a new stream format.
+        """
+        chunks: list[np.ndarray] = []
+        if old_fifo:
+            first = old_fifo[0]
+            remaining = first[old_offset:] if old_offset else first
+            if remaining.size:
+                chunks.append(remaining)
+            chunks.extend(chunk for chunk in old_fifo[1:] if chunk.size)
+        if old_sr != new_sr and chunks:
+            divisor = math.gcd(int(old_sr), int(new_sr))
+            up = int(new_sr) // divisor
+            down = int(old_sr) // divisor
+            chunks = [
+                np.ascontiguousarray(
+                    resample_poly(chunk.astype(np.float64), up, down).astype(np.float32)
+                )
+                for chunk in chunks
+            ]
+        self._fifo = deque(chunks)
+        self._fifo_offset = 0
+        self._queued_samples = sum(int(chunk.size) for chunk in chunks)
+        self._silent_samples = 0
+        if old_sr != new_sr and self._queued_samples > 0:
+            self._apply_head_fade_in_locked()
+
+    def _restore_fifo_locked(
+        self,
+        old_fifo: list[np.ndarray],
+        old_offset: int,
+        old_queued: int,
+    ) -> None:
+        """Restore the pre-swap FIFO references byte-for-byte after a failure."""
+        self._fifo = deque(old_fifo)
+        self._fifo_offset = old_offset
+        self._queued_samples = old_queued
+        self._silent_samples = 0
+
+    def _attempt_formats(self, info: Mapping[str, Any]) -> list[tuple[int, int]]:
+        """Device-native ``(sample_rate, channels)`` candidates, best first."""
+        native_rate = self._positive_int(
+            info.get("default_samplerate"), _DEFAULT_FALLBACK_RATE_HZ
+        )
+        device_channels = self._positive_int(info.get("max_output_channels"), 1)
+        out_channels = max(
+            1, min(self._requested_channels, device_channels, _MAX_OUTPUT_CHANNELS)
+        )
+        preferred = self._preferred_sample_rate or native_rate
+        attempts: list[tuple[int, int]] = []
+        for candidate in (
+            (preferred, out_channels),
+            (native_rate, out_channels),
+            (native_rate, max(1, min(device_channels, _MAX_OUTPUT_CHANNELS))),
+        ):
+            if candidate not in attempts:
+                attempts.append(candidate)
+        return attempts
+
+    def _device_info_for(self, device_id: int | None) -> Mapping[str, Any]:
+        try:
+            info = self._device_info_fn(device_id)
         except Exception as exc:
             self._record_error(f"Headphone device query failed: {exc}")
             return {}
         return info or {}
+
+    @staticmethod
+    def _find_output_device_by_name(friendly_name: str) -> int | None:
+        """Resolve a Windows friendly name to a PortAudio index already enumerated."""
+        target = friendly_name.strip().casefold()
+        if not target:
+            return None
+        try:
+            import sounddevice
+
+            for index, info in enumerate(sounddevice.query_devices()):
+                if int(info.get("max_output_channels", 0)) <= 0:
+                    continue
+                if str(info.get("name", "")).strip().casefold() == target:
+                    return index
+        except Exception as exc:  # PortAudio not ready: fall back to a refresh
+            _LOGGER.debug("PortAudio device lookup failed: %s", exc)
+        return None
+
+    def _friendly_name_for(self, device_id: int | None) -> str:
+        if device_id is None:
+            endpoint = self._safe_probe()
+            if endpoint is not None:
+                return endpoint[1]
+            return "Windows default output"
+        info = self._device_info_for(device_id)
+        name = info.get("name")
+        return str(name) if name else f"device {device_id}"
+
+    def _safe_probe(self) -> DefaultEndpoint | None:
+        try:
+            result = self._default_endpoint_probe()
+        except Exception as exc:
+            _LOGGER.debug("Default endpoint probe failed: %s", exc)
+            return None
+        if not result:
+            return None
+        endpoint_id, friendly_name = result
+        if not endpoint_id:
+            return None
+        return (str(endpoint_id), str(friendly_name or endpoint_id))
+
+    def _start_device_watcher(self) -> None:
+        with self._lock:
+            if not (self._running and self._follow_system_default):
+                return
+            existing = self._watcher_thread
+            if existing is not None and existing.is_alive():
+                return
+            self._watcher_stop.clear()
+            watcher = threading.Thread(
+                target=self._device_watcher_loop,
+                name="playback-device-watcher",
+                daemon=True,
+            )
+            self._watcher_thread = watcher
+        watcher.start()
+
+    def _stop_device_watcher(self) -> None:
+        with self._lock:
+            watcher = self._watcher_thread
+            self._watcher_thread = None
+            self._watcher_stop.set()
+        if watcher is not None and watcher is not threading.current_thread():
+            watcher.join(timeout=_DEVICE_WATCHER_JOIN_TIMEOUT_S)
+
+    def _notify_device_changed(self, friendly_name: str) -> None:
+        callback = self._on_device_changed
+        if callback is None:
+            return
+        try:
+            callback(friendly_name)
+        except Exception as exc:
+            _LOGGER.debug("on_device_changed callback failed: %s", exc)
+
+    def _device_info(self) -> Mapping[str, Any]:
+        return self._device_info_for(self._device_id)
 
     def _record_error(self, message: str) -> None:
         with self._lock:

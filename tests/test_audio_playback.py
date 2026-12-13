@@ -38,6 +38,7 @@ from app.audio.playback import (  # noqa: E402  (the path bootstrap must run fir
     PlaybackStats,
     apply_edge_fade,
     prepare_playback_pcm,
+    query_default_render_endpoint,
     time_scale_wsola,
 )
 
@@ -70,18 +71,68 @@ class _FakeOutputStream:
 
 
 class _StreamFactory:
-    def __init__(self, fail_rates: set[int] | None = None) -> None:
+    def __init__(
+        self,
+        fail_rates: set[int] | None = None,
+        fail_devices: set[int | None] | None = None,
+        fail_times: int = 0,
+    ) -> None:
         self.created: list[_FakeOutputStream] = []
         self.attempted: list[dict[str, Any]] = []
         self.fail_rates = fail_rates or set()
+        self.fail_devices = fail_devices or set()
+        self.fail_times = fail_times
 
     def __call__(self, **kwargs: Any) -> _FakeOutputStream:
         self.attempted.append(kwargs)
         if kwargs["samplerate"] in self.fail_rates:
             raise RuntimeError(f"WASAPI refused {kwargs['samplerate']} Hz")
+        if kwargs.get("device") in self.fail_devices:
+            raise RuntimeError(f"device {kwargs.get('device')} unavailable")
+        if self.fail_times > 0:
+            self.fail_times -= 1
+            raise RuntimeError("output device is not ready yet")
         stream = _FakeOutputStream(**kwargs)
         self.created.append(stream)
         return stream
+
+
+class _EndpointProbe:
+    """Mutable stand-in for the Windows default render endpoint GUID."""
+
+    def __init__(self, endpoint_id: str = "dev-A", name: str = "Speakers A") -> None:
+        self.endpoint_id = endpoint_id
+        self.name = name
+        self.calls = 0
+
+    def __call__(self) -> tuple[str, str]:
+        self.calls += 1
+        return (self.endpoint_id, self.name)
+
+    def switch(self, endpoint_id: str, name: str) -> None:
+        self.endpoint_id = endpoint_id
+        self.name = name
+
+
+class _DeviceInfo:
+    """Mutable PortAudio device descriptor shared by every hot-swap attempt."""
+
+    def __init__(
+        self,
+        rate: float = 48000.0,
+        channels: int = 2,
+        name: str = "Speakers A",
+    ) -> None:
+        self.rate = rate
+        self.channels = channels
+        self.name = name
+
+    def __call__(self, device_id: int | None) -> dict[str, Any]:
+        return {
+            "default_samplerate": self.rate,
+            "max_output_channels": self.channels,
+            "name": self.name,
+        }
 
 
 class _UnderflowStatus:
@@ -621,6 +672,206 @@ def test_playback_stats_snapshot_is_immutable() -> None:
         stats.queued_samples = 1  # type: ignore[misc]
 
 
+# ------------------------------------------------- dynamic default device swap
+
+
+def test_default_endpoint_hot_swap_preserves_fifo_and_notifies() -> None:
+    factory = _StreamFactory()
+    probe = _EndpointProbe()
+    refreshes: list[int] = []
+    names: list[str] = []
+    engine = _engine(
+        factory,
+        device_id=None,
+        default_endpoint_probe=probe,
+        portaudio_refresher=lambda: refreshes.append(1),
+        on_device_changed=names.append,
+        default_endpoint_poll_s=0.02,
+    )
+    engine.start()
+    old_stream = factory.created[0]
+
+    engine.enqueue(np.full(1000, 0.4, dtype=np.float32), sample_rate_hz=16000)
+    queued = engine.stats().queued_samples
+    assert queued == pytest.approx(3000, abs=2)
+    _drive(old_stream, blocks=1, frames=500)
+    remaining = engine.stats().queued_samples
+    assert remaining == queued - 500
+
+    probe.switch("dev-B", "Speakers B")
+    assert _wait_until(lambda: engine.stats().device_swaps == 1)
+
+    assert old_stream.stopped == 1
+    assert old_stream.closed == 1
+    assert len(factory.created) == 2
+    assert factory.created[1].kwargs["device"] is None
+    stats = engine.stats()
+    assert stats.queued_samples == remaining
+    assert stats.active_device_name == "Speakers B"
+    assert names == ["Speakers B"]
+    assert refreshes
+    engine.stop()
+    assert _wait_until(
+        lambda: not any(t.name == "playback-device-watcher" for t in threading.enumerate())
+    )
+
+
+def test_hot_swap_resamples_fifo_when_sample_rate_changes() -> None:
+    factory = _StreamFactory()
+    probe = _EndpointProbe()
+    info = _DeviceInfo(rate=44100.0, channels=1, name="Speakers A")
+    engine = _engine(
+        factory,
+        device_info=info,
+        device_id=None,
+        default_endpoint_probe=probe,
+        portaudio_refresher=lambda: None,
+        default_endpoint_poll_s=0.02,
+    )
+    engine.start()
+    assert engine.active_sample_rate == 44100
+    engine.enqueue(np.full(8000, 0.3, dtype=np.float32), sample_rate_hz=16000)
+    assert engine.stats().queued_samples == pytest.approx(22050, abs=2)
+
+    info.rate = 48000.0
+    info.name = "USB Headset"
+    probe.switch("dev-B", "USB Headset")
+    assert _wait_until(lambda: engine.stats().device_swaps == 1)
+
+    stats = engine.stats()
+    assert stats.sample_rate_hz == 48000
+    assert stats.active_device_name == "USB Headset"
+    assert stats.queued_samples == pytest.approx(24000, abs=60)
+    head = _drive(factory.created[-1], blocks=1, frames=480)[0][:, 0]
+    assert float(np.max(np.abs(head[240:]))) > 0.05
+    engine.stop()
+
+
+def test_hot_swap_reopens_stream_with_two_output_channels() -> None:
+    factory = _StreamFactory()
+    probe = _EndpointProbe()
+    info = _DeviceInfo(rate=48000.0, channels=1, name="Mono Jack")
+    engine = _engine(
+        factory,
+        device_info=info,
+        channels=2,
+        device_id=None,
+        default_endpoint_probe=probe,
+        portaudio_refresher=lambda: None,
+        default_endpoint_poll_s=0.02,
+    )
+    engine.start()
+    assert engine.stats().channels == 1
+    engine.enqueue(np.full(4800, 0.25, dtype=np.float32), sample_rate_hz=48000)
+
+    info.channels = 2
+    info.name = "Stereo Headphones"
+    probe.switch("dev-B", "Stereo Headphones")
+    assert _wait_until(lambda: engine.stats().device_swaps == 1)
+
+    assert engine.stats().channels == 2
+    buffers = _drive(factory.created[-1], blocks=1, frames=2048)
+    stereo = buffers[0]
+    assert np.array_equal(stereo[:, 0], stereo[:, 1])
+    assert np.allclose(stereo[300:, 0], 0.25, atol=1e-3)
+    engine.stop()
+
+
+def test_hot_swap_failure_keeps_fifo_and_retries_next_poll() -> None:
+    factory = _StreamFactory()
+    probe = _EndpointProbe()
+    engine = _engine(
+        factory,
+        device_id=None,
+        default_endpoint_probe=probe,
+        portaudio_refresher=lambda: None,
+        default_endpoint_poll_s=0.02,
+    )
+    engine.start()
+    engine.enqueue(np.full(1600, 0.3, dtype=np.float32), sample_rate_hz=16000)
+    queued = engine.stats().queued_samples
+
+    factory.fail_rates.add(48000)
+    probe.switch("dev-B", "Broken Headset")
+    assert _wait_until(lambda: "hot-swap" in (engine.stats().last_error or ""))
+    assert engine.stats().device_swaps == 0
+    assert engine.stats().queued_samples == queued
+    assert engine.is_running is True
+
+    factory.fail_rates.clear()
+    assert _wait_until(lambda: engine.stats().device_swaps == 1)
+    assert engine.stats().last_error is None
+    assert engine.stats().queued_samples == queued
+    assert engine.stats().active_device_name == "Broken Headset"
+    engine.stop()
+
+
+def test_set_output_device_pins_and_restores_follow_default() -> None:
+    factory = _StreamFactory()
+    probe = _EndpointProbe()
+    engine = _engine(
+        factory,
+        device_id=None,
+        default_endpoint_probe=probe,
+        portaudio_refresher=lambda: None,
+        default_endpoint_poll_s=0.02,
+    )
+    engine.start()
+    assert engine.follows_system_default is True
+
+    engine.set_output_device(5)
+    assert engine.follows_system_default is False
+    assert engine.stats().device_id == 5
+    assert factory.created[-1].kwargs["device"] == 5
+    assert not any(t.name == "playback-device-watcher" for t in threading.enumerate())
+
+    engine.set_output_device(None)
+    assert engine.follows_system_default is True
+    assert factory.created[-1].kwargs["device"] is None
+    assert engine.stats().device_swaps == 2
+    assert _wait_until(
+        lambda: any(t.name == "playback-device-watcher" for t in threading.enumerate())
+    )
+
+    with pytest.raises(ValueError, match="device_id"):
+        engine.set_output_device(-1)
+    engine.stop()
+
+
+def test_failing_default_endpoint_probe_never_crashes_start() -> None:
+    def broken_probe() -> tuple[str, str]:
+        raise RuntimeError("COM unavailable")
+
+    engine = _engine(
+        _StreamFactory(),
+        device_id=None,
+        default_endpoint_probe=broken_probe,
+        default_endpoint_poll_s=0.02,
+    )
+    engine.start()
+    assert engine.is_running is True
+    assert engine.stats().active_device_name == ""
+    assert engine.stats().device_swaps == 0
+    engine.stop()
+
+
+def test_stop_joins_device_watcher_and_is_idempotent() -> None:
+    engine = _engine(
+        _StreamFactory(),
+        device_id=None,
+        default_endpoint_probe=_EndpointProbe(),
+        default_endpoint_poll_s=0.01,
+    )
+    engine.start()
+    assert any(t.name == "playback-device-watcher" for t in threading.enumerate())
+
+    engine.stop()
+    engine.stop()
+
+    assert engine.is_running is False
+    assert not any(t.name == "playback-device-watcher" for t in threading.enumerate())
+
+
 # --------------------------------------------------------------- live Windows
 
 
@@ -652,3 +903,14 @@ def test_live_headphone_output_plays_silence_and_cleans_up() -> None:
     assert engine.is_running is False
     assert engine.stats().running is False
     assert not any(t.name == "playback-state-notifier" for t in threading.enumerate())
+
+
+@LIVE
+def test_live_query_default_render_endpoint_is_safe() -> None:
+    endpoint = query_default_render_endpoint()
+    assert endpoint is None or (
+        isinstance(endpoint, tuple)
+        and len(endpoint) == 2
+        and endpoint[0] != ""
+        and endpoint[1] != ""
+    )

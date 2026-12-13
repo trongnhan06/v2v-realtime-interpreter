@@ -216,22 +216,20 @@ class MtGlossaryFormatter:
         with self._lock:
             self._entries = ()
 
-    def format_glossary_block(
+    def matching_entries(
         self,
         *,
         source_lang: LanguageCode | str,
         target_lang: LanguageCode | str,
         source_text: str | None = None,
-        max_entries: int = DEFAULT_MAX_GLOSSARY_ENTRIES,
-        max_chars: int = DEFAULT_MAX_GLOSSARY_CHARS,
-    ) -> str | None:
-        """Render matching terms, terms present in ``source_text`` first."""
+    ) -> list[GlossaryEntryDto]:
+        """Return the de-duplicated entries relevant to this language pair.
+
+        Terms that occur in ``source_text`` come first so a 30-term glossary still
+        injects the words being spoken right now.
+        """
         target = _require_language(target_lang, allowed=_SUPPORTED_LANGS)
         source = _require_language(source_lang, allowed=_TERMINAL_LANGS)
-        if max_entries < 1:
-            raise ValueError(f"max_entries must be at least 1, got {max_entries!r}")
-        if max_chars < 16:
-            raise ValueError(f"max_chars must be at least 16, got {max_chars!r}")
         with self._lock:
             entries = tuple(self._entries)
         matching: list[GlossaryEntryDto] = []
@@ -258,6 +256,27 @@ class MtGlossaryFormatter:
             matching = prioritized + [
                 entry for entry in matching if id(entry) not in prioritized_ids
             ]
+        return matching
+
+    def format_glossary_block(
+        self,
+        *,
+        source_lang: LanguageCode | str,
+        target_lang: LanguageCode | str,
+        source_text: str | None = None,
+        max_entries: int = DEFAULT_MAX_GLOSSARY_ENTRIES,
+        max_chars: int = DEFAULT_MAX_GLOSSARY_CHARS,
+    ) -> str | None:
+        """Render matching terms, terms present in ``source_text`` first."""
+        if max_entries < 1:
+            raise ValueError(f"max_entries must be at least 1, got {max_entries!r}")
+        if max_chars < 16:
+            raise ValueError(f"max_chars must be at least 16, got {max_chars!r}")
+        matching = self.matching_entries(
+            source_lang=source_lang,
+            target_lang=target_lang,
+            source_text=source_text,
+        )
         lines: list[str] = []
         total = 0
         for entry in matching:
@@ -416,3 +435,331 @@ class StreamingClauseChunker:
         if soft_cut is None or punctuation_cut <= soft_cut:
             return punctuation_cut, "punctuation"
         return soft_cut, "soft_limit"
+
+
+# --------------------------------------------------------------------------------------
+# Session proper-noun shield (ADR-005)
+# --------------------------------------------------------------------------------------
+
+DEFAULT_MAX_PROPER_NOUNS: Final[int] = 24
+_PROPER_NOUN_NOTES: Final[str] = "Proper name"
+_NAME_PUNCTUATION: Final[str] = ".,;:!?()[]{}\"'“”‘’"
+_LATIN_NAME_TOKEN: Final[str] = r"[^\W\d_][\w'’\-]{0,24}"
+_CJK_NAME_TOKEN: Final[str] = r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]{2,4}"
+_EN_TRIGGER: Final[str] = r"(?i:\b(?:my name is|my name's|i am|i'm|this is|call me|meet|from)\b)"
+_EN_TITLE_TRIGGER: Final[str] = (
+    r"(?i:\b(?P<title>khun|mr\.?|ms\.?|mrs\.?|dr\.?))(?=\s)"
+)
+_VI_TRIGGER: Final[str] = (
+    r"(?i:\b(?:tên tôi là|tôi tên là|mình tên là|em tên là|tôi là|anh|chị)\b)"
+)
+_ZH_TRIGGER: Final[str] = r"(?:我叫|我的名字是|我是)"
+_LATIN_NAME_GROUP: Final[str] = (
+    rf"(?P<name>{_LATIN_NAME_TOKEN}(?:\s+{_LATIN_NAME_TOKEN}){{0,2}})"
+)
+_EN_NAME_RE: Final[re.Pattern[str]] = re.compile(_EN_TRIGGER + r"\s+" + _LATIN_NAME_GROUP)
+_EN_TITLE_RE: Final[re.Pattern[str]] = re.compile(
+    _EN_TITLE_TRIGGER + r"\s+" + _LATIN_NAME_GROUP
+)
+_VI_NAME_RE: Final[re.Pattern[str]] = re.compile(
+    _VI_TRIGGER + rf"\s+(?P<name>{_LATIN_NAME_TOKEN}(?:\s+{_LATIN_NAME_TOKEN}){{0,3}})"
+)
+_ZH_NAME_RE: Final[re.Pattern[str]] = re.compile(
+    _ZH_TRIGGER
+    + rf"\s*(?P<name>{_CJK_NAME_TOKEN}|"
+    + rf"{_LATIN_NAME_TOKEN}(?:\s+{_LATIN_NAME_TOKEN}){{0,2}})"
+)
+_TITLE_CANONICAL: Final[dict[str, str]] = {
+    "khun": "Khun",
+    "mr": "Mr.",
+    "ms": "Ms.",
+    "mrs": "Mrs.",
+    "dr": "Dr.",
+}
+
+#: Capitalized everyday words that must never be mistaken for a person's name.
+_PROPER_NOUN_STOPWORDS: Final[frozenset[str]] = frozenset(
+    {
+        "fine",
+        "good",
+        "great",
+        "sorry",
+        "happy",
+        "ready",
+        "here",
+        "there",
+        "calling",
+        "working",
+        "going",
+        "speaking",
+        "talking",
+        "doing",
+        "joining",
+        "welcome",
+        "nice",
+        "glad",
+        "pleased",
+        "excited",
+        "sure",
+        "okay",
+        "ok",
+        "yes",
+        "no",
+        "the",
+        "this",
+        "that",
+        "from",
+        "with",
+        "today",
+        "tomorrow",
+        "yesterday",
+        "everyone",
+        "everybody",
+        "someone",
+        "anyone",
+        "my",
+        "our",
+        "your",
+        "name",
+        "meeting",
+        "team",
+        "manager",
+        "engineer",
+        "interpreter",
+        "doctor",
+        "teacher",
+        "student",
+        "thanks",
+        "thank",
+        "hello",
+        "hi",
+        "hey",
+        "english",
+        "vietnamese",
+        "chinese",
+        "thai",
+        "japanese",
+        "korean",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    }
+)
+
+#: Common Chinese nouns/roles that would otherwise follow ``我是`` as a false name.
+_PROPER_NOUN_CJK_STOPWORDS: Final[frozenset[str]] = frozenset(
+    {
+        "学生",
+        "老师",
+        "医生",
+        "工程师",
+        "经理",
+        "同事",
+        "朋友",
+        "大家",
+        "今天",
+        "明天",
+        "昨天",
+        "这里",
+        "那里",
+        "中国",
+        "越南",
+        "美国",
+        "英国",
+        "日本",
+        "韩国",
+        "泰国",
+        "中国人",
+        "越南人",
+        "美国人",
+        "英国人",
+        "日本人",
+        "韩国人",
+        "泰国人",
+        "英语",
+        "中文",
+        "越南语",
+        "很高兴",
+        "好的",
+        "可以",
+        "没问题",
+        "公司",
+        "团队",
+        "会议",
+        "翻译",
+        "新来的",
+        "第一次",
+    }
+)
+
+
+def _canonical_title(title: str) -> str:
+    """Normalize a Thai/English honorific for the glossary anchor."""
+    key = title.strip().casefold().rstrip(".")
+    return _TITLE_CANONICAL.get(key, title.strip())
+
+
+class SessionProperNounTracker:
+    """Remember names introduced during a session and anchor them in ASR + MT.
+
+    The tracker is intentionally separate from the user's manual glossary: it
+    only feeds the *effective* glossary built by the orchestrator, so
+    ``GET/PUT /api/glossary`` never shows auto-detected names. Extraction is
+    case-insensitive on the trigger phrase, requires a Title-Case Latin token (or
+    a 2-4 character CJK run), filters everyday capitalized words, and de-duplicates
+    names case-insensitively while keeping the first spelling seen.
+    """
+
+    def __init__(self, max_terms: int = DEFAULT_MAX_PROPER_NOUNS) -> None:
+        if not isinstance(max_terms, int) or isinstance(max_terms, bool) or max_terms < 1:
+            raise ValueError(f"max_terms must be a positive integer, got {max_terms!r}")
+        self._max_terms = int(max_terms)
+        self._lock = threading.Lock()
+        self._names: deque[str] = deque()
+        self._keys: set[str] = set()
+
+    def extract_and_remember(
+        self,
+        text: str,
+        source_lang: LanguageCode | str = LanguageCode.AUTO,
+    ) -> tuple[str, ...]:
+        """Remember new proper nouns in ``text`` and return only the new ones."""
+        if not text or not text.strip():
+            return ()
+        value = _language_value(source_lang)
+        discovered: list[str] = []
+        if value in ("en", "auto"):
+            discovered.extend(self._extract_latin(_EN_NAME_RE, text, limit=3, titled=False))
+        if value in ("vi", "auto"):
+            discovered.extend(self._extract_latin(_VI_NAME_RE, text, limit=4, titled=False))
+        if value in ("zh", "auto"):
+            discovered.extend(self._extract_cjk(text))
+        if value in ("en", "auto"):
+            discovered.extend(self._extract_latin(_EN_TITLE_RE, text, limit=3, titled=True))
+
+        new_names: list[str] = []
+        seen: set[str] = set()
+        with self._lock:
+            for name in discovered:
+                key = name.casefold()
+                if key in seen or key in self._keys:
+                    continue
+                seen.add(key)
+                if len(self._names) >= self._max_terms:
+                    oldest = self._names.popleft()
+                    self._keys.discard(oldest.casefold())
+                self._names.append(name)
+                self._keys.add(key)
+                new_names.append(name)
+        return tuple(new_names)
+
+    def entries_for_target(
+        self, target_lang: LanguageCode | str
+    ) -> tuple[GlossaryEntryDto, ...]:
+        """Glossary entries that pin every remembered name to itself."""
+        value = _language_value(target_lang)
+        if value not in _SUPPORTED_LANGS:
+            return ()
+        with self._lock:
+            names = tuple(self._names)
+        return tuple(
+            GlossaryEntryDto(
+                source_term=name,
+                target_term=name,
+                source_lang=LanguageCode.AUTO,
+                target_lang=LanguageCode(value),
+                notes=_PROPER_NOUN_NOTES,
+            )
+            for name in names
+        )
+
+    def terms(self) -> tuple[str, ...]:
+        """Canonical names remembered in insertion order."""
+        with self._lock:
+            return tuple(self._names)
+
+    def clear(self) -> None:
+        """Forget every name (called when a new session starts)."""
+        with self._lock:
+            self._names.clear()
+            self._keys.clear()
+
+    def _extract_latin(
+        self,
+        pattern: re.Pattern[str],
+        text: str,
+        *,
+        limit: int,
+        titled: bool,
+    ) -> list[str]:
+        """Scan for trigger + name matches, re-scanning after rejected triggers."""
+        names: list[str] = []
+        position = 0
+        while position < len(text):
+            match = pattern.search(text, position)
+            if match is None:
+                break
+            name_start = match.start("name")
+            cleaned = self._clean_latin_tokens(match.group("name").split(), limit)
+            if cleaned:
+                prefix = _canonical_title(match.group("title")) if titled else ""
+                names.append(" ".join(([prefix] if prefix else []) + cleaned))
+            position = name_start + 1
+        return names
+
+    def _extract_cjk(self, text: str) -> list[str]:
+        names: list[str] = []
+        position = 0
+        while position < len(text):
+            match = _ZH_NAME_RE.search(text, position)
+            if match is None:
+                break
+            raw = match.group("name").strip(_NAME_PUNCTUATION)
+            if self._is_cjk_name(raw):
+                names.append(raw)
+            else:
+                cleaned = self._clean_latin_tokens(raw.split(), 3)
+                if cleaned:
+                    names.append(" ".join(cleaned))
+            position = match.start("name") + 1
+        return names
+
+    @staticmethod
+    def _clean_latin_tokens(tokens: Sequence[str], limit: int) -> list[str]:
+        cleaned: list[str] = []
+        for raw in tokens:
+            token = raw.strip(_NAME_PUNCTUATION)
+            if len(token) < 2 or not token[0].isupper():
+                break
+            if not all(char.isalpha() or char in "'’-" for char in token):
+                break
+            if token.casefold() in _PROPER_NOUN_STOPWORDS:
+                continue
+            cleaned.append(token)
+            if len(cleaned) >= limit:
+                break
+        return cleaned
+
+    @staticmethod
+    def _is_cjk_name(name: str) -> bool:
+        if not 2 <= len(name) <= 4:
+            return False
+        if name in _PROPER_NOUN_CJK_STOPWORDS:
+            return False
+        return all(_is_cjk_char(char) for char in name)

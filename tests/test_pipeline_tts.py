@@ -171,8 +171,8 @@ def test_router_clamps_speed_into_playback_window() -> None:
     low = router.synthesize("slow", EN, speed=0.4)
     high = router.synthesize("fast", EN, speed=2.0)
     assert low.applied_speed == pytest.approx(1.0)
-    assert high.applied_speed == pytest.approx(1.25)
-    assert [speed for _, speed in backends["en"].calls] == [1.0, 1.25]
+    assert high.applied_speed == pytest.approx(1.35)
+    assert [speed for _, speed in backends["en"].calls] == [1.0, 1.35]
     assert low.already_speed_adjusted is True
     assert high.already_speed_adjusted is True
 

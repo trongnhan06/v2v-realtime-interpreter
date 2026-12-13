@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections import deque
 from collections.abc import Callable, Sequence
@@ -59,6 +60,7 @@ from app.pipeline.asr import AsrTranscriptEvent, StreamingAsrWorker
 from app.pipeline.context import (
     ClauseChunk,
     MtGlossaryFormatter,
+    SessionProperNounTracker,
     SlidingContextManager,
     StreamingClauseChunker,
 )
@@ -79,6 +81,12 @@ _CAPTURE_FRAME_MS: Final[float] = 32.0
 _TASK_JOIN_TIMEOUT_S: Final[float] = 5.0
 _CANCEL_WAIT_S: Final[float] = 1.0
 _SUPPORTED_LANGS: Final[frozenset[str]] = frozenset({"vi", "en", "zh"})
+
+
+def _language_value(language: LanguageCode | str) -> str:
+    """Normalize a ``LanguageCode``/string to its lowercase wire value."""
+    value = language.value if isinstance(language, LanguageCode) else str(language)
+    return value.strip().lower()
 _PLAYBACK_QUEUE_ULTRA_FAST_S: Final[float] = 3.5
 _PLAYBACK_QUEUE_BALANCED_S: Final[float] = 6.0
 _TTS_STALE_CLAUSE_SECONDS: Final[float] = 3.5
@@ -343,6 +351,8 @@ class PipelineOrchestrator:
         self._tts_router = tts_router
         self._context_manager = context_manager or SlidingContextManager()
         self._glossary_formatter = glossary_formatter or MtGlossaryFormatter()
+        self._proper_nouns = SessionProperNounTracker()
+        self._manual_glossary: list[GlossaryEntryDto] = []
         self._capture_factory = capture_factory or _default_capture_factory
         self._playback_factory = playback_factory or _default_playback_factory
         self._ducking_factory = ducking_factory or _default_ducking_factory
@@ -414,6 +424,8 @@ class PipelineOrchestrator:
             self._vad.set_speed_mode(config.speed_mode)
             self._asr_worker.set_source_language(config.source_lang)
             self._asr_worker.reset_stream()
+            self._proper_nouns.clear()
+            self._sync_effective_glossary(config.target_lang)
             self._context_manager.clear()
 
             ring_buffer = self._ring_buffer_factory()
@@ -495,8 +507,17 @@ class PipelineOrchestrator:
         self._config = config
         self._vad.set_speed_mode(config.speed_mode)
         self._asr_worker.set_source_language(config.source_lang)
+        if config.target_lang != current.target_lang:
+            self._sync_effective_glossary(config.target_lang)
         playback = self._playback
         if playback is not None:
+            if config.output_device_id != current.output_device_id:
+                device_setter = getattr(playback, "set_output_device", None)
+                if callable(device_setter):
+                    try:
+                        await asyncio.to_thread(device_setter, config.output_device_id)
+                    except Exception as exc:
+                        self._record_error(f"Output device switch failed: {exc}")
             playback.set_adaptive_speed(config.adaptive_speed_enabled)
             self._apply_playback_queue_cap(playback, config.speed_mode)
         ducker = self._ducker
@@ -510,15 +531,86 @@ class PipelineOrchestrator:
     # ------------------------------------------------------------- glossary & history
 
     def set_glossary(self, entries: Sequence[GlossaryEntryDto]) -> list[GlossaryEntryDto]:
-        """Replace the live glossary for both ASR biasing and MT prompts."""
-        applied = tuple(entries)
-        self._asr_worker.set_glossary(applied)
-        self._glossary_formatter.set_entries(applied)
-        return list(applied)
+        """Replace the user's manual glossary and rebuild the effective one.
+
+        Auto-detected proper nouns live in a separate tracker, so this method
+        (and ``GET /api/glossary``) only ever exposes what the user typed.
+        """
+        self._manual_glossary = list(entries)
+        self._sync_effective_glossary(self._config.target_lang)
+        return list(self._manual_glossary)
 
     def get_glossary(self) -> list[GlossaryEntryDto]:
-        """Return a copy of the current live glossary."""
-        return self._glossary_formatter.get_entries()
+        """Return only the user's manual glossary, never auto-detected names."""
+        return list(self._manual_glossary)
+
+    def _sync_effective_glossary(self, target_lang: LanguageCode) -> None:
+        """Push manual terms + session proper nouns to ASR biasing and MT prompts."""
+        manual = list(self._manual_glossary)
+        target_value = _language_value(target_lang)
+        manual_keys = {
+            (entry.source_term.strip().casefold(), _language_value(entry.target_lang))
+            for entry in manual
+        }
+        effective = list(manual)
+        for entry in self._proper_nouns.entries_for_target(target_lang):
+            key = (entry.source_term.strip().casefold(), target_value)
+            if key in manual_keys:
+                continue
+            effective.append(entry)
+        self._asr_worker.set_glossary(effective)
+        self._glossary_formatter.set_entries(effective)
+
+    def _masked_source_text(
+        self,
+        text: str,
+        source_lang: LanguageCode,
+        target_lang: LanguageCode,
+    ) -> tuple[str, dict[str, str]]:
+        """Mask glossary terms and proper nouns with ASCII sentinels.
+
+        ``HY-MT1.5`` echoes any natural-language glossary block verbatim back into
+        its streaming answer, which would then be spoken by TTS. Replacing each
+        term with a sentinel (and unmasking the stream in
+        :class:`LlamaMtClient`) keeps the prompt clean while guaranteeing the
+        exact target term -- names stay byte-for-byte original in every target
+        language, including Chinese.
+        """
+        plan: dict[str, tuple[str, str]] = {}
+        for entry in self._glossary_formatter.matching_entries(
+            source_lang=source_lang,
+            target_lang=target_lang,
+            source_text=text,
+        ):
+            source_term = entry.source_term.strip()
+            target_term = entry.target_term
+            if not source_term or not target_term:
+                continue
+            if source_term.casefold() not in text.casefold():
+                continue
+            plan.setdefault(source_term.casefold(), (source_term, target_term))
+        for name in self._proper_nouns.terms():
+            if name.casefold() not in text.casefold():
+                continue
+            plan.setdefault(name.casefold(), (name, name))
+        if not plan:
+            return text, {}
+
+        ordered = sorted(plan.values(), key=lambda pair: len(pair[0]), reverse=True)
+        replacements: dict[str, str] = {}
+
+        def _replace(match: re.Match[str]) -> str:
+            key = match.group(0).casefold()
+            _source_term, target_term = plan.get(key, (match.group(0), match.group(0)))
+            sentinel = f"ZXQTERM{len(replacements) + 1}QXZ"
+            replacements[sentinel] = target_term
+            return sentinel
+
+        pattern = re.compile(
+            "|".join(rf"(?<!\w){re.escape(term)}(?!\w)" for term, _ in ordered),
+            re.IGNORECASE,
+        )
+        return pattern.sub(_replace, text), replacements
 
     def get_transcript_history(self) -> list[TranscriptRecord]:
         """Return every finished utterance recorded in this process."""
@@ -715,6 +807,12 @@ class PipelineOrchestrator:
         source_lang = self._resolve_source_language(asr_event.language)
         utterance_id = f"utt-{asr_event.segment_id}"
 
+        # Layer 3: remember any name introduced in this sentence BEFORE building
+        # the prompt, so even the very first "My name is Somchai" turn is anchored.
+        new_names = self._proper_nouns.extract_and_remember(asr_event.text, source_lang)
+        if new_names:
+            self._sync_effective_glossary(target_lang)
+
         if source_lang is target_lang:
             self._record_transcript(
                 asr_event,
@@ -735,19 +833,19 @@ class PipelineOrchestrator:
 
         chunker = StreamingClauseChunker(target_lang, speed_mode=config.speed_mode)
         context_block = self._context_manager.format_context_block()
-        glossary_block = self._glossary_formatter.format_glossary_block(
-            source_lang=source_lang,
-            target_lang=target_lang,
-            source_text=asr_event.text,
+        masked_text, replacements = self._masked_source_text(
+            asr_event.text, source_lang, target_lang
         )
         accumulated = ""
         mt_ttft_ms = 0.0
+        stream_kwargs: dict[str, Any] = {"context_block": context_block}
+        if replacements:
+            stream_kwargs["replacements"] = replacements
         try:
             async for token in self._mt_client.stream_translate(
-                asr_event.text,
+                masked_text,
                 target_lang,
-                context_block=context_block,
-                glossary_block=glossary_block,
+                **stream_kwargs,
             ):
                 if not token.is_final:
                     accumulated = token.accumulated_text
@@ -769,6 +867,11 @@ class PipelineOrchestrator:
 
                 accumulated = token.accumulated_text or accumulated
                 mt_ttft_ms = token.ttft_ms or mt_ttft_ms
+                if token.delta:
+                    for clause in chunker.feed(token.delta):
+                        await self._queue_tts_clause(
+                            asr_event, utterance_id, clause, target_lang, mt_ttft_ms
+                        )
                 tail = chunker.flush()
                 if tail is not None:
                     await self._queue_tts_clause(

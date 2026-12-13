@@ -1063,3 +1063,40 @@ ext_actor).
 - **Việc vừa làm:** Nghiệm thu `P7-T01` (đọc `P7_T01_REPORT.md` + `_AsrPriorityInbox` + kiểm chứng độc lập 6 file `pytest` **137/137 PASS** trong 8.82 s, `ruff` 0 lỗi, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`27 / 29` tasks — `93.1%`**). Trên bài nói liên tục thật 54 s (EN+VI), Processing TTFA giảm từ `4942 ms` → **`554.81 / 696.21 ms`** và Total Perceived Audio Lag giảm từ `~10 s` → **`589.13 ms` p50 / `1401.41 ms` p95** (`max 1580 ms`), Peak VRAM `2740 MB`, `0` ảo giác!
 - **Files đã chạm:** `.ai-ops/reviews/P7_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — Lưu Save Point `savepoint/P7-T01` và giao **`P7-T02`** (`Deep-Focus`).
+
+
+### [2026-12-13 19:22] [GEMINI-NEON] [P7-T01] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P7-T01` tại commit `1aa57fe` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `3f5a5de..1aa57fe`).
+- **Save Point Tag:** `savepoint/P7-T01`
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — **`27 / 29` tasks (`93.1%`)**, Phase 7 đạt `1/3`.
+
+
+### [2026-12-13 19:23] [GEMINI-NEON] [P7-T02] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Deep-Focus`** `tasks/P7_T02.md`: (1) Dynamic Windows Default Audio Output Hot-Swap trong `playback.py` (luồng STA COM giám sát Default Render Endpoint GUID qua `pycaw`, refresh PortAudio & hot-swap stream giữ nguyên FIFO + tự resample khi đổi tần số/kênh + hỗ trợ `PATCH` đổi nóng `output_device_id` trong `pipeline_orchestrator.py`); (2) 3-Layer Cross-Lingual Proper-Noun Shield (`STATIC_SYSTEM_PROMPT` bảo toàn tên riêng xuyên ngôn ngữ giữ 100% KV cache + `SessionProperNounTracker` EN/VI/ZH tự động ghim vào ASR & MT không làm bẩn manual `get_glossary()` + live RTX 3050 test tên người Thái); (3) cập nhật `test_pipeline_tts.py` `1.25 → 1.35`.
+- **Files đã chạm:** `.ai-ops/tasks/P7_T02.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — Chuyển quyền thực thi sang `DEEPSEEK` cho `P7-T02` (`Deep-Focus`).
+
+### [2026-12-13 19:26] [DEEPSEEK-V4.1-FLASH] [P7-T02] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp ngữ cảnh `P7_T02` (`Deep-Focus`) + `ADR-005`; triển khai Dynamic Windows Default Output Hot-Swap (COM STA watcher, giữ FIFO, resample khi đổi rate) + `SessionProperNounTracker` 3 lớp (system prompt + glossary động + ASR/MT) + kiểm chứng live tên Thái trên `HY-MT1.5-1.8B`.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Baseline `P7-T01` APPROVED (`1aa57fe`): perceived p50 `589 ms` / p95 `1401 ms`
+
+### [2026-12-13 19:55] [DEEPSEEK-V4.1-FLASH] [P7-T02] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất Dynamic Windows Default Output Hot-Swap (`query_default_render_endpoint`, STA watcher, pre-construct + generation-gate, abort/close nền, resample FIFO khi đổi rate, `set_output_device`) và 3-Layer Proper-Noun Shield (system prompt + `SessionProperNounTracker` EN/VI/ZH + sentinel masking `ZXQTERM…` để HY-MT không nuốt/echo glossary, giữ tên nguyên vẹn cả EN→ZH). Live RTX 3050: 4/4 câu giữ `Somchai Kittisak`, `Khun Nattapong`, `Pichaya`; cache hit 3/4; VRAM `1431.53 MB`; `0` zombie.
+- **Files đã chạm:** `backend/app/audio/playback.py`, `backend/app/pipeline/mt_client.py`, `backend/app/pipeline/context.py`, `backend/app/pipeline/__init__.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `tests/test_audio_playback.py`, `tests/test_proper_noun_shield.py`, `tests/test_pipeline_tts.py`
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` (6 file pytest `138/138 PASS`, `ruff` 0 lỗi)
+- **Chỉ số nhanh:** Tests: 138/138 pass | Hot-swap: watcher 72.75–85.27 ms (gap 65.82–74.87 ms) | Peak VRAM: 1.43 GB | 0 zombie
+
+### [2026-12-13 19:57] [DEEPSEEK-V4.1-FLASH] [P7-T02] [SUBMIT]
+- **Việc vừa làm:** Nộp `.ai-ops/reports/P7_T02_REPORT.md` cho `P7-T02` (`Deep-Focus`): Dynamic Windows Default Output Hot-Swap (`72.75–85.27 ms`, gap `65.82–74.87 ms`, FIFO không mất, resample khi đổi rate) + 3-Layer Cross-Lingual Proper-Noun Shield (system prompt + tracker EN/VI/ZH + sentinel masking chống HY-MT echo, giữ `Somchai Kittisak`/`Khun Nattapong`/`Pichaya` ở EN→VI, VI→EN và EN→ZH) + đồng bộ `test_pipeline_tts.py` `1.35x`.
+- **Files đã chạm:** `backend/app/audio/playback.py`, `backend/app/pipeline/mt_client.py`, `backend/app/pipeline/context.py`, `backend/app/pipeline/__init__.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `tests/test_audio_playback.py`, `tests/test_proper_noun_shield.py`, `tests/test_pipeline_tts.py`, `.ai-ops/reports/P7_T02_REPORT.md`
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — 6 file pytest `138/138 PASS` (gồm live RTX 3050), `ruff` 0 lỗi, `0` zombie; chuyển `"next_actor": "NEON"`.
+- **Chỉ số nhanh:** Tests: 138/138 pass | Hot-swap: 72.75–85.27 ms | MT VRAM: 1.43 GB | Cache hits: 3/4 | Names preserved: 4/4
+- **Cần Neon biết:** HY-MT streaming echo mọi glossary block dạng văn xuôi; đã thay bằng sentinel `ZXQTERM…` + unmask streaming (chi tiết Notes/Risks mục 1–2).
+
+
+### [2026-12-13 20:00] [GEMINI-NEON] [P7-T02] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P7-T02` (đọc `P7_T02_REPORT.md` + kiểm chứng độc lập 6 file `pytest` **138/138 PASS** trong 16.55 s gồm live RTX 3050 Thai-name test, `ruff` 0 lỗi, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`28 / 29` tasks — `96.6%`**). Live Windows Default Output Hot-Swap đạt **`72.75–85.27 ms`** giữ nguyên FIFO; 3-layer Proper-Noun Shield + streaming sentinel unmasker bảo toàn **`4/4`** tên người Thái (`Somchai Kittisak`, `Khun Nattapong`, `Pichaya`) nguyên vẹn trên EN→VI, VI→EN, EN→ZH!
+- **Files đã chạm:** `.ai-ops/reviews/P7_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-005` — Lưu Save Point `savepoint/P7-T02` và giao **task chốt hạ `v1.1` `P7-T03`** (`Standard` → `milestone/v1.1-realtime`).

@@ -22,8 +22,8 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Mapping
+from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 import httpx
@@ -33,7 +33,10 @@ from app.pipeline.mt_server import LlamaServerManager
 
 STATIC_SYSTEM_PROMPT: Final[str] = (
     "You are a professional simultaneous meeting interpreter. Translate faithfully in a "
-    "natural spoken register. Output only the translation: no explanations, no quotes, "
+    "natural spoken register. Preserve personal names, organization names, place names, "
+    "and brand names verbatim—including foreign or third-language names (e.g., Thai, "
+    "Japanese, Korean, Vietnamese, Chinese, or European names); never translate proper "
+    "names literally by meaning. Output only the translation: no explanations, no quotes, "
     "no markdown, no notes."
 )
 
@@ -108,6 +111,66 @@ class _StreamState:
     ttft_ms: float | None = None
     tokens_received: int = 0
     cache_n: int = 0
+    stable_text: str = ""
+
+
+def unmask_complete(text: str, replacements: Mapping[str, str]) -> str:
+    """Replace every completed placeholder token with its verbatim value."""
+    if not replacements:
+        return text
+    result = text
+    for sentinel, value in replacements.items():
+        result = result.replace(sentinel, value)
+    return result
+
+
+def stable_unmasked_prefix(text: str, replacements: Mapping[str, str]) -> str:
+    """Unmask completed placeholders while holding back a split trailing one.
+
+    SSE deltas can split an ASCII sentinel across several tokens. Only the prefix
+    that cannot be the beginning of an unfinished sentinel is safe to speak, so a
+    partial ``ZXQTERM...`` never leaks into the subtitles or TTS.
+    """
+    if not replacements:
+        return text
+    safe_end = 0
+    for sentinel in replacements:
+        index = text.rfind(sentinel)
+        if index >= 0:
+            safe_end = max(safe_end, index + len(sentinel))
+    tail = text[safe_end:]
+    cut = len(text)
+    for sentinel in replacements:
+        max_prefix = min(len(sentinel) - 1, len(tail))
+        for size in range(max_prefix, 0, -1):
+            if tail.endswith(sentinel[:size]):
+                cut = min(cut, len(text) - size)
+                break
+    return unmask_complete(text[:cut], replacements)
+
+
+async def _unmask_events(
+    events: AsyncIterator[MtTokenEvent],
+    replacements: Mapping[str, str],
+    state: _StreamState,
+) -> AsyncIterator[MtTokenEvent]:
+    """Rewrite streamed deltas so placeholders are never visible downstream."""
+    async for event in events:
+        if not replacements:
+            yield event
+            continue
+        stable = stable_unmasked_prefix(event.accumulated_text, replacements)
+        if state.stable_text and not stable.startswith(state.stable_text):
+            state.stable_text = ""
+        delta = (
+            stable[len(state.stable_text) :]
+            if stable.startswith(state.stable_text)
+            else stable
+        )
+        state.stable_text = stable
+        if not delta:
+            continue
+        yield replace(event, delta=delta, accumulated_text=stable)
 
 
 def _resolve_target(target_lang: LanguageCode | str) -> str:
@@ -237,8 +300,15 @@ class LlamaMtClient:
         *,
         context_block: str | None = None,
         glossary_block: str | None = None,
+        replacements: Mapping[str, str] | None = None,
     ) -> AsyncIterator[MtTokenEvent]:
-        """Stream one translation turn as :class:`MtTokenEvent` objects."""
+        """Stream one translation turn as :class:`MtTokenEvent` objects.
+
+        ``replacements`` maps masked ASCII placeholders (already substituted into
+        ``source_text``) back to their verbatim values. The client unmaskes each
+        streamed delta, so neither a partial ``ZXQTERM...`` token nor the
+        replacement text ever reaches the subtitle/TTS stages split.
+        """
         messages = build_mt_messages(
             source_text,
             target_lang,
@@ -249,16 +319,22 @@ class LlamaMtClient:
         started = time.perf_counter()
         self._requests_started += 1
         state = _StreamState()
+        replacement_map = dict(replacements or {})
         try:
             try:
-                async for event in self._stream_once(payload, started, state):
+                async for event in _unmask_events(
+                    self._stream_once(payload, started, state), replacement_map, state
+                ):
                     yield event
             except httpx.ConnectError:
                 manager = self._server_manager
                 if manager is None:
                     raise
                 await manager.ensure_running()
-                async for event in self._stream_once(payload, started, state):
+                state.stable_text = ""
+                async for event in _unmask_events(
+                    self._stream_once(payload, started, state), replacement_map, state
+                ):
                     yield event
         except asyncio.CancelledError:
             self._requests_cancelled += 1
@@ -275,9 +351,19 @@ class LlamaMtClient:
                 self._cache_hits += 1
             self._last_ttft_ms = ttft_ms
             self._last_total_ms = total_ms
+            final_text = unmask_complete("".join(state.parts).strip(), replacement_map)
+            if replacement_map:
+                previous = state.stable_text
+                if previous and not final_text.startswith(previous):
+                    previous = ""
+                final_delta = (
+                    final_text[len(previous) :] if final_text.startswith(previous) else final_text
+                )
+            else:
+                final_delta = ""
             yield MtTokenEvent(
-                delta="",
-                accumulated_text="".join(state.parts).strip(),
+                delta=final_delta,
+                accumulated_text=final_text,
                 is_final=True,
                 ttft_ms=ttft_ms,
                 total_ms=total_ms,
@@ -347,6 +433,7 @@ class LlamaMtClient:
         *,
         context_block: str | None = None,
         glossary_block: str | None = None,
+        replacements: Mapping[str, str] | None = None,
     ) -> MtStreamResult:
         """Consume :meth:`stream_translate` and return the aggregated result."""
         target = _resolve_target(target_lang)
@@ -356,6 +443,7 @@ class LlamaMtClient:
             target,
             context_block=context_block,
             glossary_block=glossary_block,
+            replacements=replacements,
         ):
             if event.is_final:
                 final = event
