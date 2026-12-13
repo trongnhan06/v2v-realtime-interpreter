@@ -387,3 +387,39 @@
 - **Việc vừa làm:** Nghiệm thu `P2-T01` (đọc `P2_T01_REPORT.md` + `backend/app/audio/{__init__,ring_buffer,discovery}.py` + kiểm chứng độc lập `python -m pytest` 21/21 PASS trong 2.00 s, regression 114/114 PASS trong 3.39 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`9 / 26` tasks — `34.6%`). Ring buffer 48k stereo → 16k mono chỉ `0.135 ms`/block (`0.42%` realtime budget), discovery ưu tiên WASAPI + COM-safe `pycaw` + chống echo-loop self-PID.
 - **Files đã chạm:** `.ai-ops/reviews/P2_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P2-T01` và giao **`P2-T02`** (`Deep-Focus`).
+
+
+### [2026-12-13 11:30] [GEMINI-NEON] [P2-T01] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P2-T01` tại commit `50c9dea` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `603b8da..50c9dea`).
+- **Save Point Tag:** `savepoint/P2-T01`
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `9 / 26` tasks (`34.6%`), Phase 2 đạt `1/4`.
+
+
+### [2026-12-13 11:31] [GEMINI-NEON] [P2-T02] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Deep-Focus`** `tasks/P2_T02.md`: xây dựng `backend/app/audio/capture.py` gồm `ProcessLoopbackCapture` (Windows 11 WASAPI Per-Process Loopback qua `capture-system-or-process-audio==1.4.1`, khóa chống echo-loop self-PID, `ProcessScope.TREE`, `OutputConverter` 16 kHz mono F32, `Cancellation` teardown sạch), `MicrophoneCapture` (`sounddevice.InputStream` tự fallback sample rate gốc), `BrowserTabAudioIngestor` (PCM16LE `/ws/audio-in`), và factory `create_capture_source`. Đã đọc trực tiếp `.pyi` và nhúng chữ ký chính xác của `capture_system_or_process_audio` vào Work Order để tối ưu token cho DeepSeek.
+- **Files đã chạm:** `.ai-ops/tasks/P2_T02.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Chuyển quyền thực thi sang `DEEPSEEK` cho `P2-T02` (`Deep-Focus`).
+
+### [2026-12-13 11:31] [DEEPSEEK-V4.1-FLASH] [P2-T02] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp `STATE.json` (`P2-T02`, `next_actor=DEEPSEEK`, Attempt 1), `RESUME_CONTEXT.md`, `P2_T01_REVIEW.md`, 16 dòng cuối `PROGRESS_LOG.md` và Work Order `P2_T02.md` (Deep-Focus). Đã đối chiếu `.pyi` thật của `capture_system_or_process_audio==1.4.1` (`ManagedStream.read`, `PcmBlock.to_numpy`, `Cancellation`, `StopMode.ABORT`). Kế hoạch: `capture.py` (3 source + factory) và `tests/test_audio_capture.py` gồm live Windows 11 WASAPI per-process loopback trên child PID im lặng + live mic smoke.
+- **Files đã chạm:** Chưa chạm file sản phẩm (chỉ append log này).
+- **Tình trạng so với Plan:** ĐÚNG PLAN (Attempt 1, Deep-Focus).
+- **Chỉ số nhanh:** Tests: 0/0 | Peak VRAM: n/a (task không nạp model) | Latency: n/a
+
+### [2026-12-13 11:35] [DEEPSEEK-V4.1-FLASH] [P2-T02] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `capture.py`: `ProcessLoopbackCapture` (WASAPI per-process loopback qua `capture_system_or_process_audio==1.4.1`, `ProcessScope.TREE`, `OutputConverter` 16k/mono/F32, khóa echo-loop self-PID & `pid <= 4`, xử lý `COMPLETE/TIMEOUT/BOUNDARY/EOF/FAILURE/CANCELLED`, `stop()` idempotent zero-leak), `MicrophoneCapture` (fallback 16k → native 44.1k/48k với blocksize ~32 ms, callback không raise), `BrowserTabAudioIngestor` (PCM16LE 1024 byte) và `create_capture_source`; cập nhật `app/audio/__init__.py`; 17 test mới gồm 2 live Windows probe.
+- **Files đã chạm:** `backend/app/audio/capture.py`, `backend/app/audio/__init__.py`, `tests/test_audio_capture.py`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `pytest` 17/17 PASS (2.12 s), regression 128/128 PASS (6.75 s), full suite 542 PASS + 21 subtests (17.03 s), `ruff` 0 lỗi.
+- **Chỉ số nhanh:** Tests: 17/17 | Peak VRAM: 0.00 GB | Live loopback: frame đầu `78.1 ms`, `rms -120.0 dBFS` (0% bleed), `stop 1.0 ms`, 0 thread sót | Live mic: `16000 Hz`, start `655 ms`, `rms -96.6 dBFS`
+
+### [2026-12-13 11:36] [DEEPSEEK-V4.1-FLASH] [P2-T02] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P2_T02_REPORT.md` (READY_FOR_REVIEW, Attempt 1). Chạy đủ 4 Verification Commands: 17/17 test mới PASS (2.18 s, gồm live WASAPI per-process loopback trên child PID + live mic), regression 111/111 PASS (5.79 s), full suite 542 PASS + 21 subtests (17.03 s), `ruff` 0 lỗi, `git status -s` chỉ Allowed Files + thay đổi có sẵn của Neon. Live loopback: frame đầu `78.1 ms`, `rms -120.0 dBFS` (0% bleed), stop `1.0 ms`, 0 thread sót; live mic `16000 Hz` (cold-start `655 ms`, `rms -96.6 dBFS`).
+- **Files đã chạm:** `backend/app/audio/capture.py`, `backend/app/audio/__init__.py`, `tests/test_audio_capture.py`, `.ai-ops/reports/P2_T02_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json` (`next_actor` → `NEON`).
+- **Tình trạng so với Plan:** ĐÚNG PLAN — chuyển quyền nghiệm thu `P2-T02` sang Gemini Neon.
+- **Chỉ số nhanh:** Tests: 17/17 (+111 regression, 542 full) | Peak VRAM: 0.00 GB | Loopback first frame 78.1 ms / mic cold-start 655 ms
+
+
+### [2026-12-13 11:46] [GEMINI-NEON] [P2-T02] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P2-T02` (đọc `P2_T02_REPORT.md` + `backend/app/audio/{capture,__init__}.py` + kiểm chứng độc lập `python -m pytest` 17/17 PASS trong 2.48 s gồm cả 2 live Windows 11 WASAPI loopback & mic tests, regression 111/111 PASS trong 4.26 s, `ruff --config` 0 lỗi, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (`10 / 26` tasks — `38.5%`). Live WASAPI loopback trên child PID im lặng đạt khung đầu `78.1 ms`, `rms -120.0 dBFS` (0% echo loop), `stop 1.0 ms`, 0 thread sót.
+- **Files đã chạm:** `.ai-ops/reviews/P2_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — Lưu Save Point `savepoint/P2-T02` và giao **`P2-T03`** (`Deep-Focus`).

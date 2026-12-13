@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor Interactive Server + Python AI Engine Sidecar `:8001`) & `ADR-003` (Worker: **DeepSeek V4.1 Flash on OpenCode** — Complexity Tiers `Standard` | `Deep-Focus`).
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `9 / 26` tasks completed (`34.6%`) — Phase 0 & 1 DONE, Phase 2 in progress (`1/4`)
+> **Progress:** `10 / 26` tasks completed (`38.5%`) — Phase 0 & 1 DONE, Phase 2 in progress (`2/4`)
 
 ---
 
@@ -33,7 +33,7 @@
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P2-T01` | Unified 16kHz/32ms Audio Ring Buffer & Windows Device / Process Discovery Service | `Deep-Focus` | `DONE` | 1 | `savepoint/P2-T01` | Approved; O(1) 512-sample ring buffer (`0.135 ms`/32ms block), WASAPI + COM-safe discovery, 21/21 PASS |
-| `P2-T02` | Windows 11 WASAPI Per-Process Loopback Capture & Physical Microphone Capture | `Deep-Focus` | `TODO` | 0 | — | `capture-system-or-process-audio` + `sounddevice` mic, verified 0% echo loop |
+| `P2-T02` | Windows 11 WASAPI Per-Process Loopback Capture & Physical Microphone Capture | `Deep-Focus` | `DONE` | 1 | `savepoint/P2-T02` | Approved; live Win11 WASAPI loopback (`78 ms`, `-120 dBFS` 0% echo) + mic + browser ingestor, 17/17 PASS |
 | `P2-T03` | Direct Local Headphone Output Engine & Adaptive Speed Catch-Up (`1.0x → 1.25x`) | `Deep-Focus` | `TODO` | 0 | — | Low-latency `sounddevice` playback queue with pitch-preserving speed controller |
 | `P2-T04` | `pycaw` Per-App Auto-Ducking Controller with Smooth Ramp & Crash-Safe Restore | `Standard` | `TODO` | 0 | — | COM-safe worker thread; restores exact original volume on stop/exception/exit |
 

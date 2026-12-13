@@ -6,6 +6,15 @@ enumerated WASAPI endpoints and capturable meeting processes.
 
 from __future__ import annotations
 
+from app.audio.capture import (
+    AudioCaptureError,
+    AudioCaptureSource,
+    BrowserTabAudioIngestor,
+    CaptureStats,
+    MicrophoneCapture,
+    ProcessLoopbackCapture,
+    create_capture_source,
+)
 from app.audio.discovery import (
     EXCLUDED_PROCESS_NAMES,
     KNOWN_MEETING_APPS,
@@ -31,11 +40,18 @@ __all__ = [
     "FRAME_SAMPLES",
     "KNOWN_MEETING_APPS",
     "TARGET_SAMPLE_RATE_HZ",
+    "AudioCaptureError",
+    "AudioCaptureSource",
     "AudioDiscoveryService",
     "AudioFrame",
     "AudioRingBuffer",
+    "BrowserTabAudioIngestor",
+    "CaptureStats",
+    "MicrophoneCapture",
+    "ProcessLoopbackCapture",
     "RingBufferStats",
     "compute_rms_dbfs",
+    "create_capture_source",
     "float32_to_pcm16_bytes",
     "normalize_to_mono_16k",
     "pcm16_bytes_to_float32",
