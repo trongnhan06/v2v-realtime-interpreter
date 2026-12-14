@@ -52,6 +52,7 @@ from app.orchestrator.pipeline_orchestrator import (  # noqa: E402
 from app.pipeline.asr import AsrTranscriptEvent  # noqa: E402
 from app.pipeline.context import ClauseChunk  # noqa: E402
 from app.pipeline.mt_client import MtTokenEvent, MtTranslationError  # noqa: E402
+from app.pipeline.prosody import compute_boundary_pause_ms  # noqa: E402
 from app.pipeline.tts import TtsSynthesisError  # noqa: E402
 from app.pipeline.vad import VadFrameDecision, VadSpeechSegment  # noqa: E402
 
@@ -91,14 +92,20 @@ def _config(
     )
 
 
-def _segment(segment_id: int, *, is_final: bool, duration_ms: float = 800.0) -> VadSpeechSegment:
+def _segment(
+    segment_id: int,
+    *,
+    is_final: bool,
+    duration_ms: float = 800.0,
+    commit_reason: str | None = None,
+) -> VadSpeechSegment:
     samples = int(16_000 * duration_ms / 1000.0)
     return VadSpeechSegment(
         segment_id=segment_id,
         audio=np.zeros(samples, dtype=np.float32),
         sample_rate_hz=16_000,
         is_final=is_final,
-        commit_reason="silence" if is_final else "partial",
+        commit_reason=commit_reason or ("silence" if is_final else "partial"),
         duration_ms=duration_ms,
         speech_frames=max(samples // 512, 1),
         mean_speech_prob=0.9,
@@ -117,12 +124,12 @@ def _partial(segment_id: int) -> VadFrameDecision:
     )
 
 
-def _final(segment_id: int) -> VadFrameDecision:
+def _final(segment_id: int, *, commit_reason: str = "silence") -> VadFrameDecision:
     return VadFrameDecision(
         speech_prob=0.2,
         is_speech=False,
         state="idle",
-        final_segment=_segment(segment_id, is_final=True),
+        final_segment=_segment(segment_id, is_final=True, commit_reason=commit_reason),
     )
 
 
@@ -142,6 +149,7 @@ def _asr_event(
     is_final: bool,
     language: str = "en",
     asr_latency_ms: float = 120.0,
+    commit_reason: str = "silence",
 ) -> AsrTranscriptEvent:
     return AsrTranscriptEvent(
         segment_id=segment_id,
@@ -155,6 +163,7 @@ def _asr_event(
         asr_latency_ms=asr_latency_ms,
         mean_logprob=-0.2,
         max_no_speech_prob=0.01,
+        commit_reason=commit_reason,
     )
 
 
@@ -1380,3 +1389,317 @@ async def test_async_context_manager_stops_session() -> None:
         await active.start_session(_config())
     assert orchestrator.session_status().state is SessionState.IDLE
     assert harness.ducker is not None and harness.ducker.stop_calls == 1
+
+
+# --------------------------------------------------------------------------------------
+# ADR-008 semantic coalescing & ToBI boundary pauses
+# --------------------------------------------------------------------------------------
+
+
+class RecordingPauseTtsRouter(FakeTtsRouter):
+    """Fake router exposing the ADR-008 pause + predictive speech budget."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.pauses: list[tuple[str, float]] = []
+        self.speeds: list[tuple[str, float, float | None]] = []
+
+    def synthesize(
+        self,
+        text: str,
+        target_lang: LanguageCode,
+        *,
+        speed: float = 1.0,
+        on_chunk: Any = None,
+        boundary_pause_ms: float = 0.0,
+        max_speech_duration_s: float | None = None,
+    ) -> FakeTtsResult:
+        self.pauses.append((text, boundary_pause_ms))
+        self.speeds.append((text, speed, max_speech_duration_s))
+        return super().synthesize(text, target_lang, speed=speed, on_chunk=on_chunk)
+
+
+async def test_semantic_coalescer_merges_a_cut_vietnamese_question_before_mt() -> None:
+    def handler(segment: VadSpeechSegment) -> AsrTranscriptEvent:
+        if segment.segment_id == 1:
+            return _asr_event(
+                1,
+                "Mọi người đã xem lại bản báo cáo",
+                is_final=True,
+                language="vi",
+                commit_reason="max_duration",
+            )
+        return _asr_event(2, "của tuần này chưa?", is_final=True, language="vi")
+
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        yield _mt_token("", "Everyone has reviewed this week's report?", is_final=True)
+
+    vad = FakeVad([_final(1, commit_reason="max_duration"), _final(2)])
+    asr = FakeAsrWorker(handler)
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame(), _frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config(source_lang=LanguageCode.VI, target_lang=EN))
+    try:
+        final_mt = await _next_event(events, event_type=SidecarEventType.FINAL_MT)
+        merged = "Mọi người đã xem lại bản báo cáo của tuần này chưa?"
+        assert [call["text"] for call in mt.calls] == [merged]
+        assert final_mt.source_text == merged
+        assert final_mt.utterance_id == "utt-2"
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_semantic_coalescer_flushes_a_held_question_after_the_hold_window() -> None:
+    def handler(segment: VadSpeechSegment) -> AsrTranscriptEvent:
+        return _asr_event(
+            1,
+            "Bạn có nghĩ là chúng ta nên",
+            is_final=True,
+            language="vi",
+            commit_reason="max_duration",
+        )
+
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        yield _mt_token("", "Do you think we should go ahead?", is_final=True)
+
+    vad = FakeVad([_final(1, commit_reason="max_duration")])
+    asr = FakeAsrWorker(handler)
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config(source_lang=LanguageCode.VI, target_lang=EN))
+    try:
+        # The held fragment is released by the 750 ms timeout watcher, never lost.
+        await _next_event(events, event_type=SidecarEventType.FINAL_MT, timeout=3.0)
+        assert len(mt.calls) == 1
+        assert mt.calls[0]["text"].endswith("?")
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_tts_loop_applies_clause_and_sentence_boundary_pauses() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        yield _mt_token("Xin chào các bạn, ", "Xin chào các bạn, ")
+        yield _mt_token(
+            "hôm nay trời đẹp.",
+            "Xin chào các bạn, hôm nay trời đẹp.",
+            is_final=True,
+        )
+
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(segment.segment_id, "Hello everyone.", is_final=True)
+    )
+    mt = FakeMtClient(script)
+    tts = RecordingPauseTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        await _next_event(events, event_type=SidecarEventType.FINAL_MT)
+        await _wait_until(lambda: len(tts.pauses) == 2)
+        assert tts.pauses[0] == (
+            "Xin chào các bạn,",
+            compute_boundary_pause_ms("Xin chào các bạn,", is_utterance_final=False, speed=1.35),
+        )
+        assert tts.pauses[1] == (
+            "hôm nay trời đẹp.",
+            compute_boundary_pause_ms("hôm nay trời đẹp.", is_utterance_final=True, speed=1.35),
+        )
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_tts_loop_adds_the_longer_question_boundary_pause() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        question = "Bạn đã xem lại báo cáo chưa?"
+        yield _mt_token(question, question, is_final=True)
+
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(segment.segment_id, "Did you review the report?", is_final=True)
+    )
+    mt = FakeMtClient(script)
+    tts = RecordingPauseTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        await _next_event(events, event_type=SidecarEventType.FINAL_MT)
+        await _wait_until(lambda: len(tts.pauses) == 1)
+        assert tts.pauses[0] == (
+            "Bạn đã xem lại báo cáo chưa?",
+            compute_boundary_pause_ms(
+                "Bạn đã xem lại báo cáo chưa?", is_utterance_final=True, speed=1.35
+            ),
+        )
+    finally:
+        await orchestrator.stop_session()
+
+
+def test_prosody_speed_compensation_pays_for_the_boundary_pause() -> None:
+    orchestrator, _ = _build(
+        vad=FakeVad(),
+        asr=FakeAsrWorker(_echo_final()),
+        mt=FakeMtClient(lambda text, target: None),
+        tts=FakeTtsRouter(),
+    )
+    assert orchestrator._prosody_compensated_speed("Xin chào các bạn.", 1.0, 0.0) == 1.0
+    sentence = orchestrator._prosody_compensated_speed("Xin chào các bạn.", 1.0, 260.0)
+    assert 1.0 < sentence <= 1.55
+    capped = orchestrator._prosody_compensated_speed("Xin chào.", 1.5, 320.0)
+    assert capped <= 1.55
+
+
+def test_continuation_hold_budget_adapts_to_the_measured_ttfa() -> None:
+    orchestrator, _ = _build(
+        vad=FakeVad(),
+        asr=FakeAsrWorker(_echo_final()),
+        mt=FakeMtClient(lambda text, target: None),
+        tts=FakeTtsRouter(),
+    )
+    assert orchestrator._continuation_hold_budget() == pytest.approx(0.40)
+    orchestrator._last_total_ttfa_ms = 560.0
+    assert orchestrator._continuation_hold_budget() == pytest.approx(0.36)
+    orchestrator._last_total_ttfa_ms = 5_000.0
+    assert orchestrator._continuation_hold_budget() == pytest.approx(0.20)
+
+
+async def test_tts_loop_predicts_the_post_enqueue_queue_budget() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        sentence = "Xin chào các bạn, hôm nay trời đẹp."
+        yield _mt_token("Xin chào các bạn, ", "Xin chào các bạn, ")
+        yield _mt_token("hôm nay trời đẹp.", sentence, is_final=True)
+
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(segment.segment_id, "Hello everyone.", is_final=True)
+    )
+    mt = FakeMtClient(script)
+    tts = RecordingPauseTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config(adaptive_speed_enabled=True))
+    try:
+        await _next_event(events, event_type=SidecarEventType.FINAL_MT)
+        await _wait_until(lambda: len(tts.speeds) == 2)
+        _, clause_speed, clause_budget = tts.speeds[0]
+        _, final_speed, final_budget = tts.speeds[1]
+        clause_pause = compute_boundary_pause_ms(
+            "Xin chào các bạn,", is_utterance_final=False, speed=1.35
+        )
+        final_pause = compute_boundary_pause_ms(
+            "hôm nay trời đẹp.", is_utterance_final=True, speed=1.35
+        )
+        assert clause_budget == pytest.approx(0.90 - clause_pause / 1000.0)
+        assert final_budget == pytest.approx(0.90 - final_pause / 1000.0)
+        assert clause_speed > 1.0
+        assert final_speed > 1.0
+        assert final_speed <= 1.55
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_tts_loop_uses_congested_pause_floors_and_minimum_budget() -> None:
+    congested = FakePlayback([])
+    congested.queued = 0.70
+
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        sentence = "Xin chào các bạn, hôm nay trời đẹp."
+        yield _mt_token("Xin chào các bạn, ", "Xin chào các bạn, ")
+        yield _mt_token("hôm nay trời đẹp.", sentence, is_final=True)
+
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(segment.segment_id, "Hello everyone.", is_final=True)
+    )
+    mt = FakeMtClient(script)
+    tts = RecordingPauseTtsRouter()
+    orchestrator, _ = _build(
+        vad=vad,
+        asr=asr,
+        mt=mt,
+        tts=tts,
+        frames=[_frame()],
+        playback_factory_override=lambda config: congested,
+    )
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config(adaptive_speed_enabled=True))
+    try:
+        await _next_event(events, event_type=SidecarEventType.FINAL_MT)
+        await _wait_until(lambda: len(tts.pauses) == 2)
+        final_text, final_pause = tts.pauses[1]
+        assert final_text == "hôm nay trời đẹp."
+        assert 180.0 <= final_pause < 260.0
+        assert tts.speeds[1][2] == pytest.approx(0.30)
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_tts_loop_never_boosts_speed_when_adaptive_speed_is_disabled() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        yield _mt_token(
+            "Bạn đã xem lại báo cáo chưa?",
+            "Bạn đã xem lại báo cáo chưa?",
+            is_final=True,
+        )
+
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(segment.segment_id, "Did you review it?", is_final=True)
+    )
+    mt = FakeMtClient(script)
+    tts = RecordingPauseTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config(adaptive_speed_enabled=False))
+    try:
+        await _next_event(events, event_type=SidecarEventType.FINAL_MT)
+        await _wait_until(lambda: len(tts.speeds) == 1)
+        text, speed, budget = tts.speeds[0]
+        assert text == "Bạn đã xem lại báo cáo chưa?"
+        assert speed == pytest.approx(1.0)
+        assert budget is None
+        assert tts.pauses[0][1] == 320.0
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_duplicate_asr_echo_is_suppressed_within_three_seconds() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(_clause_script())
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(_config())
+    try:
+        orchestrator._handle_final_event(
+            _asr_event(1, "Quarterly revenue increased.", is_final=True)
+        )
+        orchestrator._handle_final_event(
+            _asr_event(2, "quarterly revenue increased", is_final=True)
+        )
+        await _wait_until(lambda: len(mt.calls) >= 1)
+        await asyncio.sleep(0.2)
+        assert len(mt.calls) == 1
+        assert orchestrator._dropped_echo_finals == 1
+
+        orchestrator._last_final_at_s -= 4.0
+        orchestrator._context_manager.clear()
+        orchestrator._handle_final_event(
+            _asr_event(3, "Quarterly revenue increased.", is_final=True)
+        )
+        await _wait_until(lambda: len(mt.calls) == 2)
+    finally:
+        await orchestrator.stop_session()

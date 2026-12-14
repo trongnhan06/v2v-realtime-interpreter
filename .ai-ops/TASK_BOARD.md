@@ -1,8 +1,8 @@
-# MASTER TASK BOARD — 9 Phases / 31 Micro-Tasks (`D:\BTL`)
+# MASTER TASK BOARD — 11 Phases / 33 Micro-Tasks (`D:\BTL`)
 
-> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor + Python Sidecar), `ADR-003` (DeepSeek V4.1 Flash on OpenCode), `ADR-004` (Model Lock-In), `ADR-005` (`v1.1`), and **`ADR-006` (`v1.2` Sub-Second Complete-Sentence Adaptive Realtime)**.
+> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002`, `ADR-003`, `ADR-004`, `ADR-005` (`v1.1`), `ADR-006`+`ADR-007` (`v1.2`), `ADR-008` (`v1.3`), and **`ADR-009` (`v1.4` Hardware-Elastic & Charger-Free 2026 Edge-AI Engine)**.
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `31 / 31` tasks completed (`100.0%`) — **ALL 9 PHASES DONE (`milestone/v1.2-subsecond-complete`)**
+> **Progress:** `32 / 33` tasks completed (`97.0%`) — `v1.3-semantic-prosody` DONE (`32/32`), ready for **Phase 10 (`P10-T01` `ADR-009` Elastic Edge AI)**
 
 ---
 
@@ -97,3 +97,19 @@
 |---|---|---|---|---|---|---|
 | `P8-T01` | Zero Prompt Leakage (Multi-Turn HY-MT Context), Zero `"Silence"` Hallucination Shield & Fast-Speech Rolling ASR Context | `Deep-Focus` | `DONE` | 1 | `savepoint/P8-T01` | Approved; native multi-turn HY-MT (`0/6` leaks, `5/6` KV hits, `47ms` TTFT, `7/7` Thai names), `Silence`/stage shield, rolling ASR tail, 128/128 pytest PASS |
 | `P8-T02` | 100% Complete-Sentence Adaptive WSOLA (`1.0x→1.55x`), TTS Dead-Air Trimming & Battery-Resilient Sub-1s Power-Aware AI (`ADR-007`) | `Deep-Focus` | `DONE` | 2 | `savepoint/P8-T02` | Approved (`milestone/v1.2-subsecond-complete`); on 30W battery: `34/34` complete (`0` cuts), TTFA `574/644ms`, Perceived Lag `593/1317ms` (`609ms` on Fast EN `1.25x`), VRAM `1938MB`, 146 pytest + 155 xUnit PASS |
+
+---
+
+## Phase 9 — `v1.3` Semantic Interrogative Preservation & ToBI Prosodic Pauses (`ADR-008`) (1 Task — DONE)
+
+| Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
+|---|---|---|---|---|---|---|
+| `P9-T01` | Dynamic EVS Semantic Fragment Coalescer (Interrogative Modality + $F_0$ Rising Pitch) & Controlled ToBI Prosodic Boundary Pauses | `Deep-Focus` | `DONE` | 3 | `savepoint/P9-T01` | Approved (`milestone/v1.3-semantic-prosody`); `6/6` live RTX 3050 questions (`5/6` KV hits), tonal-`vi`/`zh` $F_0$ guard, ToBI `120/260/320 ms` pauses, `12/12` strict gates (`p50 508ms / p95 1215ms`, `fast_en 1148ms`, VRAM `1938MB`), `244` pytest + `155` xUnit + Smoke PASS |
+
+---
+
+## Phase 10 — `v1.4` Hardware-Elastic & Charger-Free 2026 Edge-AI Engine (`ADR-009`) (1 Task)
+
+| Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
+|---|---|---|---|---|---|---|
+| `P10-T01` | Live Mid-Session Power-Transition Hot-Swap (`PowerProfileWatcher`), `llama.cpp` Flash-Attn + Q8_0 KV Cache, P-Core Affinity & 0-GPU `cpu_edge` Tier (`ADR-009`) | `Deep-Focus` | `TODO` | 0 | — | Final `milestone/v1.4-elastic-edge`; eliminates unplug latency spikes (`7146 ms` -> `< 1.0 s`), cuts KV VRAM 47%, runs on GPU-less laptops (`0 MB` VRAM) |

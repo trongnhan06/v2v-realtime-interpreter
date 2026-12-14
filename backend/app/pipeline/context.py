@@ -55,6 +55,32 @@ _CJK_LIMITS: Final[dict[SpeedMode, tuple[int, int]]] = {
 
 ClauseReason = Literal["punctuation", "soft_limit", "flush"]
 
+#: Short interrogative tails that must never be spoken as a standalone truncated clause.
+_BARE_QUESTION_TAILS_LATIN: Final[frozenset[str]] = frozenset(
+    {
+        "không",
+        "chưa",
+        "à",
+        "nhỉ",
+        "right",
+        "correct",
+        "đúng không",
+        "phải không",
+        "được không",
+        "hay không",
+        "or not",
+        "isn't it",
+        "aren't you",
+        "don't you",
+        "doesn't it",
+        "didn't you",
+    }
+)
+_BARE_QUESTION_TAILS_CJK: Final[frozenset[str]] = frozenset(
+    {"吗", "呢", "吧", "嘛", "对吧", "是不是", "对不对", "好不好", "行不行"}
+)
+_TAIL_STRIP_CHARS: Final[str] = " \t\r\n.,;:!?。，；：！？…\"'”’»)]}"
+
 
 def _normalize_text(text: str) -> str:
     return " ".join(text.split())
@@ -87,6 +113,39 @@ def _speed_value(mode: SpeedMode | str) -> SpeedMode:
 def _is_cjk_char(char: str) -> bool:
     codepoint = ord(char)
     return any(start <= codepoint <= end for start, end in _CJK_RANGES)
+
+
+def _has_speakable_text(text: str) -> bool:
+    """Whether ``text`` carries at least one letter/digit (not just punctuation)."""
+    return any(char.isalnum() for char in text)
+
+
+def _is_bare_question_tail(text: str, language: str) -> bool:
+    """Whether ``text`` is only a short interrogative particle (``"không?"``, ``"吗?"``)."""
+    normalized = text.strip().strip(_TAIL_STRIP_CHARS).casefold()
+    if not normalized:
+        return False
+    tails = _BARE_QUESTION_TAILS_CJK if language == "zh" else _BARE_QUESTION_TAILS_LATIN
+    return normalized in tails
+
+
+def _question_tail_start(text: str, language: str) -> int | None:
+    """Character index where a trailing question-particle phrase begins."""
+    stripped = text.rstrip()
+    lowered = stripped.casefold()
+    if not lowered:
+        return None
+    tails = _BARE_QUESTION_TAILS_CJK if language == "zh" else _BARE_QUESTION_TAILS_LATIN
+    for tail in sorted(tails, key=len, reverse=True):
+        if not lowered.endswith(tail):
+            continue
+        start = len(stripped) - len(tail)
+        if start == 0 or language == "zh":
+            return start
+        previous = stripped[start - 1]
+        if not previous.isalnum() and previous not in "'’-":
+            return start
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -372,16 +431,16 @@ class StreamingClauseChunker:
             cut, reason = split
             text = self._buffer[:cut].strip()
             self._buffer = self._buffer[cut:]
-            if not text:
+            if not _has_speakable_text(text):
                 continue
             chunks.append(self._emit(text, reason))
-        return chunks
+        return self._merge_question_tails(chunks)
 
     def flush(self) -> ClauseChunk | None:
         """Release the trailing text as the final clause and reset the sentence."""
         text = self._buffer.strip()
         self._buffer = ""
-        if not text:
+        if not _has_speakable_text(text):
             self._clause_index = 0
             return None
         chunk = ClauseChunk(
@@ -405,6 +464,48 @@ class StreamingClauseChunker:
         self._clause_index += 1
         return chunk
 
+    def _merge_question_tails(self, chunks: list[ClauseChunk]) -> list[ClauseChunk]:
+        """Keep a bare trailing interrogative particle with its clause (``ADR-008``).
+
+        When one MT delta releases ``…, được không?`` as two chunks, the second is
+        only ``"được không?"``; spoken alone it sounds like a truncated clause. If
+        both chunks were produced by this same call, they are joined before the
+        caller ever queues them for TTS.
+        """
+        if len(chunks) < 2:
+            return chunks
+        tail = chunks[-1]
+        if not _is_bare_question_tail(tail.text, self._target_lang):
+            return chunks
+        previous = chunks[-2]
+        separator = "" if self._target_lang == "zh" else " "
+        merged = ClauseChunk(
+            index=previous.index,
+            text=f"{previous.text}{separator}{tail.text}",
+            is_first=previous.is_first,
+            is_final=False,
+            reason=previous.reason,
+        )
+        return [*chunks[:-2], merged]
+
+    def _protect_soft_cut(self, cut: int, *, minimum_units: int) -> int:
+        """Back a soft boundary up so a trailing question particle stays buffered."""
+        if cut <= 0 or cut >= len(self._buffer):
+            return cut
+        chunk = self._buffer[:cut]
+        tail_start = _question_tail_start(chunk, self._target_lang)
+        if tail_start is None or tail_start == 0:
+            return cut
+        prefix = chunk[:tail_start]
+        units = (
+            sum(1 for char in prefix if _is_cjk_char(char))
+            if self._target_lang == "zh"
+            else len(prefix.split())
+        )
+        if units < minimum_units:
+            return cut
+        return tail_start
+
     def _find_split(self) -> tuple[int, ClauseReason] | None:
         if not self._buffer.strip():
             return None
@@ -420,7 +521,7 @@ class StreamingClauseChunker:
         for index, char in enumerate(self._buffer):
             if char not in _PUNCTUATION_CHARS:
                 continue
-            if len(self._buffer[: index + 1].split()) >= punctuation_min:
+            if char in "?？" or len(self._buffer[: index + 1].split()) >= punctuation_min:
                 punctuation_cut = index + 1
                 break
         soft_cut: int | None = None
@@ -429,6 +530,8 @@ class StreamingClauseChunker:
             candidate = matches[soft_min - 1].end()
             if candidate < len(self._buffer):
                 soft_cut = candidate
+        if soft_cut is not None:
+            soft_cut = self._protect_soft_cut(soft_cut, minimum_units=punctuation_min)
         if punctuation_cut is None:
             if soft_cut is None:
                 return None
@@ -446,13 +549,17 @@ class StreamingClauseChunker:
         for index, char in enumerate(self._buffer):
             if _is_cjk_char(char):
                 cjk_count += 1
-            if char in _PUNCTUATION_CHARS and cjk_count >= punctuation_min:
+            if char in _PUNCTUATION_CHARS and (
+                char in "?？" or cjk_count >= punctuation_min
+            ):
                 punctuation_cut = index + 1
                 break
         soft_cut: int | None = None
         cjk_positions = [index for index, char in enumerate(self._buffer) if _is_cjk_char(char)]
         if len(cjk_positions) >= soft_min:
             soft_cut = cjk_positions[soft_min - 1] + 1
+        if soft_cut is not None:
+            soft_cut = self._protect_soft_cut(soft_cut, minimum_units=punctuation_min)
         if punctuation_cut is None:
             if soft_cut is None:
                 return None

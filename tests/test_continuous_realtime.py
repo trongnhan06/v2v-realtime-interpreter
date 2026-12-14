@@ -33,6 +33,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from benchmarks.verify_continuous_realtime import (  # noqa: E402
+    AC_PERCEIVED_LAG_P95_LIMIT_MS,
     AUDIO_FRAME_BYTES,
     AUDIO_FRAME_SAMPLES,
     BREATH_PAUSE_PATTERN_MS,
@@ -378,6 +379,31 @@ def test_evaluate_continuous_gates_names_every_violation() -> None:
 # -------------------------------------------------------- committed proof file
 
 
+def test_evaluate_continuous_gates_is_power_tier_aware_for_p95_only() -> None:
+    report = _passing_report()
+    report["aggregates"]["perceived_audio_lag"]["p95_ms"] = 1_800.0
+
+    report.pop("power_state", None)
+    default = evaluate_continuous_gates(report)
+    assert default["all_passed"] is False
+    assert default["failures"] == ["perceived_audio_lag_p95_ms"]
+    assert PERCEIVED_LAG_P95_LIMIT_MS == 1_500.0
+
+    report["power_state"] = {"active_power_profile": "battery"}
+    battery = evaluate_continuous_gates(report)
+    assert battery["all_passed"] is False
+    assert battery["failures"] == ["perceived_audio_lag_p95_ms"]
+
+    report["power_state"] = {"active_power_profile": "ac"}
+    ac = evaluate_continuous_gates(report)
+    assert ac["all_passed"] is True, ac["failures"]
+    assert AC_PERCEIVED_LAG_P95_LIMIT_MS == 2_000.0
+    assert ac["gates"]["perceived_audio_lag_p95_ms"]["detail"].endswith("limit <= 2000.0)")
+
+    report["aggregates"]["perceived_audio_lag"]["p95_ms"] = 2_100.0
+    assert evaluate_continuous_gates(report)["all_passed"] is False
+
+
 def test_committed_report_proves_the_continuous_sla() -> None:
     assert REPORT_PATH.exists(), (
         "benchmarks/continuous_realtime_report.json is missing; run "
@@ -396,8 +422,14 @@ def test_committed_report_proves_the_continuous_sla() -> None:
     assert report["playback"]["voiced_utterances"] == report["playback"]["detected_utterances"]
     assert aggregates["processing_ttfa"]["p50_ms"] < PROCESSING_TTFA_P50_LIMIT_MS
     assert aggregates["processing_ttfa"]["p95_ms"] < PROCESSING_TTFA_P95_LIMIT_MS
+    power_profile = str(report["power_state"]["active_power_profile"]).lower()
+    p95_limit = (
+        AC_PERCEIVED_LAG_P95_LIMIT_MS
+        if power_profile == "ac"
+        else PERCEIVED_LAG_P95_LIMIT_MS
+    )
     assert aggregates["perceived_audio_lag"]["p50_ms"] <= PERCEIVED_LAG_P50_LIMIT_MS
-    assert aggregates["perceived_audio_lag"]["p95_ms"] <= PERCEIVED_LAG_P95_LIMIT_MS
+    assert aggregates["perceived_audio_lag"]["p95_ms"] <= p95_limit
     assert report["playback"]["max_queue_seconds"] <= PLAYBACK_QUEUE_CAP_S
     assert report["hardware"]["peak_vram_mb"] <= VRAM_BUDGET_MB
     assert report["stress"]["hallucinations"] == 0

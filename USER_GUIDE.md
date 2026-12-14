@@ -1,6 +1,6 @@
-# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.2`
+# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.3`
 
-> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.2-subsecond-complete`, chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
+> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.3-semantic-prosody` (kế thừa `v1.2-subsecond-complete`), chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
 
 ---
 
@@ -191,6 +191,11 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 
 ## 7. Hiệu năng thực đo trên RTX 3050 6GB
 
+**Mới trong `v1.3-semantic-prosody` (`ADR-008`):**
+
+- **Không còn dịch nhầm câu hỏi:** nếu người nói bị ngắt giữa câu hỏi (`"...không?"`, `"...chưa?"`, `"...đúng không?"`, `"...吗?"`, `"...right?"`) hoặc lên giọng cuối câu, hệ thống giữ lại tối đa `750 ms` để ghép với mảnh nói tiếp **trước khi dịch**, nên câu hỏi luôn ra đúng dạng nghi vấn (không bị dịch thành khẳng định/phủ định). Câu đã trọn nghĩa vẫn được xử lý ngay lập tức (`0 ms` chờ).
+- **Ngắt nghỉ rõ ràng giữa các câu:** sau khi cắt khoảng lặng thừa của giọng đọc, hệ thống chủ động chèn khoảng nghỉ chuẩn ngữ điệu — `120 ms` giữa các mệnh đề, `260 ms` khi hết câu, `320 ms` khi hết câu hỏi (co lại tối thiểu `80 / 180 / 220 ms` khi đọc nhanh) — để hai câu khác nhau không còn bị đọc dính liền.
+
 | Chỉ số | Giá trị đo thật | Giới hạn |
 |---|---|---|
 | Peak VRAM toàn hệ thống | **2740 MB** | ≤ 4800 MB |
@@ -200,7 +205,9 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 | Đọc trọn câu (`v1.2`, `ADR-006`) | **0% cắt ngang giữa câu** (Iron Law) | 0 continuation drops |
 | Tốc độ đọc thích ứng (`v1.2`) | **1.0x → 1.55x** theo WPM + hàng đợi | Cao độ giữ nguyên |
 | **Chế độ pin 30 W (`ADR-007`)** | **Processing p50 574.0 ms / p95 643.8 ms**, Perceived p50 593.4 ms / p95 1316.9 ms, VRAM **1938 MB** | p50 < 600 / p95 < 1000 ms |
-| Báo cáo kiểm chứng `v1.2` | `benchmarks/continuous_realtime_report.json` | Chạy `benchmarks/verify_continuous_realtime.py` |
+| **Bảo toàn câu hỏi (`v1.3`, `ADR-008`)** | **6/6 câu hỏi thật** giữ đúng dạng nghi vấn (`EN→VI`, `VI→EN`, `EN→ZH`) | 6/6 |
+| **Ngắt nghỉ ngữ điệu (`v1.3`)** | **120 / 260 / 320 ms** sau mệnh đề / câu / câu hỏi | ≥ 80 / 180 / 220 ms |
+| Báo cáo kiểm chứng `v1.3` | `benchmarks/continuous_realtime_report.json` + `tests/test_semantic_prosody.py` | Chạy `benchmarks/verify_continuous_realtime.py` |
 | Tự chuyển loa khi đổi thiết bị Windows (`P7-T02`) | **72.75–85.27 ms** | < 85 ms (mục tiêu) |
 | Ảo giác trên clip im lặng/tạp âm | **0** | 0 |
 | Fault-injection sống (kill/restart, churn, khôi phục âm lượng) | **5/5 PASS** | 5/5 |
@@ -209,4 +216,4 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 
 ---
 
-*Phiên bản tài liệu: `v1.2-subsecond-complete` — cập nhật 2026-12-13. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*
+*Phiên bản tài liệu: `v1.3-semantic-prosody` (nền `v1.2-subsecond-complete`) — cập nhật 2026-12-14. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*

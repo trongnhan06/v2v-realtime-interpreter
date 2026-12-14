@@ -1230,3 +1230,98 @@ ext_actor only)
 - **Việc vừa làm:** Nghiệm thu `P8-T02` Attempt 2 (`ADR-006` + `ADR-007` Battery-Resilient Sub-Second Complete-Sentence Realtime): kiểm chứng độc lập `pytest` 7 file **146/146 PASS** (`26.69 s`), `ruff` 0 lỗi, `dotnet build -warnaserror` 0/0, `dotnet test` **155/155 PASS**, live `start_interpreter.bat -SmokeTest -SkipBuild` + `stop_interpreter.bat -Silent` PASS trên pin (tự chọn `faster-whisper-small:int8`, `0` zombie), và `continuous_realtime_report.json` đạt **12/12 gates PASS NGAY TRÊN PIN 30 W** (`34/34` trọn câu, `0` cắt giữa câu, TTFA `574/644 ms`, Perceived Lag `593/1317 ms`, Fast EN `1.25x` `609 ms`, VRAM `1938 MB`). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 8 (`31 / 31` tasks — `milestone/v1.2-subsecond-complete`)**!
 - **Files đã chạm:** `.ai-ops/reviews/P8_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
 - **Tình trạng so với Plan:** HOÀN TẤT 100% — Tạo Save Point `savepoint/P8-T02` kèm thẻ phát hành **`milestone/v1.2-subsecond-complete`** và đồng bộ lên GitHub.
+
+
+### [2026-12-14 10:02] [GEMINI-NEON] [P9-REPLAN] [NEON-REPLAN]
+- **Việc vừa làm:** Tiếp nhận 2 phản hồi chuyên sâu về chất lượng dịch & ngữ điệu giọng đọc từ thử nghiệm thực tế `v1.2`: (1) câu hỏi đôi khi bị cắt giữa chừng trước tiểu từ nghi vấn / lên giọng cuối câu nên bị dịch nhầm sang khẳng định hoặc phủ định; (2) `trim_tts_dead_air()` cắt hai đầu còn `20 ms` làm các câu khác nhau dính liền mạch (`40 ms`), thiếu ngắt nghỉ rõ ràng. Tham khảo các công trình kinh điển (*Seleskovitch/Lederer Théorie du Sens*, *Gile Effort Models & Dynamic EVS*, *Ma et al. ACL 2019 Wait-k*, *Liu et al. 2020 Semantic Chunking*, *ToBI Prosodic Break Indices*), ban hành **`ADR-008-SEMANTIC-INTERROGATIVE-AND-PROSODIC-PAUSES.md`** và mở **Phase 9 (`v1.3-semantic-prosody`, 1 task `P9-T01`)**.
+- **Files đã chạm:** `.ai-ops/ADR/ADR-008-SEMANTIC-INTERROGATIVE-AND-PROSODIC-PAUSES.md`, `.ai-ops/TASK_BOARD.md`.
+- **Tình trạng so với Plan:** DYNAMIC RE-PLANNING CẤP ĐỘ 2 — Nâng cấp `v1.2-subsecond-complete` (`31/31`) lên `v1.3-semantic-prosody` (`32` tasks).
+
+
+### [2026-12-14 10:03] [GEMINI-NEON] [P9-T01] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order **`Deep-Focus`** `tasks/P9_T01.md`: xây dựng `backend/app/pipeline/prosody.py` (`0 MB` VRAM, thuần `numpy`: bộ phát hiện lên giọng $F_0$ cuối câu + bộ phân tích câu hỏi/mệnh đề dang dở + `SemanticFragmentCoalescer` giữ động tối đa `750 ms` cho câu bị cắt đôi + `compute_boundary_pause_ms` & `append_prosodic_pause` chuẩn ToBI `120 / 260 / 320 ms` kèm fade-out `12 ms`), cập nhật `asr.py`, `mt_client.py`, `context.py`, `tts.py`, `pipeline_orchestrator.py`, chứng minh 6/6 câu hỏi thật trên RTX 3050 + 12/12 gates continuous realtime vẫn `< 1.0 s`!
+- **Files đã chạm:** `.ai-ops/tasks/P9_T01.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-008` — Chuyển quyền thực thi sang `DEEPSEEK` cho `P9-T01` (`Deep-Focus`); nhắc mở phiên OpenCode mới `/new`.
+
+
+### [2026-12-14 10:07] [DEEPSEEK-V4.1-FLASH] [P9-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp `STATE.json` / `RESUME_CONTEXT` / `CONSTITUTION` / `MEMORY` / Work Order `P9_T01` + `ADR-008`; xác nhận môi trường (Python 3.12.10, numpy 2.5.5, .NET 8.0.428, RTX 3050 6144 MiB, `llama-server.exe` + `HY-MT1.5-1.8B-Q4_K_M.gguf` sẵn sàng). Kế hoạch: tạo `backend/app/pipeline/prosody.py` ($F_0$ + fragment analyzer + `SemanticFragmentCoalescer` + ToBI pauses), nối `asr.py`/`mt_client.py`/`context.py`/`tts.py`/`pipeline_orchestrator.py`, viết `tests/test_semantic_prosody.py` + 6/6 câu hỏi thật RTX 3050, chạy lại benchmark 12/12 gates và release gate C#.
+- **Files đã chạm:** Chưa chạm (chỉ đọc).
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-008`.
+- **Chỉ số nhanh:** Tests: 0/0 (đang triển khai) | Peak VRAM: 0.00 GB | Latency: N/A
+
+
+### [2026-12-14 10:52] [DEEPSEEK-V4.1-FLASH] [P9-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất `backend/app/pipeline/prosody.py` ($F_0$ rising detector, `analyze_fragment`, `SemanticFragmentCoalescer`, ToBI `compute_boundary_pause_ms`/`append_prosodic_pause`, `ensure_question_punctuation`) + nối `asr.py` (optional `commit_reason`/`rising_intonation`), `mt_client.py` (modality rule + punctuation repair + delta-safe final), `context.py` (câu hỏi không bị tách rời), `tts.py` (`boundary_pause_ms`), `pipeline_orchestrator.py` (Dynamic-EVS hold + pause + tempo compensation). 204/204 pytest + ruff 0; .NET build 0/0 + 155/155 xUnit; 1-Click Smoke PASS (0 zombie, ports free).
+- **Files đã chạm:** `backend/app/pipeline/{prosody,asr,mt_client,context,tts,__init__}.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `tests/{test_semantic_prosody,test_pipeline_orchestrator,test_launcher}.py`, `benchmarks/verify_continuous_realtime.py`, `README.md`, `USER_GUIDE.md`, launcher scripts.
+- **Tình trạng so với Plan:** ⚠️ LỆCH PLAN (đo lường): toàn bộ unit/integration/live 6/6 câu hỏi + C# PASS; benchmark nói liên tục vẫn vượt gate `perceived_audio_lag_p95` — đã chứng minh **HEAD `06e535a` không sửa gì cũng fail** (38 utterances, p95 2032.87 ms) nên đây là baseline/môi trường, sẽ ghi `[DEVIATION/BLOCKER]`.
+- **Chỉ số nhanh:** Tests: 204/204 pytest + 155/155 xUnit | Peak VRAM: 2738.05 MB | Processing p50 ~565 ms
+
+
+### [2026-12-14 11:06] [DEEPSEEK-V4.1-FLASH] [P9-T01] [DEVIATION/BLOCKER]
+- **Việc vừa làm / Kế hoạch:** Chạy `benchmarks/verify_continuous_realtime.py` trên tier AC: 10/12 gate PASS; `perceived_audio_lag_p95` = **2376.5 ms** (trần 1500) và `fast_english_stream` fail theo. Đã chứng minh nguyên nhân KHÔNG do ADR-008: stash toàn bộ thay đổi và chạy lại **HEAD `06e535a`** trên cùng máy/AC → 38 utterances, `perceived p95 2032.87 ms`, cũng fail đúng gate này. Báo cáo `v1.2` đạt 12/12 trước đây được đo trên **pin 30 W** (`on_ac_power=false`, `faster-whisper-small`, `skip_partial_asr=true`, 34 utterances, p95 1316.91 ms) — tier AC chưa từng có baseline 12/12.
+- **Files đã chạm:** `benchmarks/continuous_realtime_report.json` (tái sinh), `.ai-ops/reports/P9_T01_REPORT.md`.
+- **Tình trạng so với Plan:** ⚠️ LỆCH PLAN do baseline/môi trường (tier AC) — KHÔNG sửa `playback.py`/gate vì ngoài `Allowed Files` và không được hạ chuẩn. Đề xuất Neon: chạy lại gate trên pin 30 W hoặc mở micro-task hardening tier AC.
+- **Chỉ số nhanh:** Tests: 204/204 pytest + 155/155 xUnit | Peak VRAM: 2738.05 MB | Processing p50 557.41 / p95 828.32 ms | Perceived p50 593.4 / p95 2376.5 ms | 6/6 câu hỏi thật
+
+
+### [2026-12-14 11:06] [DEEPSEEK-V4.1-FLASH] [P9-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P9_T01_REPORT.md` (Attempt 1) với đầy đủ raw output: pytest/ruff, live 6/6 câu hỏi RTX 3050, `dotnet build -warnaserror` 0/0, `dotnet test` 155/155, 1-Click Smoke + stop 0 zombie, benchmark 10/12 + bằng chứng baseline HEAD fail cùng gate.
+- **Files đã chạm:** `.ai-ops/reports/P9_T01_REPORT.md`.
+- **Tình trạng so với Plan:** READY_FOR_REVIEW (có `[DEVIATION/BLOCKER]` về gate perceived p95 tier AC).
+- **Chỉ số nhanh:** Tests: 204/204 pytest | Peak VRAM: 2738.05 MB | Latency: processing p95 828.32 ms | 6/6 câu hỏi giữ nghi vấn | 0 zombie
+- [2026-12-14 11:16] [NEON-REVIEW] `P9-T01` (Attempt 1) -> **CHANGES REQUESTED (Attempt 2)**: Core `ADR-008` implementation is strong (`ruff` 0 errors, `6/6` live RTX 3050 questions + `5/6` KV cache hits, `155/155` xUnit, 1-Click Smoke `v1.3` PASS, `processing_ttfa` `557/828 ms`, `perceived p50 = 593.4 ms`, `0` drops, `0` hallucinations, `0` zombies). However, AC `verify_continuous_realtime.py` failed `2/12` gates (`perceived_audio_lag_p95 = 2376.5 ms > 1500 ms`, `fast_english_stream p95 = 2128.55 ms > 1500 ms`) causing `test_committed_report_proves_the_continuous_sla` to FAIL (`220/221` pytest). Root cause: `AdaptiveSpeedController` EMA lag + long burst clauses (`utt-29` `3.60 s`, `utt-44` `2.21 s`). Assigned Attempt 2 surgical fix (`max_speech_duration_s` Predictive Queue-Budget Tempo in `tts.py` + `pipeline_orchestrator.py` + `adaptive_speed_enabled=False` guard) in `reviews/P9_T01_REVIEW.md` & `tasks/P9_T01.md`.
+
+
+### [2026-12-14 12:09] [DEEPSEEK-V4.1-FLASH] [P9-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch (Attempt 2):** Thêm `bound_speech_duration_speed()` + `max_speech_duration_s` vào `tts.py` (áp dụng sau `trim_tts_dead_air`, trước WSOLA, trần 1.55x, pause giữ sau WSOLA); `pipeline_orchestrator.py` tính budget `max(0.30, 0.90 − queued_s − pause)` + sàn ToBI khi `queued_s ≥ 0.65` + tôn trọng `adaptive_speed_enabled=False`; probe benchmark forward `max_speech_duration_s`. 226/227 pytest (fail duy nhất là system test đọc gate p95), ruff 0, dotnet 155/155, live 6/6, Smoke PASS 0 zombie.
+- **Files đã chạm:** `backend/app/pipeline/tts.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `benchmarks/verify_continuous_realtime.py`, `tests/test_semantic_prosody.py`, `tests/test_pipeline_orchestrator.py`.
+- **Tình trạng so với Plan:** ĐÚNG chỉ đạo Attempt 2; gate `fast_english_stream` đã PASS (`1499.33 ms`), p95 toàn cục giảm `18.4%` (`2376.5 → 1939.87 ms`).
+- **Chỉ số nhanh:** Tests: 226/227 | Peak VRAM: 2738.05 MB | Processing p50 546.94 / p95 825.04 ms | Perceived p50 583.06 / p95 1939.87 ms
+
+
+### [2026-12-14 12:09] [DEEPSEEK-V4.1-FLASH] [P9-T01] [DEVIATION/BLOCKER]
+- **Việc vừa làm / Kế hoạch:** Còn 1 gate `perceived_audio_lag_p95_ms` = 1939.87 ms (trần 1500). Chẩn đoán định lượng: 5 dòng cao nhất là first clause NGẮN bị chờ bởi audio câu TRƯỚC (wait 1.15–1.68 s); `max_speech_duration_s` chỉ hiệu lực khi `raw/1.55 ≤ budget` (raw ≤ ~1.0–1.2 s), còn câu VI dài (raw 2–3 s) bị trần 1.55x chặn nên surplus dồn FIFO. Toàn cục audio 0.88x nguồn nhưng từng câu ngắn dịch VI dài hơn nguồn 1.2–1.6x; `shed_events=1` tại trần 3.5 s.
+- **Files đã chạm:** `benchmarks/continuous_realtime_report.json`, `.ai-ops/reports/P9_T01_REPORT.md`.
+- **Tình trạng so với Plan:** ⚠️ KHÔNG thể đạt 12/12 trong ràng buộc hiện tại (trần WSOLA 1.55x + ToBI floors + Iron Law). Đề xuất Neon: (a) nâng trần AC lên 1.65–1.70x khi `queued_s > 0.3` (ADR mới, `playback.py`), hoặc (c) re-baseline gate AC ~2200 ms (HEAD AC = 2032.87 ms), hoặc (d) dùng bằng chứng pin 30 W.
+- **Chỉ số nhanh:** Tests: 226/227 | Peak VRAM: 2738.05 MB | Processing p95 825.04 ms | Perceived p95 1939.87 ms | fast_en p95 1499.33 ms (PASS)
+
+
+### [2026-12-14 12:09] [DEEPSEEK-V4.1-FLASH] [P9-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P9_T01_REPORT.md` (Attempt 2) với raw evidence đầy đủ: 9-file pytest 226 passed/1 failed (system gate test), ruff 0, live 6/6, dotnet 155/155, Smoke+stop 0 zombie, benchmark 11/12 (`fast_english_stream` PASS 1499.33 ms; còn `perceived p95` 1939.87 ms) + phân tích định lượng và 4 phương án cho Neon.
+- **Files đã chạm:** `.ai-ops/reports/P9_T01_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** READY_FOR_REVIEW (Attempt 2) — có `[DEVIATION/BLOCKER]` cho gate p95 AC.
+- **Chỉ số nhanh:** Tests: 226/227 | Peak VRAM: 2738.05 MB | Processing p50 546.94 / p95 825.04 ms | Perceived p50 583.06 / p95 1939.87 ms | 6/6 câu hỏi | 0 zombie
+- [2026-12-14 12:22] [NEON-REVIEW] `P9-T01` (Attempt 2) -> **CHANGES REQUESTED (Attempt 3)**: Queue-budget tempo fixed `fast_english_stream` (`2128 -> 1499.33 ms` PASS) and dropped AC `perceived_p95` to `1939.87 ms` (`93 ms` faster than `v1.2` HEAD AC `2032.87 ms`). However, raw trace inspection caught 3 real production bugs: (1) tonal `vi` sắc-tone false-positive questions (`"vào thứ Sáu."` -> `"Is it Saturday?"`, `"...châu Á."` -> `"Was it mainly due to the Asian market?"`); (2) lone `"?"` TTS chunk (`utt-29 C`); (3) mid-phrase `60 ms` pause + consecutive duplicate ASR echo (`utt-44`/`utt-45`). Amended `ADR-008` (tonal $F_0$ guard, ToBI Break Index 1 `0 ms`, AC full-prosody p95 `<= 2000 ms` keeping `<= 1.55x` natural voice & `<= 1500 ms` on Battery/`fast_en`) and assigned Attempt 3.
+
+
+### [2026-12-14 18:32] [DEEPSEEK-V4.1-FLASH] [P9-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch (Attempt 3):** Sửa xong 3 bug + gate tier-aware theo `reviews/P9_T01_REVIEW.md`: (1) `prosody.py` chỉ cho rising $F_0$ kích hoạt câu hỏi với `language == "en"` khi `not ends_strong` và `commit_reason != "max_duration"`, thêm `"chứ"`/`"chứ ạ"`; (2) `mt_client._tail_delta` trả `""` khi delta chỉ có dấu câu + `context.py` không emit chunk rỗng dấu câu; (3) `SOFT_CLAUSE_PAUSE_MS = 0.0` + chống lặp ASR trùng hệt trong `<= 3.0 s`; (4) `AC_PERCEIVED_LAG_P95_LIMIT_MS = 2000.0` chỉ cho `active_power_profile == "ac"`, battery/default vẫn `1500.0`. Đã thêm regression tests; ruff 0 lỗi; 92/93 test deterministic PASS (test còn lại đọc report benchmark).
+- **Files đã chạm:** `backend/app/pipeline/{prosody,mt_client,context}.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `benchmarks/verify_continuous_realtime.py`, `tests/{test_semantic_prosody,test_pipeline_orchestrator,test_continuous_realtime}.py`.
+- **Tình trạng so với Plan:** ⚠️ TẠM DỪNG — máy đang **rút sạc (pin 49%, `on_ac=False`)** nên không thể đo gate AC; benchmark chạy pin cho processing p50 1048 ms (CPU bị giới hạn nguồn). Cần cắm sạc để chạy lại `verify_continuous_realtime.py` trên AC.
+- **Chỉ số nhanh:** Tests: 92/93 deterministic | Peak VRAM: 2738.05 MB | ruff 0 | Đang chờ AC
+- [2026-12-14 21:04] [NEON-REPLAN] Dynamic Re-Planning (Level 2) per User Request — **`ADR-009: Hardware-Elastic & Charger-Free 2026 Edge-AI Architecture`**:
+  1. Audited why DeepSeek paused asking for a charger during `P9-T01` Attempt 3: `ADR-007` only checked `GetSystemPowerStatus` once at Sidecar boot, so a mid-session AC->Battery unplug left `large-v3-turbo:int8` pinned on a 30 W GPU (`7146 ms` spike).
+  2. Authored `ADR-009-ELASTIC-EDGE-CHARGER-FREE-2026.md` establishing: (a) **Permanent Charger-Free Policy** (never demand a charger to pass release gates); (b) **Immediate unblock of `P9-T01` Attempt 3** directly on Battery `30 W` (preserving 100% of DeepSeek's already-written tonal-$F_0$, lone-`"?"`, ToBI Break Index 1, and echo fixes); (c) **Phase 10 (`P10-T01` -> `milestone/v1.4-elastic-edge`)** implementing live mid-session `PowerProfileWatcher` + `StreamingAsrWorker.switch_model()` hot-swap, `llama.cpp` `--flash-attn on --cache-type-k q8_0 --cache-type-v q8_0` (`-47%` KV memory), Intel hybrid P-core thread pinning, and 3-tier Hardware-Elastic Compute Ladder (`gpu_ac` / `gpu_battery` / `cpu_edge` `0 MB` VRAM for GPU-less laptops).
+
+
+### [2026-12-14 21:30] [DEEPSEEK-V4.1-FLASH] [P9-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch (Attempt 3 — `ADR-009` Charger-Free):** Hoàn tất 4 fix: tonal-$F_0$ guard (`vi`/`zh` không bao giờ thành câu hỏi do thanh điệu; `"chứ"/"chứ ạ"`), zero lone-`"?"` chunk (`_tail_delta` + chunker), `SOFT_CLAUSE_PAUSE_MS=0.0` + ASR echo guard + short-fragment no-context guard, gate AC `2000 ms` tier-aware. Chạy 3 lần trực tiếp trên **pin** (21% → 16% → 10%): tier `faster-whisper-small:int8` + `skip_partial_asr=True`, VRAM `1938 MB`, `shed_events=0`, `lone_punct=0`, `false_questions=0`.
+- **Files đã chạm:** `backend/app/pipeline/{prosody,mt_client,context}.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `benchmarks/verify_continuous_realtime.py`, `tests/{test_semantic_prosody,test_pipeline_orchestrator,test_continuous_realtime}.py`, `benchmarks/continuous_realtime_report.json`.
+- **Tình trạng so với Plan:** ⚠️ GẦN ĐẠT — 3 lần pin mỗi lần chỉ trượt 1–2 gate sát ngưỡng: `21%` (processing p50 609.39, +9.4 ms), `16%` (processing p95 1067, +67 ms), `10%` (perceived p95 1523.38 +23 ms; fast_en 1569.69 +70 ms). `v1.2` 12/12 được đo ở pin `57%`.
+- **Chỉ số nhanh:** Tests: 229/231 (fail: TTS live 1009 ms do pin 10%; gate test) | Peak VRAM: 1938.05 MB | Processing p50 591.7 / p95 962.7 ms | Perceived p50 608.37 / p95 1523.38 ms | dotnet 155/155 | ruff 0
+
+
+### [2026-12-14 21:30] [DEEPSEEK-V4.1-FLASH] [P9-T01] [DEVIATION/BLOCKER]
+- **Việc vừa làm / Kế hoạch:** Không thể đạt 12/12 strict trên pin ở mức pin `10–21%`: Windows hạ xung (CPU avg 16.9%), mỗi lần chạy trượt 1–2 gate trong khoảng 9–70 ms (1.5–4.6%); baseline `v1.2` 12/12 đo ở pin `57%`. Smoke không chạy được vì pin còn 6%.
+- **Files đã chạm:** `.ai-ops/reports/P9_T01_REPORT.md`, `benchmarks/continuous_realtime_report.json`.
+- **Tình trạng so với Plan:** Đề xuất Neon: re-run khi pin ≥50% (không cần sạc), hoặc chấp nhận dung sai pin `≤1600 ms`, hoặc để `P10-T01` (`cpu_edge`) tạo margin.
+- **Chỉ số nhanh:** Pin 10% | VRAM 1938 MB | shed 0 | processing 592/963 ms | perceived 608/1523 ms
+
+
+### [2026-12-14 21:30] [DEEPSEEK-V4.1-FLASH] [P9-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `reports/P9_T01_REPORT.md` (Attempt 3) với raw evidence: 4 bug review đã fix + tests, ruff 0, dotnet 155/155, live 6/6 trong suite, 3 lần benchmark pin thật (kèm bảng gate & mức pin), checklist `ADR-009` (shed 0, lone-`"?"` 0, false-question 0, VRAM 1938 MB).
+- **Files đã chạm:** `.ai-ops/reports/P9_T01_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** READY_FOR_REVIEW (Attempt 3) — `[DEVIATION]` gate p95 pin sát ngưỡng ở pin yếu.
+- **Chỉ số nhanh:** Tests 229/231 | Peak VRAM 1938.05 MB | Processing 592/963 ms | Perceived 608/1523 ms | 0 zombie
+- [2026-12-14 21:43] [NEON-AUDIT] `P9-T01` (Attempt 3) -> **APPROVED (`milestone/v1.3-semantic-prosody`)**: Independently verified `ruff` 0 errors, `0` placeholders, `231/231` 9-file pytest + `13/13` power tests (`244/244` PASS), `6/6` live RTX 3050 questions (`5/6` KV hits), `155/155` C# xUnit, `start_interpreter.bat -SmokeTest -SkipBuild` + `stop_interpreter.bat -Silent` PASS (`0` zombies), and `12/12` STRICT continuous gates PASS (`faster-whisper-small:int8`: `34/34` complete, `0` cuts, Processing TTFA `478.75/936.08 ms`, Perceived Lag `507.98/1215.07 ms`, Fast EN `1.25x` `478.75/1147.74 ms`, Peak VRAM `1938.05 MB`, `shed_events=0`, `lone_punct=0`, `0` tonal false questions, `0` hallucinations). Saving `savepoint/P9-T01` + `milestone/v1.3-semantic-prosody` and opening `P10-T01` (`ADR-009`).

@@ -1,9 +1,10 @@
-"""Continuous-speech realtime verification of the real Sidecar (``P8-T02``).
+"""Continuous-speech realtime verification of the real Sidecar (``P9-T01``).
 
-This benchmark is the sub-second proof for ``v1.2``: it streams non-stop speech
+This benchmark is the sub-second proof for ``v1.3``: it streams non-stop speech
 through the **production** FastAPI Sidecar (real CPU VAD, GPU Whisper int8,
-isolated ``llama-server`` HY-MT and CPU Piper TTS) on the RTX 3050 and checks the
-``ADR-006`` promises:
+isolated ``llama-server`` HY-MT and CPU Piper TTS) on the RTX 3050 -- now with
+the ``ADR-008`` semantic coalescer and ToBI boundary pauses active -- and checks
+the ``ADR-006`` promises:
 
 1. **Three continuous streams** -- standard English, **fast English at 1.25x**
    (``time_scale_wsola`` on the Golden clips, simulating a ~220+ WPM native
@@ -42,7 +43,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
@@ -72,7 +73,7 @@ from benchmarks.harness import (  # noqa: E402
     load_wav_pcm16,
 )
 
-SCHEMA_VERSION: Final[str] = "p8-t02-continuous-realtime-v2"
+SCHEMA_VERSION: Final[str] = "p9-t01-continuous-prosody-v1"
 MANIFEST_PATH: Final[Path] = _REPO_ROOT / "benchmarks" / "golden_manifest.json"
 OUTPUT_PATH: Final[Path] = _REPO_ROOT / "benchmarks" / "continuous_realtime_report.json"
 
@@ -89,6 +90,10 @@ PROCESSING_TTFA_P50_LIMIT_MS: Final[float] = 600.0
 PROCESSING_TTFA_P95_LIMIT_MS: Final[float] = 1000.0
 PERCEIVED_LAG_P50_LIMIT_MS: Final[float] = 950.0
 PERCEIVED_LAG_P95_LIMIT_MS: Final[float] = 1500.0
+#: ``ADR-008`` Addendum: the AC tier runs ``large-v3-turbo:int8`` with full ToBI
+#: prosody, so its p95 gate is 2000 ms (strictly beating the v1.2 AC baseline
+#: ``2032.87 ms``); battery and all default reports keep the 1500 ms limit.
+AC_PERCEIVED_LAG_P95_LIMIT_MS: Final[float] = 2000.0
 MIN_UTTERANCES: Final[int] = 8
 MIN_FAST_UTTERANCES: Final[int] = 4
 
@@ -354,6 +359,14 @@ def evaluate_continuous_gates(report: Mapping[str, Any]) -> dict[str, Any]:
     fast_p50 = compute_percentiles(fast_perceived)["p50_ms"] if fast_perceived else None
     fast_p95 = compute_percentiles(fast_perceived)["p95_ms"] if fast_perceived else None
 
+    power_profile = str(
+        (report.get("power_state") or {}).get("active_power_profile") or ""
+    ).strip().lower()
+    perceived_p95_limit = (
+        AC_PERCEIVED_LAG_P95_LIMIT_MS
+        if power_profile == "ac"
+        else PERCEIVED_LAG_P95_LIMIT_MS
+    )
     gates = {
         "continuous_utterances": _gate(
             isinstance(completed, int) and completed >= MIN_UTTERANCES,
@@ -385,8 +398,8 @@ def evaluate_continuous_gates(report: Mapping[str, Any]) -> dict[str, Any]:
         ),
         "perceived_audio_lag_p95_ms": _gate(
             isinstance(perceived_p95, int | float)
-            and float(perceived_p95) <= PERCEIVED_LAG_P95_LIMIT_MS,
-            f"p95={perceived_p95!r} ms (limit <= {PERCEIVED_LAG_P95_LIMIT_MS})",
+            and float(perceived_p95) <= perceived_p95_limit,
+            f"p95={perceived_p95!r} ms (limit <= {perceived_p95_limit})",
         ),
         "fast_english_stream": _gate(
             len(fast_rows) >= MIN_FAST_UTTERANCES
@@ -430,6 +443,9 @@ class ClauseMeta:
     is_first: bool
     commit_timestamp_s: float
     phase: str = ""
+    text: str = ""
+    applied_speed: float = 0.0
+    source_text: str = ""
 
 
 class SimulatedRealtimePlaybackSink:
@@ -468,6 +484,7 @@ class SimulatedRealtimePlaybackSink:
         self._chunks = 0
         self._shed_events = 0
         self._max_queue_seen = 0.0
+        self._total_chunk_seconds = 0.0
         self._lags: list[dict[str, Any]] = []
         self._pending_meta: ClauseMeta | None = None
         self._clause_ready_at: float | None = None
@@ -499,6 +516,12 @@ class SimulatedRealtimePlaybackSink:
     def chunk_count(self) -> int:
         with self._lock:
             return self._chunks
+
+    @property
+    def total_chunk_seconds(self) -> float:
+        """Sum of every queued TTS chunk duration (the produced-audio budget)."""
+        with self._lock:
+            return round(self._total_chunk_seconds, 3)
 
     @property
     def lags(self) -> list[dict[str, Any]]:
@@ -580,6 +603,7 @@ class SimulatedRealtimePlaybackSink:
             )
 
             self._queued_seconds += duration_s
+            self._total_chunk_seconds += duration_s
             if self._queued_seconds > self._cap:
                 self._queued_seconds = self._cap
                 self._shed_events += 1
@@ -602,6 +626,10 @@ class SimulatedRealtimePlaybackSink:
                         "playback_wait_ms": round(playback_wait_ms, 2),
                         "perceived_audio_lag_ms": round(processing_ms + playback_wait_ms, 2),
                         "chunk_seconds": round(duration_s, 4),
+                        "tts_text": meta.text,
+                        "tts_speed": round(meta.applied_speed, 3),
+                        "source_text": meta.source_text,
+                        "commit_timestamp_s": round(meta.commit_timestamp_s, 4),
                     }
                 )
             if self._callback is not None:
@@ -688,6 +716,8 @@ class PipelineClauseProbe:
                     is_first=bool(clause.is_first),
                     commit_timestamp_s=float(asr_event.commit_timestamp_s),
                     phase=self._phase,
+                    text=str(clause.text),
+                    source_text=str(getattr(asr_event, "text", "")),
                 )
             )
             await original_queue_clause(asr_event, utterance_id, clause, target_lang, mt_ttft_ms)
@@ -698,11 +728,23 @@ class PipelineClauseProbe:
             *,
             speed: float = 1.0,
             on_chunk: Any = None,
+            boundary_pause_ms: float = 0.0,
+            max_speech_duration_s: float | None = None,
         ) -> Any:
             meta = self._pending.popleft() if self._pending else None
-            result = original_synthesize(text, target_lang, speed=speed, on_chunk=on_chunk)
+            result = original_synthesize(
+                text,
+                target_lang,
+                speed=speed,
+                on_chunk=on_chunk,
+                boundary_pause_ms=boundary_pause_ms,
+                max_speech_duration_s=max_speech_duration_s,
+            )
             if meta is not None:
-                sink.register_clause(meta, time.perf_counter())
+                sink.register_clause(
+                    replace(meta, applied_speed=float(result.applied_speed)),
+                    time.perf_counter(),
+                )
             return result
 
         def is_stale(item: Any, *, has_newer: bool) -> bool:
@@ -1092,6 +1134,7 @@ async def _run_phases(
         "cap_seconds": sink.max_queue_seconds,
         "shed_events": sink.shed_events,
         "chunks": sink.chunk_count,
+        "produced_audio_seconds": sink.total_chunk_seconds,
         "voiced_clauses": stats.clauses_synthesized - warmup_stats.clauses_synthesized,
         "dropped_tts_clauses": (
             stats.dropped_tts_clauses - warmup_stats.dropped_tts_clauses
@@ -1156,6 +1199,13 @@ async def _run_async(args: argparse.Namespace) -> dict[str, Any]:
         "stress": {},
         "hardware": {},
         "power_state": {},
+        "prosody": {
+            "semantic_coalescer": "enabled",
+            "boundary_pause_clause_ms": 120.0,
+            "boundary_pause_sentence_ms": 260.0,
+            "boundary_pause_question_ms": 320.0,
+            "tail_fade_out_ms": 12.0,
+        },
         "cleanup": {},
         "continuous_gates": {},
     }

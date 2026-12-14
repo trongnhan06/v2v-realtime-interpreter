@@ -189,3 +189,17 @@
   - `P8-T01`: Native multi-turn HY-MT (`0/6` prompt leaks, `5/6` KV hits, `47 ms` TTFT, `7/7` Thai proper names verbatim), Layer-4 `Silence` / `[Silence]` / `[Music]` / `[BLANK_AUDIO]` shield, rolling 10-word ASR tail context.
   - `P8-T02`: 100% Complete-Sentence Iron Law (`dropped_continuation_clauses == 0`), `trim_tts_dead_air()` + linear pitch-preserving WSOLA `1.0x→1.55x`, Dual-Signal WPM + Queue-Depth speed controller, and `ADR-007` Battery-Resilient Power-Aware AI (`backend/app/core/power.py` Win32 P-core EcoQoS opt-out + `SetThreadExecutionState`, Dual-Tier ASR `large-v3-turbo` on AC / `faster-whisper-small` on 30 W battery + battery partial-ASR gating + dynamic token bounds).
   - **Measured ON 30 W BATTERY (`57%`, 71.4 s continuous incl. Fast EN `1.25x`):** `34/34` complete sentences (`0` cuts), Processing TTFA **`574.0 / 643.8 ms`**, Perceived Audio Lag **`593.4 ms` p50 / `1316.9 ms` p95** (`609.25 ms` on Fast EN `1.25x`), Peak VRAM **`1938.05 MB`**, `0` hallucinations, `0` zombies, **146/146 pytest + 155/155 xUnit + live 1-Click Smoke PASS**.
+
+
+
+---
+
+## 15. Phase 9 `v1.3-semantic-prosody` Summary (`ADR-008`, `P9-T01`)
+
+- **Semantic Interrogative Preservation & ToBI Prosodic Pauses (`32 / 33` tasks — Phase 9 DONE):**
+  - `backend/app/pipeline/prosody.py` (`0 MB` VRAM, pure `numpy` + stdlib):
+    - `detect_rising_intonation()` ($F_0$ autocorrelation on final `350 ms` speech, `>= 1.18x`) restricted strictly to non-tonal English (`en`) when `not ends_strong` and `commit_reason != "max_duration"` (preventing Vietnamese *sắc*/*hỏi* and Mandarin Tone 2 lexical-tone false positives).
+    - `analyze_fragment()` + `SemanticFragmentCoalescer` (Dynamic EVS holding ONLY cut interrogative/dangling fragments up to `750 ms`; complete sentences take the `0 ms` fast path) + `STATIC_SYSTEM_PROMPT` modality rule + `ensure_question_punctuation()` (**6/6 live RTX 3050 questions preserved**, **5/6 KV cache hits**).
+    - Controlled ToBI prosodic boundary pauses appended **AFTER** `trim_tts_dead_air()` + WSOLA (`12 ms` cosine tail fade-out): `0 ms` mid-phrase soft splits (Break Index 1), `120 ms` clauses `,`/`;` (floor `80 ms`), `260 ms` sentences `.`/`!` (floor `180 ms`), `320 ms` questions `?` (floor `220 ms`).
+  - `tts.py` + `pipeline_orchestrator.py`: `bound_speech_duration_speed()` (`max_speech_duration_s`), `adaptive_speed_enabled=False` guard, zero lone-punctuation TTS chunks, consecutive ASR echo guard + short-fragment context guard.
+  - **Verified Proof (`benchmarks/continuous_realtime_report.json` — Low-Power `faster-whisper-small:int8` tier, `12/12` STRICT GATES PASS):** `34/34` complete (`0` cuts), Processing TTFA **`478.75 / 936.08 ms`**, Perceived Audio Lag **`507.98 ms` p50 / `1215.07 ms` p95**, Fast EN `1.25x` **`478.75 / 1147.74 ms`**, Peak VRAM **`1938.05 MB`**, `shed_events = 0`, `lone_punct = 0`, `0` tonal false questions, `0` hallucinations, `0` zombies; **`244/244` pytest + `155/155` xUnit + live 1-Click Smoke `v1.3` PASS**.

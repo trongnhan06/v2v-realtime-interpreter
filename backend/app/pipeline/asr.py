@@ -36,6 +36,7 @@ from typing import Any, Final, Protocol
 import numpy as np
 
 from app.core.schemas import GlossaryEntryDto, LanguageCode
+from app.pipeline.prosody import detect_rising_intonation
 from app.pipeline.vad import VadSpeechSegment
 
 DEFAULT_ASR_MODEL_SUBPATH: Final[Path] = Path("asr") / "faster-whisper-large-v3-turbo"
@@ -378,7 +379,13 @@ class ShieldVerdict:
 
 @dataclass(frozen=True, slots=True)
 class AsrTranscriptEvent:
-    """Clean transcript snapshot (partial or final) emitted to the MT stage."""
+    """Clean transcript snapshot (partial or final) emitted to the MT stage.
+
+    ``commit_reason`` and ``rising_intonation`` were added in ``ADR-008`` with
+    safe defaults so every existing caller keeps working; the orchestrator's
+    :class:`~app.pipeline.prosody.SemanticFragmentCoalescer` uses them to decide
+    whether a cut fragment must be held for its interrogative continuation.
+    """
 
     segment_id: int
     text: str
@@ -391,6 +398,8 @@ class AsrTranscriptEvent:
     asr_latency_ms: float
     mean_logprob: float
     max_no_speech_prob: float
+    commit_reason: str = "silence"
+    rising_intonation: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -874,6 +883,11 @@ class StreamingAsrWorker:
             stable_text, unstable_text = self._tracker.update(
                 segment.segment_id, text, result.language, is_final=segment.is_final
             )
+            rising_intonation = (
+                detect_rising_intonation(segment.audio, segment.sample_rate_hz)
+                if segment.is_final
+                else False
+            )
             if segment.is_final:
                 self._finals_emitted += 1
             else:
@@ -891,6 +905,8 @@ class StreamingAsrWorker:
                 asr_latency_ms=latency_ms,
                 mean_logprob=mean_logprob,
                 max_no_speech_prob=max_no_speech_prob,
+                commit_reason=str(segment.commit_reason),
+                rising_intonation=rising_intonation,
             )
 
     def stats(self) -> AsrStats:

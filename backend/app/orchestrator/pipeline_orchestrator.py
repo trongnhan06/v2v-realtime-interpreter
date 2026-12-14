@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import logging
 import re
 import time
@@ -42,7 +43,7 @@ from uuid import uuid4
 
 from app.audio.capture import create_capture_source
 from app.audio.ducking import AutoDuckingController, DuckingStats
-from app.audio.playback import HeadphoneOutputEngine
+from app.audio.playback import MAX_SPEED_FACTOR, HeadphoneOutputEngine
 from app.audio.ring_buffer import AudioRingBuffer
 from app.core.power import (
     acquire_meeting_execution_state,
@@ -69,6 +70,7 @@ from app.pipeline.context import (
     StreamingClauseChunker,
 )
 from app.pipeline.mt_client import LlamaMtClient
+from app.pipeline.prosody import SemanticFragmentCoalescer, compute_boundary_pause_ms
 from app.pipeline.tts import CpuTtsRouter
 from app.pipeline.vad import DualModeVadEndpointing, VadSpeechSegment
 
@@ -94,6 +96,31 @@ def _language_value(language: LanguageCode | str) -> str:
 _PLAYBACK_QUEUE_ULTRA_FAST_S: Final[float] = 3.5
 _PLAYBACK_QUEUE_BALANCED_S: Final[float] = 6.0
 _UNSTARTED_CLAUSE_DROP_SECONDS: Final[float] = 5.0
+#: Dynamic-EVS bounds (``ADR-008``): the continuation hold is capped by the
+#: remaining ``< 1.0 s`` TTFA budget, never by the coalescer's 750 ms ceiling alone.
+_TTFA_SOFT_CEILING_S: Final[float] = 0.92
+_DEFAULT_CONTINUATION_HOLD_S: Final[float] = 0.40
+_MIN_CONTINUATION_HOLD_S: Final[float] = 0.20
+_MAX_CONTINUATION_HOLD_S: Final[float] = 0.75
+#: ``ADR-008`` pause budget: the mandatory boundary silence is paid back by a
+#: matching tempo lift so one chunk's total audio length matches the pause-free
+#: v1.2 duration (otherwise the playback FIFO drifts behind on continuous speech).
+_TTS_SPEECH_CHARS_PER_SECOND: Final[float] = 15.0
+_MIN_ESTIMATED_SPEECH_S: Final[float] = 0.45
+#: Predictive queue budget (``ADR-008`` Attempt 2): one clause may only add
+#: enough speech for the FIFO to reach this ceiling, so a long burst can never
+#: push the *next* sentence's first audio past the ``p95 <= 1500 ms`` gate.
+_TARGET_POST_ENQUEUE_QUEUE_S: Final[float] = 0.90
+_MIN_SPEECH_BUDGET_S: Final[float] = 0.30
+#: The adaptive path always compresses speech towards ``1.35-1.55x`` via the queue
+#: budget, so its ToBI floors (``80 / 180 / 220 ms``) are the admissible pauses.
+_CONGESTED_QUEUE_S: Final[float] = 0.0
+_CONGESTED_PAUSE_SPEED: Final[float] = 1.35
+#: Consecutive identical ASR finals inside this window are treated as an echo.
+_ECHO_SUPPRESSION_WINDOW_S: Final[float] = 3.0
+#: Very short finals are continuation fragments: translating them with two turns of
+#: context makes HY-MT replay the previous sentence verbatim (duplicate speech).
+_SHORT_FRAGMENT_MAX_WORDS: Final[int] = 3
 _CJK_CHAR_RE: Final[re.Pattern[str]] = re.compile(
     r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]"
 )
@@ -185,6 +212,17 @@ def _idle_config() -> SessionConfigDto:
         ducking_level=0.3,
         adaptive_speed_enabled=True,
     )
+
+
+def _is_short_fragment(text: str) -> bool:
+    """Whether a final is a tiny continuation fragment (``<= 3`` real words)."""
+    words = [word for word in text.split() if any(char.isalnum() for char in word)]
+    return len(words) <= _SHORT_FRAGMENT_MAX_WORDS
+
+
+def _echo_key(text: str) -> str:
+    """Case-folded alphanumeric fingerprint used to detect duplicate ASR finals."""
+    return "".join(char for char in text.casefold() if char.isalnum())
 
 
 def _force_put(queue: asyncio.Queue[Any], item: Any) -> None:
@@ -397,6 +435,12 @@ class PipelineOrchestrator:
         self._context_manager = context_manager or SlidingContextManager()
         self._glossary_formatter = glossary_formatter or MtGlossaryFormatter()
         self._proper_nouns = SessionProperNounTracker()
+        self._coalescer = SemanticFragmentCoalescer()
+        self._tts_boundary_supported: bool | None = None
+        self._tts_max_speech_supported: bool | None = None
+        self._last_final_key: str | None = None
+        self._last_final_at_s = 0.0
+        self._dropped_echo_finals = 0
         self._manual_glossary: list[GlossaryEntryDto] = []
         self._capture_factory = capture_factory or _default_capture_factory
         self._playback_factory = playback_factory or _default_playback_factory
@@ -477,6 +521,7 @@ class PipelineOrchestrator:
             self._vad.set_speed_mode(config.speed_mode)
             self._asr_worker.set_source_language(config.source_lang)
             self._asr_worker.reset_stream()
+            self._coalescer.reset()
             self._set_asr_recent_context(None)
             self._proper_nouns.clear()
             self._sync_effective_glossary(config.target_lang)
@@ -562,6 +607,7 @@ class PipelineOrchestrator:
         self._vad.set_speed_mode(config.speed_mode)
         self._asr_worker.set_source_language(config.source_lang)
         if config.source_lang is not current.source_lang:
+            self._coalescer.reset()
             self._set_asr_recent_context(None)
         if config.target_lang != current.target_lang:
             self._sync_effective_glossary(config.target_lang)
@@ -791,9 +837,23 @@ class PipelineOrchestrator:
         queue = self._asr_queue
         if queue is None:
             return
+        coalescer = self._coalescer
         while True:
-            segment = await queue.get()
+            if coalescer.has_pending:
+                remaining = coalescer.remaining_hold_s() or 0.0
+                try:
+                    segment = await asyncio.wait_for(queue.get(), timeout=remaining)
+                except TimeoutError:
+                    expired = coalescer.flush_if_expired()
+                    if expired is not None:
+                        self._handle_final_event(expired)
+                    continue
+            else:
+                segment = await queue.get()
             if segment is _SENTINEL:
+                pending = coalescer.flush()
+                if pending is not None:
+                    self._emit_final_asr(pending)
                 return
             try:
                 event = await asyncio.to_thread(self._asr_worker.transcribe_segment, segment)
@@ -804,32 +864,60 @@ class PipelineOrchestrator:
                 continue
             if event is None:
                 continue
-            config = self._config
-            source_lang = self._resolve_source_language(event.language)
-            utterance_id = f"utt-{event.segment_id}"
             if event.is_final:
-                self._emit(
-                    SidecarEventType.FINAL_ASR,
-                    utterance_id=utterance_id,
-                    source_lang=source_lang,
-                    target_lang=config.target_lang,
-                    source_text=event.text,
-                    is_final=True,
-                )
-                self._set_asr_recent_context(event.text)
                 self._update_source_speaking_rate(event, segment)
-                self._enqueue_mt(event)
-
+                source_lang = self._resolve_source_language(event.language)
+                for ready in coalescer.push(
+                    event,
+                    source_lang,
+                    max_hold_s=self._continuation_hold_budget(),
+                ):
+                    self._handle_final_event(ready)
             else:
                 self._partials_emitted += 1
+                config = self._config
                 self._emit(
                     SidecarEventType.PARTIAL_ASR,
-                    utterance_id=utterance_id,
-                    source_lang=source_lang,
+                    utterance_id=f"utt-{event.segment_id}",
+                    source_lang=self._resolve_source_language(event.language),
                     target_lang=config.target_lang,
                     source_text=event.text,
                     is_final=False,
                 )
+
+    def _handle_final_event(self, event: AsrTranscriptEvent) -> None:
+        """Publish one complete (possibly coalesced) final and queue it for MT.
+
+        A final whose text is identical (case/punctuation-insensitive) to the one
+        emitted less than ``_ECHO_SUPPRESSION_WINDOW_S`` ago is an ASR/loopback
+        echo: it must not be re-translated or re-spoken (``ADR-008`` Attempt 3).
+        """
+        key = _echo_key(event.text)
+        now = time.perf_counter()
+        if (
+            key
+            and key == self._last_final_key
+            and (now - self._last_final_at_s) <= _ECHO_SUPPRESSION_WINDOW_S
+        ):
+            self._dropped_echo_finals += 1
+            _LOGGER.debug("Suppressed duplicate ASR echo %r", event.text[:80])
+            return
+        self._last_final_key = key or None
+        self._last_final_at_s = now
+        self._emit_final_asr(event)
+        self._set_asr_recent_context(event.text)
+        self._enqueue_mt(event)
+
+    def _emit_final_asr(self, event: AsrTranscriptEvent) -> None:
+        """Emit the ``FinalAsr`` subtitle event for one complete transcript."""
+        self._emit(
+            SidecarEventType.FINAL_ASR,
+            utterance_id=f"utt-{event.segment_id}",
+            source_lang=self._resolve_source_language(event.language),
+            target_lang=self._config.target_lang,
+            source_text=event.text,
+            is_final=True,
+        )
 
     def _enqueue_mt(self, event: AsrTranscriptEvent) -> None:
         """Enqueue a final transcript for MT, evicting the oldest turn under load."""
@@ -904,6 +992,10 @@ class PipelineOrchestrator:
             (turn.source_text, turn.translated_text)
             for turn in self._context_manager.recent_turns(target_lang=target_lang, limit=2)
         )
+        if _is_short_fragment(asr_event.text):
+            # A ``"Công kỳ."``-style tail must be translated on its own; with
+            # context HY-MT replays the full previous sentence (duplicate audio).
+            context_turns = ()
         masked_text, replacements = self._masked_source_text(
             asr_event.text, source_lang, target_lang
         )
@@ -1033,11 +1125,36 @@ class PipelineOrchestrator:
 
             try:
                 speed = playback.recommended_tts_speed()
+                adaptive = bool(self._config.adaptive_speed_enabled)
+                queued_s = self._playback_queue_seconds(playback) if adaptive else 0.0
+                pause_speed = (
+                    max(speed, _CONGESTED_PAUSE_SPEED)
+                    if adaptive and queued_s >= _CONGESTED_QUEUE_S
+                    else speed
+                )
+                boundary_pause_ms = compute_boundary_pause_ms(
+                    item.clause.text,
+                    is_utterance_final=item.clause.is_final,
+                    speed=pause_speed,
+                )
+                max_speech_duration_s: float | None = None
+                if adaptive:
+                    speed = self._prosody_compensated_speed(
+                        item.clause.text, speed, boundary_pause_ms
+                    )
+                    max_speech_duration_s = max(
+                        _MIN_SPEECH_BUDGET_S,
+                        _TARGET_POST_ENQUEUE_QUEUE_S
+                        - queued_s
+                        - boundary_pause_ms / 1000.0,
+                    )
                 result = await asyncio.to_thread(
-                    self._tts_router.synthesize,
+                    self._synthesize_clause,
                     item.clause.text,
                     item.target_lang,
-                    speed=speed,
+                    speed,
+                    boundary_pause_ms,
+                    max_speech_duration_s,
                 )
                 first_audio_s = time.perf_counter()
                 playback.enqueue(
@@ -1079,6 +1196,84 @@ class PipelineOrchestrator:
                 )
 
     # ------------------------------------------------------------------ helpers
+
+    def _continuation_hold_budget(self) -> float:
+        """Dynamic-EVS hold budget derived from the measured first-clause TTFA.
+
+        Gile's Ear-Voice Span is not a constant: it shrinks when the interpreter
+        is already close to the ``< 1.0 s`` ceiling. The budget is therefore
+        ``min(750 ms, max(200 ms, 920 ms - last measured first-clause TTFA))``,
+        so a held question can never by itself push the pipeline past the SLA.
+        """
+        last_s = self._last_total_ttfa_ms / 1000.0
+        if last_s <= 0.0:
+            return _DEFAULT_CONTINUATION_HOLD_S
+        return min(
+            _MAX_CONTINUATION_HOLD_S,
+            max(_MIN_CONTINUATION_HOLD_S, _TTFA_SOFT_CEILING_S - last_s),
+        )
+
+    def _prosody_compensated_speed(
+        self, text: str, speed: float, boundary_pause_ms: float
+    ) -> float:
+        """Pay for the boundary silence with an equivalent tempo lift.
+
+        ``boundary_pause_ms`` is appended after WSOLA, so it lengthens the audio
+        chunk without shortening the speech. On non-stop speech that surplus
+        accumulates in the playback FIFO until the listener falls behind. The
+        tempo is therefore raised just enough for ``speech + pause`` to equal the
+        pause-free duration (``speed = s0 / (1 - s0 * pause / speech)``), capped
+        at the ``ADR-006`` ``1.55x`` ceiling. The pause itself is never shortened.
+        """
+        if boundary_pause_ms <= 0.0:
+            return speed
+        characters = len(text.strip())
+        speech_s = max(_MIN_ESTIMATED_SPEECH_S, characters / _TTS_SPEECH_CHARS_PER_SECOND)
+        pause_s = boundary_pause_ms / 1000.0
+        denominator = 1.0 - (float(speed) * pause_s / speech_s)
+        if denominator <= 0.55:
+            return MAX_SPEED_FACTOR
+        return min(MAX_SPEED_FACTOR, max(float(speed), float(speed) / denominator))
+
+    def _playback_queue_seconds(self, playback: Any) -> float:
+        """Outstanding playback audio in seconds (``0.0`` when unsupported)."""
+        getter = getattr(playback, "queued_seconds", None)
+        if not callable(getter):
+            return 0.0
+        try:
+            return max(float(getter()), 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _synthesize_clause(
+        self,
+        text: str,
+        target_lang: LanguageCode,
+        speed: float,
+        boundary_pause_ms: float,
+        max_speech_duration_s: float | None,
+    ) -> Any:
+        """Synthesize one clause, passing only the keywords the router supports.
+
+        Unit-test and third-party routers may keep the old signature, so the
+        ``boundary_pause_ms`` / ``max_speech_duration_s`` capabilities are
+        detected once from the bound method and each keyword is only sent when
+        it exists.
+        """
+        if self._tts_boundary_supported is None or self._tts_max_speech_supported is None:
+            try:
+                parameters = inspect.signature(self._tts_router.synthesize).parameters
+                self._tts_boundary_supported = "boundary_pause_ms" in parameters
+                self._tts_max_speech_supported = "max_speech_duration_s" in parameters
+            except (TypeError, ValueError):
+                self._tts_boundary_supported = False
+                self._tts_max_speech_supported = False
+        kwargs: dict[str, Any] = {"speed": speed}
+        if self._tts_boundary_supported:
+            kwargs["boundary_pause_ms"] = boundary_pause_ms
+        if self._tts_max_speech_supported and max_speech_duration_s is not None:
+            kwargs["max_speech_duration_s"] = max_speech_duration_s
+        return self._tts_router.synthesize(text, target_lang, **kwargs)
 
     def _is_stale_tts_clause(self, item: _TtsClauseTask, *, has_newer: bool) -> bool:
         """Iron Law (``ADR-006``): a sentence that started speaking is always finished.
@@ -1190,6 +1385,9 @@ class PipelineOrchestrator:
         self._emit(SidecarEventType.ERROR, error_message=message, **fields)
 
     def _reset_session_counters(self) -> None:
+        self._last_final_key = None
+        self._last_final_at_s = 0.0
+        self._dropped_echo_finals = 0
         self._utterances_completed = 0
         self._partials_emitted = 0
         self._clauses_synthesized = 0
@@ -1320,6 +1518,7 @@ class PipelineOrchestrator:
             active.cancel()
 
         await self._join_tasks()
+        self._coalescer.reset()
 
         playback, self._playback = self._playback, None
         ducker, self._ducker = self._ducker, None

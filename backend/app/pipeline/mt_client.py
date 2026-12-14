@@ -34,6 +34,7 @@ import httpx
 
 from app.core.schemas import LanguageCode
 from app.pipeline.mt_server import LlamaServerManager
+from app.pipeline.prosody import ensure_question_punctuation
 
 STATIC_SYSTEM_PROMPT: Final[str] = (
     "You are a professional simultaneous meeting interpreter. Translate faithfully in a "
@@ -41,8 +42,9 @@ STATIC_SYSTEM_PROMPT: Final[str] = (
     "and brand names verbatim—including foreign or third-language names (e.g., Thai, "
     "Japanese, Korean, Vietnamese, Chinese, or European names); never translate proper "
     "names literally by meaning. Keep translations concise and natural for spoken "
-    "delivery. Output only the translation: no explanations, no quotes, no markdown, "
-    "no notes."
+    "delivery. Strictly preserve sentence modality and polarity: keep questions as "
+    "questions with '?', affirmations as affirmations, and negations as negations. "
+    "Output only the translation: no explanations, no quotes, no markdown, no notes."
 )
 
 _SUPPORTED_TARGETS: Final[frozenset[str]] = frozenset({"vi", "en", "zh"})
@@ -260,6 +262,29 @@ async def _strip_leakage_events(
             continue
         state.leak_text = cleaned
         yield replace(event, delta=delta, accumulated_text=cleaned)
+
+
+def _tail_delta(previous: str, final_text: str) -> str:
+    """Text to speak after ``previous``, tolerating a repunctuated final tail.
+
+    ``ensure_question_punctuation`` may turn a streamed final ``"."`` into ``"?"``.
+    Comparing the common prefix (instead of requiring ``final_text`` to start with
+    the whole ``previous``) keeps the delta to the single changed character, so
+    TTS never re-speaks the sentence.
+    """
+    if not previous:
+        return final_text
+    limit = min(len(previous), len(final_text))
+    common = 0
+    while common < limit and previous[common] == final_text[common]:
+        common += 1
+    delta = final_text[common:]
+    if not any(char.isalnum() for char in delta):
+        # ``ensure_question_punctuation`` only changed the final mark (``"."`` ->
+        # ``"?"``): the corrected ``accumulated_text`` still updates subtitles and
+        # export, but nothing is spoken again and no lone "?" chunk reaches TTS.
+        return ""
+    return delta
 
 
 def _resolve_target(target_lang: LanguageCode | str) -> str:
@@ -497,9 +522,12 @@ class LlamaMtClient:
         self._requests_started += 1
         state = _StreamState()
         replacement_map = dict(replacements or {})
+        target = _resolve_target(target_lang)
         try:
             try:
-                async for event in self._turn_events(payload, started, state, replacement_map):
+                async for event in self._turn_events(
+                    payload, started, state, replacement_map, source_text, target
+                ):
                     yield event
             except httpx.ConnectError:
                 manager = self._server_manager
@@ -508,7 +536,9 @@ class LlamaMtClient:
                 await manager.ensure_running()
                 state.stable_text = ""
                 state.leak_text = ""
-                async for event in self._turn_events(payload, started, state, replacement_map):
+                async for event in self._turn_events(
+                    payload, started, state, replacement_map, source_text, target
+                ):
                     yield event
         except asyncio.CancelledError:
             self._requests_cancelled += 1
@@ -532,6 +562,8 @@ class LlamaMtClient:
         started: float,
         state: _StreamState,
         replacement_map: Mapping[str, str],
+        source_text: str,
+        target_lang: str,
     ) -> AsyncIterator[MtTokenEvent]:
         """Yield unmasked, de-leaked deltas followed by the aggregated final event."""
         async for event in _strip_leakage_events(
@@ -541,15 +573,13 @@ class LlamaMtClient:
             yield event
         total_ms = (time.perf_counter() - started) * 1000.0
         ttft_ms = total_ms if state.ttft_ms is None else state.ttft_ms
-        final_text = strip_prompt_leakage(
-            unmask_complete("".join(state.parts).strip(), replacement_map)
+        final_text = ensure_question_punctuation(
+            source_text,
+            strip_prompt_leakage(unmask_complete("".join(state.parts).strip(), replacement_map)),
+            target_lang,
         )
         previous = state.leak_text.rstrip()
-        if previous and not final_text.startswith(previous):
-            previous = ""
-        final_delta = (
-            final_text[len(previous) :] if final_text.startswith(previous) else final_text
-        )
+        final_delta = _tail_delta(previous, final_text)
         state.leak_text = final_text
         yield MtTokenEvent(
             delta=final_delta,

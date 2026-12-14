@@ -1,4 +1,4 @@
-# Phiên Dịch Tai Nghe Realtime — Personal Meeting Interpreter `v1.2-subsecond-complete`
+# Phiên Dịch Tai Nghe Realtime — Personal Meeting Interpreter `v1.3-semantic-prosody`
 
 Web App **localhost** dịch **song hướng Voice-to-Voice** giữa **Tiếng Việt ↔ Tiếng Anh ↔ Tiếng Trung** (đủ 6 chiều), chạy độc lập cạnh **Zoom / Microsoft Teams / Google Meet** hoặc dùng trong họp trực tiếp, với **Processing TTFA < 1 giây**, **100% mô hình Open-Source chạy nội bộ** (không cloud, không fine-tuning), tối ưu cho **NVIDIA RTX 3050 6GB + Intel Core i7-13620H**.
 
@@ -12,6 +12,7 @@ Web App **localhost** dịch **song hướng Voice-to-Voice** giữa **Tiếng V
 - **Đầu ra theo hệ thống Windows:** `OutputDeviceId = null` → tự chuyển theo loa mặc định mới trong **`72.75–85.27 ms`** khi cắm/rút tai nghe hoặc đổi Bluetooth (`P7-T02`), vẫn cho phép ghim cố định 1 thiết bị.
 - **Âm thanh thông minh:** Auto-Ducking tự giảm âm ứng dụng họp (luôn khôi phục âm lượng gốc) + Adaptive TTS Speed `1.0x → 1.55x` (WSOLA giữ cao độ, điều khiển bởi cả WPM người nói và độ sâu hàng đợi).
 - **v1.2 — Đọc trọn câu (Iron Law `ADR-006`):** khi một câu đã bắt đầu phát, **mọi mệnh đề nối tiếp đều được đọc hết** (`0` continuation drops), kèm cắt khoảng lặng chết của TTS và nén tuyến tính `time_scale_wsola` để bám kịp người nói nhanh `1.25x`.
+- **v1.3 — Bảo toàn câu hỏi & ngắt nghỉ chuẩn cabin (`ADR-008`):** bộ phát hiện lên giọng cuối câu ($F_0$) + `SemanticFragmentCoalescer` giữ tối đa `750 ms` **chỉ** với mảnh câu hỏi/mệnh đề bị cắt dang dở (câu trọn nghĩa đi thẳng `0 ms`), quy tắc bảo toàn nghi vấn/khẳng-phủ định trong prompt MT và `ensure_question_punctuation` — **6/6 câu hỏi thật** ra đúng dạng nghi vấn; kèm khoảng nghỉ ngữ điệu **`120 / 260 / 320 ms`** sau mệnh đề / câu / câu hỏi (sàn `80 / 180 / 220 ms` khi đọc nhanh) để các câu không bị đọc dính vào nhau.
 - **v1.2 — Chế độ Thông minh Dùng Pin (`ADR-007`):** tự phát hiện sạc/pin; khi dùng pin tự chuyển ASR sang `faster-whisper-small` (`int8`, nhẹ hơn ~3.3x), tạm bỏ phụ đề tạm trên GPU để bản dịch cuối không phải chờ, tắt Windows EcoQoS để TTS/VAD chạy trên P-core và giữ máy không ngủ sâu — vẫn đạt **`< 1.0 s`** ngay khi không cắm sạc.
 - **Chất lượng hội nghị:** Hallucination Shield 4 lớp (0 ảo giác trên clip im lặng), 3-sentence Sliding Context, **Live Glossary** áp dụng tức thì cho ASR + MT, ô ghim nhanh **Tên riêng cần giữ nguyên** (`Name → Name`).
 - **Barge-in:** ngắt bản dịch đang đọc bằng 1 nút.
@@ -163,4 +164,4 @@ Biến môi trường hữu ích:
 
 ## 7. Trạng thái dự án
 
-`v1.2-subsecond-complete` — Phase 8 (`ADR-006`): Native Multi-Turn HY-MT + Non-Speech Shield + Rolling ASR Context (`P8-T01`), Iron Law đọc trọn 100% câu + TTS Dead-Air Trimming + True Linear WSOLA `1.0x → 1.55x` + Dual-Signal Speaking-Rate Controller (`P8-T02`). Báo cáo kiểm chứng: `benchmarks/continuous_realtime_report.json`. Quy trình điều phối & biên bản kiểm duyệt nằm trong `.ai-ops/` (`STATE.json`, `PROGRESS_LOG.md`, `reports/`, `reviews/`).
+`v1.3-semantic-prosody` — Phase 9 (`ADR-008`): $F_0$ Rising-Pitch Detector + Interrogative/Incomplete Classifier + Dynamic-EVS `SemanticFragmentCoalescer` (giữ tối đa `750 ms`, câu trọn nghĩa `0 ms`) + Modality/Polarity preservation trong `STATIC_SYSTEM_PROMPT` + `ensure_question_punctuation` + ToBI Boundary Pauses `120 / 260 / 320 ms` (sàn `80 / 180 / 220 ms`) (`P9-T01`). Lịch sử `v1.2-subsecond-complete` — Phase 8 (`ADR-006`): Native Multi-Turn HY-MT + Non-Speech Shield + Rolling ASR Context (`P8-T01`), Iron Law đọc trọn 100% câu + TTS Dead-Air Trimming + True Linear WSOLA `1.0x → 1.55x` + Dual-Signal Speaking-Rate Controller (`P8-T02`). Báo cáo kiểm chứng: `benchmarks/continuous_realtime_report.json`. Quy trình điều phối & biên bản kiểm duyệt nằm trong `.ai-ops/` (`STATE.json`, `PROGRESS_LOG.md`, `reports/`, `reviews/`).

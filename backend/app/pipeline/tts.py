@@ -36,6 +36,7 @@ import numpy as np
 from app.audio.playback import MAX_SPEED_FACTOR, MIN_SPEED_FACTOR, time_scale_wsola
 from app.audio.ring_buffer import compute_rms_dbfs
 from app.core.schemas import LanguageCode
+from app.pipeline.prosody import append_prosodic_pause
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -159,6 +160,8 @@ class TtsVoiceBackend(Protocol):
         *,
         speed: float = 1.0,
         on_chunk: Callable[[np.ndarray, int], None] | None = None,
+        boundary_pause_ms: float = 0.0,
+        max_speech_duration_s: float | None = None,
     ) -> TtsSynthesisResult: ...
 
 
@@ -188,6 +191,29 @@ def _clamp_speed(speed: float) -> float:
     if not math.isfinite(value):
         raise ValueError(f"TTS speed must be finite, got {speed!r}")
     return min(max(value, MIN_SPEED_FACTOR), MAX_SPEED_FACTOR)
+
+
+def bound_speech_duration_speed(
+    raw_speech_s: float,
+    applied_speed: float,
+    max_speech_duration_s: float | None,
+) -> float:
+    """Lift the WSOLA tempo so one clause's spoken speech fits a queue budget.
+
+    ``ADR-008`` Attempt 2: the playback FIFO must never accumulate a ``2 s``
+    burst, so the orchestrator predicts how much speech fits before the next
+    sentence arrives and passes ``max_speech_duration_s``. The returned tempo is
+    the original one unless the clause would overrun the budget, and it never
+    exceeds the ``ADR-006`` ``1.55x`` ceiling. ``None``/non-positive budgets keep
+    the previous behaviour byte-for-byte.
+    """
+    if max_speech_duration_s is None or max_speech_duration_s <= 0.0:
+        return applied_speed
+    if raw_speech_s <= 0.0:
+        return applied_speed
+    if raw_speech_s / applied_speed <= max_speech_duration_s:
+        return applied_speed
+    return min(MAX_SPEED_FACTOR, max(applied_speed, raw_speech_s / max_speech_duration_s))
 
 
 def _prepare_samples(raw: np.ndarray) -> tuple[np.ndarray, float, int]:
@@ -438,6 +464,8 @@ class SherpaPiperBackend:
         *,
         speed: float = 1.0,
         on_chunk: Callable[[np.ndarray, int], None] | None = None,
+        boundary_pause_ms: float = 0.0,
+        max_speech_duration_s: float | None = None,
     ) -> TtsSynthesisResult:
         """Synthesize ``text`` and stream chunks to ``on_chunk`` as they appear."""
         cleaned = text.strip()
@@ -492,8 +520,12 @@ class SherpaPiperBackend:
                 f"Piper voice {self._voice_name} produced no audio for {cleaned!r}"
             )
         processed = trim_tts_dead_air(samples, sample_rate_hz)
+        applied_speed = bound_speech_duration_speed(
+            processed.size / float(sample_rate_hz), applied_speed, max_speech_duration_s
+        )
         if applied_speed > _LINEAR_WSOLA_MIN_SPEED:
             processed = time_scale_wsola(processed, sample_rate_hz, applied_speed)
+        processed = append_prosodic_pause(processed, sample_rate_hz, boundary_pause_ms)
         total_ms = (time.perf_counter() - started) * 1000.0
         ttfa_ms = total_ms
         return _tts_result(
@@ -631,6 +663,8 @@ class VieNeuViBackend:
         *,
         speed: float = 1.0,
         on_chunk: Callable[[np.ndarray, int], None] | None = None,
+        boundary_pause_ms: float = 0.0,
+        max_speech_duration_s: float | None = None,
     ) -> TtsSynthesisResult:
         """Synthesize Vietnamese single-shot through ``VieNeu.infer``."""
         cleaned = text.strip()
@@ -658,6 +692,13 @@ class VieNeuViBackend:
         if samples.size == 0:
             raise TtsSynthesisError(f"VieNeu produced no audio for {cleaned!r}")
         samples = trim_tts_dead_air(samples, sample_rate_hz)
+        capped_speed = bound_speech_duration_speed(
+            samples.size / float(sample_rate_hz), applied_speed, max_speech_duration_s
+        )
+        if capped_speed > applied_speed + 1e-6:
+            samples = time_scale_wsola(samples, sample_rate_hz, capped_speed / applied_speed)
+            applied_speed = capped_speed
+        samples = append_prosodic_pause(samples, sample_rate_hz, boundary_pause_ms)
         if on_chunk is not None:
             try:
                 on_chunk(samples, sample_rate_hz)
@@ -835,6 +876,8 @@ class CpuTtsRouter:
         *,
         speed: float = 1.0,
         on_chunk: Callable[[np.ndarray, int], None] | None = None,
+        boundary_pause_ms: float = 0.0,
+        max_speech_duration_s: float | None = None,
     ) -> TtsSynthesisResult:
         """Synthesize ``text`` in ``target_lang`` at a clamped adaptive speed."""
         cleaned = text.strip()
@@ -854,7 +897,25 @@ class CpuTtsRouter:
 
         try:
             with self._language_locks[language]:
-                result = backend.synthesize(cleaned, speed=applied_speed, on_chunk=on_chunk)
+                if max_speech_duration_s is not None:
+                    result = backend.synthesize(
+                        cleaned,
+                        speed=applied_speed,
+                        on_chunk=on_chunk,
+                        boundary_pause_ms=boundary_pause_ms,
+                        max_speech_duration_s=max_speech_duration_s,
+                    )
+                elif boundary_pause_ms > 0.0:
+                    result = backend.synthesize(
+                        cleaned,
+                        speed=applied_speed,
+                        on_chunk=on_chunk,
+                        boundary_pause_ms=boundary_pause_ms,
+                    )
+                else:
+                    result = backend.synthesize(
+                        cleaned, speed=applied_speed, on_chunk=on_chunk
+                    )
         except Exception as exc:
             with self._lock:
                 self._failed += 1
@@ -939,5 +1000,6 @@ __all__ = [
     "TtsVoiceBackend",
     "ViVoiceEngine",
     "VieNeuViBackend",
+    "bound_speech_duration_speed",
     "trim_tts_dead_air",
 ]

@@ -64,6 +64,17 @@ from app.pipeline.mt_server import (
     LlamaServerStatus,
     WindowsJobObject,
 )
+from app.pipeline.prosody import (
+    DEFAULT_MAX_HOLD_S,
+    FragmentAnalysis,
+    SemanticFragmentCoalescer,
+    analyze_fragment,
+    append_prosodic_pause,
+    compute_boundary_pause_ms,
+    detect_rising_intonation,
+    ensure_question_punctuation,
+    normalize_question_punctuation,
+)
 from app.pipeline.tts import (
     DEFAULT_TTS_MODELS_DIR,
     DEFAULT_TTS_NUM_THREADS,
@@ -105,6 +116,7 @@ __all__ = [
     "DEFAULT_MAX_CONTEXT_SENTENCES",
     "DEFAULT_MAX_GLOSSARY_CHARS",
     "DEFAULT_MAX_GLOSSARY_ENTRIES",
+    "DEFAULT_MAX_HOLD_S",
     "DEFAULT_MAX_PROPER_NOUNS",
     "DEFAULT_TTS_MODELS_DIR",
     "DEFAULT_TTS_NUM_THREADS",
@@ -131,6 +143,7 @@ __all__ = [
     "CpuTtsRouter",
     "DualModeVadEndpointing",
     "FasterWhisperBackend",
+    "FragmentAnalysis",
     "GlossaryBiasFormatter",
     "HallucinationShield",
     "LlamaMtClient",
@@ -146,6 +159,7 @@ __all__ = [
     "MtTranslationError",
     "RawAsrResult",
     "RawAsrSegment",
+    "SemanticFragmentCoalescer",
     "SessionProperNounTracker",
     "SherpaPiperBackend",
     "ShieldVerdict",
@@ -166,5 +180,11 @@ __all__ = [
     "ViVoiceEngine",
     "VieNeuViBackend",
     "WindowsJobObject",
+    "analyze_fragment",
+    "append_prosodic_pause",
     "build_mt_messages",
+    "compute_boundary_pause_ms",
+    "detect_rising_intonation",
+    "ensure_question_punctuation",
+    "normalize_question_punctuation",
 ]
