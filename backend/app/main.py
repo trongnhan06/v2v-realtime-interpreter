@@ -19,9 +19,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,6 +32,9 @@ from app.audio.discovery import AudioDiscoveryService
 from app.core.config import AppSettings
 from app.core.power import (
     PowerProfile,
+    PowerProfileWatcher,
+    detect_hardware_tier,
+    detect_p_core_count,
     disable_process_eco_qos,
     query_power_status,
     resolve_runtime_power_profile,
@@ -101,21 +104,63 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
         active_settings.power_profile, power_status=power_status
     )
     eco_qos_disabled = disable_process_eco_qos()
-    asr_model_dir, asr_model_label = _resolve_asr_selection(active_settings, active_profile)
-    skip_partial_asr = active_profile == "battery"
+    p_cores = detect_p_core_count()
+    telemetry = HardwareTelemetryCollector(vram_budget_mb=active_settings.vram_budget_mb)
+    vram_total_mb: float | None = None
+    with suppress(Exception):
+        snapshot = telemetry.snapshot()
+        reported_total = float(snapshot.vram_total_mb)
+        if reported_total > 0.0:
+            vram_total_mb = reported_total
+    tier = detect_hardware_tier(
+        power_profile=active_settings.power_profile,
+        device_preference=active_settings.device_preference,
+        power_status=power_status,
+        vram_total_mb=vram_total_mb,
+    )
+
+    if tier == "gpu_ac":
+        asr_model_dir, asr_model_label = _resolve_asr_selection(active_settings, "ac")
+        asr_device = "cuda"
+        asr_cpu_threads = 0
+        skip_partial_asr = False
+        n_gpu_layers = 99
+    elif tier == "gpu_battery":
+        asr_model_dir, asr_model_label = _resolve_asr_selection(active_settings, "battery")
+        asr_device = "cuda"
+        asr_cpu_threads = 0
+        skip_partial_asr = True
+        n_gpu_layers = 99
+    else:
+        asr_model_dir, asr_model_label = _resolve_asr_selection(active_settings, "battery")
+        asr_device = "cpu"
+        asr_cpu_threads = p_cores
+        skip_partial_asr = True
+        n_gpu_layers = 0
+
     _LOGGER.info(
-        "Power profile=%s (AC=%s, battery=%s%%, saver=%s) | ASR=%s | partial-ASR=%s",
+        "Hardware tier=%s device_pref=%s | power=%s (AC=%s, battery=%s%%, saver=%s) | "
+        "VRAM total=%s MB | P-cores=%d | ASR=%s (%s, threads=%d) | partial-ASR=%s",
+        tier,
+        active_settings.device_preference,
         active_profile,
         power_status.on_ac_power,
         power_status.battery_percent,
         power_status.power_saver,
+        vram_total_mb,
+        p_cores,
         asr_model_label,
+        asr_device,
+        asr_cpu_threads,
         "skipped" if skip_partial_asr else "enabled",
     )
-    telemetry = HardwareTelemetryCollector(vram_budget_mb=active_settings.vram_budget_mb)
     discovery = AudioDiscoveryService()
     vad = DualModeVadEndpointing()
-    asr_worker = StreamingAsrWorker(model_path=asr_model_dir)
+    asr_worker = StreamingAsrWorker(
+        model_path=asr_model_dir,
+        device=asr_device,
+        cpu_threads=asr_cpu_threads,
+    )
     llama_server = LlamaServerManager(
         LlamaServerConfig(
             executable_path=active_settings.llama_server_exe,
@@ -123,6 +168,10 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
             host=active_settings.llama_host,
             port=active_settings.llama_port,
             ctx_size=active_settings.llama_ctx_size,
+            n_gpu_layers=n_gpu_layers,
+            cache_type_k="q8_0",
+            cache_type_v="q8_0",
+            threads=p_cores,
         )
     )
     mt_client = LlamaMtClient(
@@ -130,7 +179,10 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
         server_manager=llama_server,
         dynamic_max_tokens=True,
     )
-    tts_router = CpuTtsRouter(models_dir=active_settings.models_dir / "tts")
+    tts_router = CpuTtsRouter(
+        models_dir=active_settings.models_dir / "tts",
+        num_threads=min(4, p_cores),
+    )
     orchestrator = PipelineOrchestrator(
         vad=vad,
         asr_worker=asr_worker,
@@ -158,9 +210,15 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
         "battery_percent": power_status.battery_percent,
         "power_saver": power_status.power_saver,
         "active_power_profile": active_profile,
+        "compute_tier": tier,
+        "p_cores": p_cores,
+        "asr_device": asr_device,
         "asr_model": asr_model_label,
+        "llama_kv_cache_type": "q8_0",
+        "llama_threads": p_cores,
         "eco_qos_disabled": eco_qos_disabled,
         "skip_partial_asr": skip_partial_asr,
+        "hot_swaps": 0,
     }
     return runtime
 
@@ -211,6 +269,11 @@ def _resolve_mt_client(runtime: SidecarRuntime) -> Any | None:
 
 async def _shutdown_runtime(runtime: SidecarRuntime) -> None:
     """Release every Sidecar resource in the frozen order; each step is isolated."""
+    power_watcher = getattr(runtime, "power_watcher", None)
+    if power_watcher is not None:
+        await _run_cleanup_step("power_profile_watcher.stop", power_watcher.stop)
+        runtime.power_watcher = None  # type: ignore[attr-defined]
+
     await _run_cleanup_step("orchestrator.stop_session", runtime.orchestrator.stop_session)
 
     mt_client = _resolve_mt_client(runtime)
@@ -260,9 +323,73 @@ def create_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         sidecar: SidecarRuntime = application.state.runtime
         _LOGGER.info("Sidecar startup (preload_models=%s)", preload_models)
+        hot_swap_lock = asyncio.Lock()
+
+        async def _on_power_profile_change(new_profile: PowerProfile) -> None:
+            """React to a live AC/battery transition within one event-loop turn."""
+            sidecar.orchestrator.set_skip_partial_asr(new_profile == "battery")
+            async with hot_swap_lock:
+                worker = sidecar.asr_worker
+                if worker is None:
+                    return
+                new_dir, new_label = _resolve_asr_selection(active_settings, new_profile)
+                try:
+                    swapped = await asyncio.to_thread(worker.switch_model, new_dir)
+                except Exception:
+                    _LOGGER.exception(
+                        "ASR hot-swap to %s failed; keeping the current model", new_dir
+                    )
+                    return
+                sidecar.set_asr_model_label(new_label)
+                state = getattr(sidecar, "power_state", None)
+                if isinstance(state, dict):
+                    state["active_power_profile"] = new_profile
+                    state["on_ac_power"] = new_profile == "ac"
+                    state["compute_tier"] = (
+                        "gpu_ac" if new_profile == "ac" else "gpu_battery"
+                    )
+                    state["asr_model"] = new_label
+                    state["skip_partial_asr"] = new_profile == "battery"
+                    if swapped:
+                        state["hot_swaps"] = int(state.get("hot_swaps", 0)) + 1
+                _LOGGER.info(
+                    "Power transition -> %s: skip_partial_asr=%s | ASR hot-swap=%s (%s)",
+                    new_profile,
+                    new_profile == "battery",
+                    "applied" if swapped else "unchanged",
+                    new_label,
+                )
+
+        def _start_power_watcher() -> None:
+            state = getattr(sidecar, "power_state", None)
+            if not isinstance(state, dict):
+                return
+            tier = state.get("compute_tier")
+            initial = state.get("active_power_profile")
+            if (
+                active_settings.power_profile != "auto"
+                or tier not in {"gpu_ac", "gpu_battery"}
+                or initial not in {"ac", "battery"}
+                or sidecar.asr_worker is None
+            ):
+                return
+            watcher = PowerProfileWatcher(
+                cast(PowerProfile, initial),
+                _on_power_profile_change,
+                poll_interval_s=2.0,
+                ac_hysteresis_s=5.0,
+            )
+            sidecar.power_watcher = watcher  # type: ignore[attr-defined]
+            watcher.start()
+            _LOGGER.info(
+                "PowerProfileWatcher started (initial=%s, poll=2.0 s, AC hysteresis=5.0 s)",
+                initial,
+            )
+
         try:
             if preload_models:
                 await _preload_models(sidecar)
+                _start_power_watcher()
             yield
         finally:
             await _shutdown_runtime(sidecar)

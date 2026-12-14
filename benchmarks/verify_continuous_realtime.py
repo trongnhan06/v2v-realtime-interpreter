@@ -285,7 +285,11 @@ def collect_power_state(runtime: Any) -> dict[str, Any]:
         "battery_percent": status.battery_percent,
         "power_saver": status.power_saver,
         "active_power_profile": recorded.get("active_power_profile"),
+        "compute_tier": recorded.get("compute_tier"),
+        "p_cores": recorded.get("p_cores"),
         "asr_model": recorded.get("asr_model"),
+        "llama_kv_cache_type": recorded.get("llama_kv_cache_type"),
+        "hot_swaps": recorded.get("hot_swaps"),
         "eco_qos_disabled": recorded.get("eco_qos_disabled"),
         "skip_partial_asr": getattr(orchestrator, "skip_partial_asr", None),
     }

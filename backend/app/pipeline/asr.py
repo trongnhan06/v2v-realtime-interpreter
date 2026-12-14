@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import gc
 import inspect
+import logging
 import re
 import threading
 import time
@@ -211,6 +212,8 @@ _TAIL_WORD_COUNT: Final[int] = 10
 _TAIL_CJK_CHARS: Final[int] = 48
 _RECENT_PROMPT_PREFIX: Final[str] = "Recent: "
 _RECENT_PROMPT_SUFFIX: Final[str] = "."
+
+_LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
 
 
 def _is_non_speech_descriptor(content: str) -> bool:
@@ -651,10 +654,14 @@ class FasterWhisperBackend:
         *,
         device: str = "cuda",
         compute_type: str = LOCKED_COMPUTE_TYPE,
+        cpu_threads: int = 0,
     ) -> None:
+        if cpu_threads < 0:
+            raise ValueError(f"cpu_threads must not be negative, got {cpu_threads!r}")
         self._model_path = Path(model_path)
         self._device = device
         self._compute_type = compute_type
+        self._cpu_threads = int(cpu_threads)
         self._model: Any | None = None
         self._max_new_tokens_supported = False
         self._lock = threading.Lock()
@@ -672,24 +679,84 @@ class FasterWhisperBackend:
     def compute_type(self) -> str:
         return self._compute_type
 
+    @property
+    def cpu_threads(self) -> int:
+        return self._cpu_threads
+
     def load(self) -> None:
         """Load the model once, registering the pip CUDA DLLs before importing ctranslate2."""
         with self._lock:
-            if self._model is not None:
-                return
+            self._load_model_locked()
+
+    def _load_model_locked(self) -> None:
+        """Load the model while the caller already holds ``self._lock``."""
+        if self._model is not None:
+            return
+        if self._device != "cpu":
             import app
 
             app.register_cuda_dll_dirs()
-            from faster_whisper import WhisperModel
+        from faster_whisper import WhisperModel
 
-            self._max_new_tokens_supported = (
-                "max_new_tokens" in inspect.signature(WhisperModel.transcribe).parameters
+        self._max_new_tokens_supported = (
+            "max_new_tokens" in inspect.signature(WhisperModel.transcribe).parameters
+        )
+        model_kwargs: dict[str, Any] = {
+            "device": self._device,
+            "compute_type": self._compute_type,
+        }
+        if self._device == "cpu" and self._cpu_threads > 0:
+            model_kwargs["cpu_threads"] = self._cpu_threads
+        self._model = WhisperModel(str(self._model_path), **model_kwargs)
+
+    def switch_model(
+        self,
+        model_path: Path | str,
+        *,
+        device: str | None = None,
+        compute_type: str | None = None,
+        cpu_threads: int | None = None,
+    ) -> bool:
+        """Hot-swap the loaded model between utterances; ``False`` when unchanged.
+
+        The old engine is dropped and garbage-collected before the new weights
+        load, so a mid-meeting ``large-v3-turbo -> small:int8`` swap releases the
+        previous VRAM instead of stacking both models. A failed reload re-raises
+        so the caller can fall back gracefully.
+        """
+        target_path = Path(model_path)
+        target_device = self._device if device is None else str(device)
+        target_compute = self._compute_type if compute_type is None else str(compute_type)
+        target_threads = self._cpu_threads if cpu_threads is None else int(cpu_threads)
+        if target_threads < 0:
+            raise ValueError(f"cpu_threads must not be negative, got {target_threads!r}")
+        with self._lock:
+            unchanged = (
+                target_path == self._model_path
+                and target_device == self._device
+                and target_compute == self._compute_type
+                and target_threads == self._cpu_threads
             )
-            self._model = WhisperModel(
-                str(self._model_path),
-                device=self._device,
-                compute_type=self._compute_type,
-            )
+            if unchanged:
+                return False
+            was_loaded = self._model is not None
+            if was_loaded:
+                self._model = None
+                gc.collect()
+            self._model_path = target_path
+            self._device = target_device
+            self._compute_type = target_compute
+            self._cpu_threads = target_threads
+            if was_loaded:
+                try:
+                    self._load_model_locked()
+                except Exception:
+                    _LOGGER.exception(
+                        "ASR hot-swap to %s failed; the next decode will report not-loaded",
+                        target_path,
+                    )
+                    raise
+            return True
 
     def unload(self) -> None:
         """Drop the model reference and collect garbage so the GPU memory is released."""
@@ -761,10 +828,16 @@ class StreamingAsrWorker:
         glossary: Sequence[GlossaryEntryDto] = (),
         backend: AsrEngineBackend | None = None,
         shield: HallucinationShield | None = None,
+        device: str = "cuda",
+        cpu_threads: int = 0,
     ) -> None:
         resolved_model_path = DEFAULT_ASR_MODEL_DIR if model_path is None else Path(model_path)
         self._backend: AsrEngineBackend = (
-            FasterWhisperBackend(resolved_model_path) if backend is None else backend
+            FasterWhisperBackend(
+                resolved_model_path, device=device, cpu_threads=cpu_threads
+            )
+            if backend is None
+            else backend
         )
         self._shield = HallucinationShield() if shield is None else shield
         self._formatter = GlossaryBiasFormatter()
@@ -794,6 +867,33 @@ class StreamingAsrWorker:
     def unload(self) -> None:
         with self._lock:
             self._backend.unload()
+
+    def switch_model(
+        self,
+        model_path: Path | str,
+        *,
+        device: str | None = None,
+        cpu_threads: int | None = None,
+    ) -> bool:
+        """Hot-swap the ASR engine between utterances (``ADR-009``).
+
+        Returns ``True`` only when the engine actually reloaded. The
+        LocalAgreement tracker and rolling ASR tail are reset so live partial
+        subtitles never stitch text across two different acoustic models.
+        """
+        with self._lock:
+            switch = getattr(self._backend, "switch_model", None)
+            if not callable(switch):
+                _LOGGER.warning(
+                    "ASR backend does not support switch_model(); keeping current model"
+                )
+                return False
+            swapped = bool(switch(model_path, device=device, cpu_threads=cpu_threads))
+            self._tracker.reset()
+            if swapped:
+                self._recent_context = None
+                self._refresh_glossary_bias()
+            return swapped
 
     def __enter__(self) -> StreamingAsrWorker:
         self.load()

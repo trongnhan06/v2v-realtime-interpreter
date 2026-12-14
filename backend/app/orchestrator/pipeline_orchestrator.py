@@ -798,6 +798,14 @@ class PipelineOrchestrator:
         """Whether GPU ``partial`` decodes are gated off (``ADR-007`` battery tier)."""
         return self._skip_partial_asr
 
+    def set_skip_partial_asr(self, enabled: bool) -> None:
+        """Toggle GPU ``partial`` gating mid-session (``ADR-009`` hot-swap).
+
+        Safe to call from the power watcher at any moment: only the boolean the
+        VAD enqueue path reads changes, so no queue or worker is disturbed.
+        """
+        self._skip_partial_asr = bool(enabled)
+
     # ------------------------------------------------------------------ stage 1: VAD
 
     async def _vad_loop(self) -> None:

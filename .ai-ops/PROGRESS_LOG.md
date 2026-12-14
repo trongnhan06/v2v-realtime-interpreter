@@ -1325,3 +1325,32 @@ ext_actor only)
 - **Tình trạng so với Plan:** READY_FOR_REVIEW (Attempt 3) — `[DEVIATION]` gate p95 pin sát ngưỡng ở pin yếu.
 - **Chỉ số nhanh:** Tests 229/231 | Peak VRAM 1938.05 MB | Processing 592/963 ms | Perceived 608/1523 ms | 0 zombie
 - [2026-12-14 21:43] [NEON-AUDIT] `P9-T01` (Attempt 3) -> **APPROVED (`milestone/v1.3-semantic-prosody`)**: Independently verified `ruff` 0 errors, `0` placeholders, `231/231` 9-file pytest + `13/13` power tests (`244/244` PASS), `6/6` live RTX 3050 questions (`5/6` KV hits), `155/155` C# xUnit, `start_interpreter.bat -SmokeTest -SkipBuild` + `stop_interpreter.bat -Silent` PASS (`0` zombies), and `12/12` STRICT continuous gates PASS (`faster-whisper-small:int8`: `34/34` complete, `0` cuts, Processing TTFA `478.75/936.08 ms`, Perceived Lag `507.98/1215.07 ms`, Fast EN `1.25x` `478.75/1147.74 ms`, Peak VRAM `1938.05 MB`, `shed_events=0`, `lone_punct=0`, `0` tonal false questions, `0` hallucinations). Saving `savepoint/P9-T01` + `milestone/v1.3-semantic-prosody` and opening `P10-T01` (`ADR-009`).
+- [2026-12-14 21:45] [NEON-SAVEPOINT] Saved `savepoint/P9-T01` + `milestone/v1.3-semantic-prosody` at commit `631f657` and pushed to GitHub (`origin/main` + tags).
+- [2026-12-14 21:45] [NEON-ASSIGN] Assigned **Phase 10 — `P10-T01`** (`Deep-Focus`, `tasks/P10_T01.md`, `ADR-009: Hardware-Elastic & Charger-Free 2026 Edge-AI Engine` → `milestone/v1.4-elastic-edge`) to `DEEPSEEK` (fresh `/new` OpenCode session).
+
+### [2026-12-14 22:00] [DEEPSEEK-V4.1-FLASH] [P10-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp ngữ cảnh P10-T01 (ADR-009); triển khai detect_hardware_tier/detect_p_core_count/PowerProfileWatcher, Q8_0 KV + threads cho llama-server, switch_model() hot-swap ASR, cpu_edge 0 MB VRAM, test + benchmark charger-free.
+- **Files đã chạm:** Chưa chạm (chuẩn bị sửa ackend/app/core/{power,config}.py, pipeline/{asr,mt_server}.py, orchestrator, pi/runtime.py, main.py).
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Power: AC=True, battery=37% | Models: small+large+llama+GGUF đủ
+
+### [2026-12-14 22:05] [DEEPSEEK-V4.1-FLASH] [P10-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Đã triển khai đủ ADR-009: 3-tier ladder + P-core probe + PowerProfileWatcher, Q8_0 KV/threads, switch_model() hot-swap, cpu_edge 0 MB VRAM, version/docs v1.4. Benchmark pin V2V_POWER_PROFILE=battery đạt 12/12 gates.
+- **Files đã chạm:** ackend/app/core/{power,config}.py, pipeline/{asr,mt_server}.py, orchestrator/pipeline_orchestrator.py, pi/runtime.py, main.py, enchmarks/verify_continuous_realtime.py, 	ests/{test_elastic_edge,test_launcher,test_pipeline_mt}.py, docs + launchers.
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests 303/303 | Peak VRAM 1916.05 MB | Processing 512.82/918.76 ms | Perceived 534.16/1417.41 ms | 0 zombies
+
+### [2026-12-14 22:10] [DEEPSEEK-V4.1-FLASH] [P10-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp 
+eports/P10_T01_REPORT.md (Attempt 1) với raw evidence: ruff 0, 303/303 pytest (gồm 31 test elastic-edge: 29 deterministic + 2 live), 155/155 xUnit, live smoke v1.4, benchmark battery 12/12 gates (512.82/918.76 ms processing, 534.16/1417.41 ms perceived, VRAM 1916.05 MB, 0 zombie).
+- **Files đã chạm:** .ai-ops/reports/P10_T01_REPORT.md, .ai-ops/PROGRESS_LOG.md, .ai-ops/STATE.json.
+- **Tình trạng so với Plan:** READY_FOR_REVIEW (Attempt 1).
+- **Chỉ số nhanh:** Tests 303/303 | Peak VRAM 1916.05 MB | Processing 512.82/918.76 ms | Perceived 534.16/1417.41 ms | 0 zombie
+
+
+### [2026-12-14 22:20] [DEEPSEEK-V4.1-FLASH] [P10-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Bổ sung `LlamaServerManager.build_environment()` ẩn CUDA cho child `-ngl 0`; đo lại bằng `pynvml` từng stage: CPU Whisper + CPU llama-server đều `0.00 MB` VRAM delta (baseline=peak 143.00 MB). Cập nhật test: 32/32 `test_elastic_edge` (30 deterministic + 2 live), toàn bộ 304/304 pytest PASS.
+- **Files đã chạm:** `backend/app/pipeline/mt_server.py`, `tests/test_elastic_edge.py`, `.ai-ops/reports/P10_T01_REPORT.md`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN — `cpu_edge` đạt đúng `0 MB` VRAM như `ADR-009`.
+- **Chỉ số nhanh:** Tests 304/304 | CPU-Edge VRAM delta 0.00 MB | 0 zombie
+- [2026-12-14 22:24] [NEON-AUDIT] `P10-T01` (Attempt 1) -> **APPROVED (`milestone/v1.4-elastic-edge` — `33/33` ALL PHASES COMPLETE!)**: Independently verified `ruff` 0 errors, `0` placeholders, `304/304` pytest (12 suites incl. 32 new `test_elastic_edge.py` tests: live Q8_0 KV cache + live `cpu_edge` `0.00 MB` GPU VRAM ASR+MT!), `155/155` C# xUnit, `12/12` STRICT continuous battery gates PASS (`gpu_battery`: `34/34` complete, TTFA `512.82/918.76 ms`, Perceived `534.16/1417.41 ms`, Peak VRAM `1916.05 MB`, `p_cores=6`, `q8_0` KV, `shed_events=0`, `0` hallucinations), and live `start_interpreter.bat -SmokeTest -SkipBuild` + `stop_interpreter.bat -Silent` PASS (`0` zombies). Saving `savepoint/P10-T01` + `milestone/v1.4-elastic-edge` and pushing to GitHub.

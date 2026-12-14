@@ -203,3 +203,15 @@
     - Controlled ToBI prosodic boundary pauses appended **AFTER** `trim_tts_dead_air()` + WSOLA (`12 ms` cosine tail fade-out): `0 ms` mid-phrase soft splits (Break Index 1), `120 ms` clauses `,`/`;` (floor `80 ms`), `260 ms` sentences `.`/`!` (floor `180 ms`), `320 ms` questions `?` (floor `220 ms`).
   - `tts.py` + `pipeline_orchestrator.py`: `bound_speech_duration_speed()` (`max_speech_duration_s`), `adaptive_speed_enabled=False` guard, zero lone-punctuation TTS chunks, consecutive ASR echo guard + short-fragment context guard.
   - **Verified Proof (`benchmarks/continuous_realtime_report.json` — Low-Power `faster-whisper-small:int8` tier, `12/12` STRICT GATES PASS):** `34/34` complete (`0` cuts), Processing TTFA **`478.75 / 936.08 ms`**, Perceived Audio Lag **`507.98 ms` p50 / `1215.07 ms` p95**, Fast EN `1.25x` **`478.75 / 1147.74 ms`**, Peak VRAM **`1938.05 MB`**, `shed_events = 0`, `lone_punct = 0`, `0` tonal false questions, `0` hallucinations, `0` zombies; **`244/244` pytest + `155/155` xUnit + live 1-Click Smoke `v1.3` PASS**.
+
+
+
+---
+
+## 16. Phase 10 `v1.4-elastic-edge` Summary (`ADR-009`, `P10-T01`)
+
+- **Hardware-Elastic & Charger-Free 2026 Edge-AI Engine (`33 / 33` tasks — `100%` DONE, Attempt 1 First-Shot PASS!):**
+  - `backend/app/core/power.py` + `config.py`: `ComputeTier` (`gpu_ac` / `gpu_battery` / `cpu_edge`), Win32 `GetLogicalProcessorInformationEx` P-core probe (`detect_p_core_count()` → `6` P-cores on i7-13620H), `detect_cuda_device_count()`, `detect_hardware_tier()`, `V2V_DEVICE_PREFERENCE=auto|cuda|cpu`, and `PowerProfileWatcher` (poll `2.0 s`, immediate `AC → Battery`, `5.0 s` anti-flap `Battery → AC`).
+  - `backend/app/pipeline/mt_server.py`: `--flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --threads <p_cores>`; `build_environment()` sets `CUDA_VISIBLE_DEVICES=-1` ONLY when `n_gpu_layers == 0`, guaranteeing an exact **`0.00 MB` GPU VRAM delta** on `cpu_edge`.
+  - `backend/app/pipeline/asr.py`, `orchestrator/pipeline_orchestrator.py`, `api/runtime.py`, `main.py`: Lock-safe `StreamingAsrWorker.switch_model()`, `orchestrator.set_skip_partial_asr()`, `runtime.set_asr_model_label()`, and lifespan `PowerProfileWatcher` hot-swapping ASR mid-session without dropping active meetings or leaking resources on shutdown.
+  - **Verified Proof:** `304/304` pytest (12 suites incl. 32 new `test_elastic_edge.py` tests: live Q8_0 KV cache hit + live `cpu_edge` `0.00 MB` VRAM ASR+MT!), `ruff` 0 errors, `155/155` C# xUnit, **`12/12` STRICT continuous gates PASS** (`gpu_battery`: `34/34` complete, Processing TTFA **`512.82 / 918.76 ms`**, Perceived Lag **`534.16 / 1417.41 ms`**, Peak VRAM **`1916.05 MB`**, `shed_events=0`, `0` hallucinations, `0` zombies), and live 1-Click Launcher `v1.4` Smoke PASS!

@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002`, `ADR-003`, `ADR-004`, `ADR-005` (`v1.1`), `ADR-006`+`ADR-007` (`v1.2`), `ADR-008` (`v1.3`), and **`ADR-009` (`v1.4` Hardware-Elastic & Charger-Free 2026 Edge-AI Engine)**.
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `32 / 33` tasks completed (`97.0%`) — `v1.3-semantic-prosody` DONE (`32/32`), ready for **Phase 10 (`P10-T01` `ADR-009` Elastic Edge AI)**
+> **Progress:** `33 / 33` tasks completed (`100.0%`) — **ALL 11 PHASES COMPLETE** (`milestone/v1.4-elastic-edge` — Hardware-Elastic & Charger-Free 2026 Edge-AI Engine DONE!)
 
 ---
 
@@ -108,8 +108,8 @@
 
 ---
 
-## Phase 10 — `v1.4` Hardware-Elastic & Charger-Free 2026 Edge-AI Engine (`ADR-009`) (1 Task)
+## Phase 10 — `v1.4` Hardware-Elastic & Charger-Free 2026 Edge-AI Engine (`ADR-009`) (1 Task — DONE)
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
-| `P10-T01` | Live Mid-Session Power-Transition Hot-Swap (`PowerProfileWatcher`), `llama.cpp` Flash-Attn + Q8_0 KV Cache, P-Core Affinity & 0-GPU `cpu_edge` Tier (`ADR-009`) | `Deep-Focus` | `TODO` | 0 | — | Final `milestone/v1.4-elastic-edge`; eliminates unplug latency spikes (`7146 ms` -> `< 1.0 s`), cuts KV VRAM 47%, runs on GPU-less laptops (`0 MB` VRAM) |
+| `P10-T01` | Live Mid-Session Power-Transition Hot-Swap (`PowerProfileWatcher`), `llama.cpp` Flash-Attn + Q8_0 KV Cache, P-Core Affinity & 0-GPU `cpu_edge` Tier (`ADR-009`) | `Deep-Focus` | `DONE` | 1 | `savepoint/P10-T01` | Approved (`milestone/v1.4-elastic-edge`); `PowerProfileWatcher` live unplug hot-swap, `-fa on -ctk q8_0 -ctv q8_0 --threads 6`, `cpu_edge` proven `0.00 MB` VRAM, `12/12` strict battery gates (`513/919 ms` TTFA, `534/1417 ms` perceived, `1916 MB` VRAM), `304` pytest + `155` xUnit + Smoke PASS |

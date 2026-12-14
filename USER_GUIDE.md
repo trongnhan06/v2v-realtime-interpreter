@@ -1,6 +1,6 @@
-# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.3`
+# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.4`
 
-> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.3-semantic-prosody` (kế thừa `v1.2-subsecond-complete`), chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
+> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.4-elastic-edge` (kế thừa `v1.3-semantic-prosody` và `v1.2-subsecond-complete`), chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
 
 ---
 
@@ -128,18 +128,20 @@ Bấm một trong ba nút để xuất:
 
 Tệp được tải về máy với mã hoá UTF-8 (tiếng Việt và tiếng Trung hiển thị đúng).
 
-### 4.6. Chế độ Thông minh Dùng Pin (Battery-Resilient Mode)
+### 4.6. Chế độ Thông minh Dùng Pin & KHÔNG cần sạc (`v1.4`)
 
-Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `GetSystemPowerStatus`, không cần bạn cấu hình) và tự tối ưu để vẫn dịch mượt **dưới 1 giây** khi họp bằng pin:
+Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `GetSystemPowerStatus`, không cần bạn cấu hình) và tự tối ưu để vẫn dịch mượt **dưới 1 giây** khi họp bằng pin — **bạn không bao giờ bị buộc phải cắm sạc**:
 
 | Trạng thái | Mô hình nhận dạng giọng nói (ASR) | Tối ưu tự động |
 |---|---|---|
 | **Cắm sạc (AC)** | `faster-whisper-large-v3-turbo` (`int8`) — chất lượng cao nhất | Đầy đủ phụ đề tạm (`partial`) + bản dịch trực tiếp |
 | **Dùng pin (30 W)** | `faster-whisper-small` (`int8`, nhẹ hơn ~3.3x, tốn ít pin hơn) | Bỏ qua phụ đề tạm trên GPU để bản dịch cuối **không phải chờ**; tắt Windows EcoQoS để TTS/VAD vẫn chạy trên P-core; giữ máy không ngủ sâu giữa cuộc họp |
+| **Không có GPU rời / ép CPU** | `faster-whisper-small` (`int8`) chạy **100% CPU P-core** | `llama-server` chạy `0` lớp GPU (`-ngl 0`) + VAD/TTS CPU → **`0 MB` VRAM**, vẫn dịch được trên laptop văn phòng |
 
-- Bạn **không cần làm gì**: chỉ cần rút sạc trước khi mở phiên là hệ thống tự chọn chế độ pin ngay từ lúc khởi động.
+- **Rút sạc giữa cuộc họp vẫn an toàn:** `PowerProfileWatcher` phát hiện trong `<= 2.0 s`, tắt ngay phụ đề tạm và **hoán đổi nóng** ASR sang bản nhẹ giữa hai câu — không mất phiên, không có cú giật `7 giây` như trước. Cắm sạc lại được chống nhiễu `5.0 s` trước khi quay về bản chất lượng cao.
 - Muốn ép chế độ (ví dụ để thử nghiệm): đặt biến môi trường `V2V_POWER_PROFILE=battery` (hoặc `ac`) trước khi chạy `start_interpreter.bat`; mặc định `auto` là tự phát hiện.
-- Bản dịch cuối (`FinalAsr → FinalMt`) và âm thanh đọc ra **luôn đầy đủ 100% câu** ở cả hai chế độ — chỉ phụ đề tạm (chữ đang chạy) là được lược bớt khi dùng pin để tiết kiệm GPU và pin.
+- Muốn chạy hoàn toàn trên CPU (không dùng GPU): đặt `V2V_DEVICE_PREFERENCE=cpu` trước khi chạy. Hệ thống tự dò P-core Intel và ghim luồng vào đó.
+- Bản dịch cuối (`FinalAsr → FinalMt`) và âm thanh đọc ra **luôn đầy đủ 100% câu** ở mọi chế độ — chỉ phụ đề tạm (chữ đang chạy) là được lược bớt khi dùng pin để tiết kiệm GPU và pin.
 
 ---
 
@@ -191,7 +193,13 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 
 ## 7. Hiệu năng thực đo trên RTX 3050 6GB
 
-**Mới trong `v1.3-semantic-prosody` (`ADR-008`):**
+**Mới trong `v1.4-elastic-edge` (`ADR-009`):**
+
+- **Không cần sạc, không cần GPU rời:** hệ thống tự chọn 3 tầng `gpu_ac` / `gpu_battery` / `cpu_edge`. Trên laptop không có GPU rời (hoặc khi đặt `V2V_DEVICE_PREFERENCE=cpu`), toàn bộ AI chạy trên CPU P-core với **`0 MB` VRAM**.
+- **Rút sạc giữa cuộc họp không còn giật:** phát hiện trong `<= 2.0 s`, hoán đổi nóng ASR `large-v3-turbo → small:int8` giữa hai câu (giải phóng ~800 MB VRAM, không mất phiên); cắm lại được chống nhiễu `5.0 s`.
+- **Tiết kiệm pin hơn:** `llama-server` bật `-fa on -ctk q8_0 -ctv q8_0 --threads <P-core>`, giảm ~47% bộ nhớ KV cache và điện năng GPU.
+
+**Đã có từ `v1.3-semantic-prosody` (`ADR-008`):**
 
 - **Không còn dịch nhầm câu hỏi:** nếu người nói bị ngắt giữa câu hỏi (`"...không?"`, `"...chưa?"`, `"...đúng không?"`, `"...吗?"`, `"...right?"`) hoặc lên giọng cuối câu, hệ thống giữ lại tối đa `750 ms` để ghép với mảnh nói tiếp **trước khi dịch**, nên câu hỏi luôn ra đúng dạng nghi vấn (không bị dịch thành khẳng định/phủ định). Câu đã trọn nghĩa vẫn được xử lý ngay lập tức (`0 ms` chờ).
 - **Ngắt nghỉ rõ ràng giữa các câu:** sau khi cắt khoảng lặng thừa của giọng đọc, hệ thống chủ động chèn khoảng nghỉ chuẩn ngữ điệu — `120 ms` giữa các mệnh đề, `260 ms` khi hết câu, `320 ms` khi hết câu hỏi (co lại tối thiểu `80 / 180 / 220 ms` khi đọc nhanh) — để hai câu khác nhau không còn bị đọc dính liền.
@@ -207,7 +215,10 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 | **Chế độ pin 30 W (`ADR-007`)** | **Processing p50 574.0 ms / p95 643.8 ms**, Perceived p50 593.4 ms / p95 1316.9 ms, VRAM **1938 MB** | p50 < 600 / p95 < 1000 ms |
 | **Bảo toàn câu hỏi (`v1.3`, `ADR-008`)** | **6/6 câu hỏi thật** giữ đúng dạng nghi vấn (`EN→VI`, `VI→EN`, `EN→ZH`) | 6/6 |
 | **Ngắt nghỉ ngữ điệu (`v1.3`)** | **120 / 260 / 320 ms** sau mệnh đề / câu / câu hỏi | ≥ 80 / 180 / 220 ms |
-| Báo cáo kiểm chứng `v1.3` | `benchmarks/continuous_realtime_report.json` + `tests/test_semantic_prosody.py` | Chạy `benchmarks/verify_continuous_realtime.py` |
+| **Hot-swap nguồn điện (`v1.4`, `ADR-009`)** | **`<= 2.0 s`** phát hiện + ASR swap giữa câu | Không rớt phiên |
+| **KV cache Q8_0 (`v1.4`)** | `-fa on -ctk q8_0 -ctv q8_0` | ~47% KV RAM |
+| **CPU-Edge không GPU (`v1.4`)** | `faster-whisper-small:int8` + `llama-server -ngl 0` | **0 MB VRAM** |
+| Báo cáo kiểm chứng `v1.4` | `benchmarks/continuous_realtime_report.json` + `tests/test_elastic_edge.py` | Chạy `benchmarks/verify_continuous_realtime.py` |
 | Tự chuyển loa khi đổi thiết bị Windows (`P7-T02`) | **72.75–85.27 ms** | < 85 ms (mục tiêu) |
 | Ảo giác trên clip im lặng/tạp âm | **0** | 0 |
 | Fault-injection sống (kill/restart, churn, khôi phục âm lượng) | **5/5 PASS** | 5/5 |
@@ -216,4 +227,4 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 
 ---
 
-*Phiên bản tài liệu: `v1.3-semantic-prosody` (nền `v1.2-subsecond-complete`) — cập nhật 2026-12-14. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*
+*Phiên bản tài liệu: `v1.4-elastic-edge` (nền `v1.3-semantic-prosody` + `v1.2-subsecond-complete`) — cập nhật 2026-12-14. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*

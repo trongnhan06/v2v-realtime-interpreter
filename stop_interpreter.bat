@@ -7,7 +7,7 @@ set "SILENT="
 if /I "%~1"=="-Silent" set "SILENT=1"
 echo.
 echo ==============================================================
-echo   PHIEN DICH TAI NGHE REALTIME - v1.3 (1-Click Stop)
+echo   PHIEN DICH TAI NGHE REALTIME - v1.4 (1-Click Stop)
 echo   Tat sach Sidecar + Web Cockpit + llama-server thuoc D:\BTL
 echo ==============================================================
 echo.

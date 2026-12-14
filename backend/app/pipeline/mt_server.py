@@ -47,6 +47,9 @@ _PROCESS_TERMINATE: Final[int] = 0x0001
 _PROCESS_SET_QUOTA: Final[int] = 0x0100
 _DEFAULT_HOST: Final[str] = "127.0.0.1"
 _DEFAULT_PORT: Final[int] = 8081
+#: Hide every CUDA device from a zero-GPU-layer child so the CUDA build of
+#: ``llama-server`` keeps ``0 MB`` of VRAM (no context, no reserved arena).
+_CPU_ONLY_CUDA_VISIBILITY: Final[str] = "-1"
 
 
 class _JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):
@@ -226,6 +229,9 @@ class LlamaServerConfig:
     parallel: int = 1
     cache_reuse: int = 256
     flash_attn: str = "on"
+    cache_type_k: str = "q8_0"
+    cache_type_v: str = "q8_0"
+    threads: int | None = None
     health_timeout_s: float = 60.0
     health_poll_s: float = 0.2
     stop_grace_s: float = 5.0
@@ -253,6 +259,12 @@ class LlamaServerConfig:
             raise ValueError(f"parallel must be at least 1, got {self.parallel!r}")
         if self.cache_reuse < 0:
             raise ValueError(f"cache_reuse must not be negative, got {self.cache_reuse!r}")
+        if not self.cache_type_k.strip():
+            raise ValueError("cache_type_k must not be empty")
+        if not self.cache_type_v.strip():
+            raise ValueError("cache_type_v must not be empty")
+        if self.threads is not None and self.threads < 1:
+            raise ValueError(f"threads must be at least 1 when set, got {self.threads!r}")
         if self.health_timeout_s <= 0.0:
             raise ValueError(f"health_timeout_s must be positive, got {self.health_timeout_s!r}")
         if self.health_poll_s <= 0.0:
@@ -324,9 +336,9 @@ class LlamaServerManager:
         return f"http://{self._config.host}:{self._config.port}"
 
     def build_command(self) -> list[str]:
-        """Build the exact ``ADR-004`` argument vector."""
+        """Build the exact ``ADR-004`` / ``ADR-009`` argument vector."""
         config = self._config
-        return [
+        command = [
             str(config.executable_path),
             "--model",
             str(config.model_path),
@@ -345,6 +357,25 @@ class LlamaServerManager:
             "--flash-attn",
             config.flash_attn,
         ]
+        if config.flash_attn != "off":
+            command.extend(["--cache-type-k", config.cache_type_k])
+            command.extend(["--cache-type-v", config.cache_type_v])
+        if config.threads is not None:
+            command.extend(["--threads", str(config.threads)])
+        return command
+
+    def build_environment(self) -> dict[str, str] | None:
+        """Environment overrides for the child, or ``None`` to inherit unchanged.
+
+        A CUDA-enabled ``llama-server`` still creates a CUDA context (~150 MB)
+        even with ``--n-gpu-layers 0``. Hiding the devices for the pure-CPU tier
+        keeps the promised ``0 MB`` VRAM footprint without affecting GPU tiers.
+        """
+        if self._config.n_gpu_layers != 0:
+            return None
+        environment = dict(os.environ)
+        environment["CUDA_VISIBLE_DEVICES"] = _CPU_ONLY_CUDA_VISIBILITY
+        return environment
 
     async def start(self) -> None:
         """Launch the server and block until ``GET /health`` answers ``200``.
@@ -367,14 +398,16 @@ class LlamaServerManager:
 
         self._open_log()
         creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if _IS_WINDOWS else 0
+        popen_kwargs: dict[str, Any] = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": self._log_handle,
+            "stderr": subprocess.STDOUT,
+            "creationflags": creation_flags,
+        }
+        if config.n_gpu_layers == 0:
+            popen_kwargs["env"] = self.build_environment()
         try:
-            self._proc = self._popen_factory(
-                self.build_command(),
-                stdin=subprocess.DEVNULL,
-                stdout=self._log_handle,
-                stderr=subprocess.STDOUT,
-                creationflags=creation_flags,
-            )
+            self._proc = self._popen_factory(self.build_command(), **popen_kwargs)
         except OSError as exc:
             self._proc = None
             self._last_error = f"failed to spawn llama-server: {exc}"

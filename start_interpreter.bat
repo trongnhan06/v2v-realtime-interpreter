@@ -9,7 +9,7 @@ if not "%~1"=="" for %%A in (%*) do (
 )
 echo.
 echo ==============================================================
-echo   PHIEN DICH TAI NGHE REALTIME - v1.3 (1-Click Launcher)
+echo   PHIEN DICH TAI NGHE REALTIME - v1.4 (1-Click Launcher)
 echo   Web Cockpit: http://localhost:5000   AI Engine: 127.0.0.1:8001
 echo ==============================================================
 echo.

@@ -63,6 +63,7 @@ class AppSettings(BaseSettings):
     llama_ctx_size: int = 1024
     sliding_context_sentences: int = 3
     power_profile: Literal["auto", "ac", "battery"] = "auto"
+    device_preference: Literal["auto", "cuda", "cpu"] = "auto"
 
     log_level: str = "INFO"
     log_json: bool = False

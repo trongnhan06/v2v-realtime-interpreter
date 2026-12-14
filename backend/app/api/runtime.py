@@ -64,6 +64,10 @@ class SidecarRuntime:
         self._asr_model_label = asr_model_label
         self._mt_model_label = mt_model_label
 
+    def set_asr_model_label(self, label: str | None) -> None:
+        """Point ``GET /api/health`` at the currently resident ASR model (hot-swap safe)."""
+        self._asr_model_label = label
+
     async def build_health_response(self) -> HealthResponse:
         """Assemble ``GET /api/health`` from live hardware and model state."""
         snapshot = await asyncio.to_thread(self.telemetry.snapshot)

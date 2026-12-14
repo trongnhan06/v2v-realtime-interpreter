@@ -359,6 +359,10 @@ def test_build_command_matches_adr_004(tmp_path: Path) -> None:
         "256",
         "--flash-attn",
         "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
     ]
     assert manager.base_url == "http://127.0.0.1:18081"
 
