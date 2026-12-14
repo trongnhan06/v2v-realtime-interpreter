@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002` (C# .NET 8.0 Blazor + Python Sidecar), `ADR-003` (DeepSeek V4.1 Flash on OpenCode), `ADR-004` (Model Lock-In), `ADR-005` (`v1.1`), and **`ADR-006` (`v1.2` Sub-Second Complete-Sentence Adaptive Realtime)**.
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `30 / 31` tasks completed (`96.8%`) — `v1.1-realtime` DONE, Phase 8 (`v1.2` Sub-Second Complete-Sentence Realtime, `1/2` — 1 final task left!)
+> **Progress:** `31 / 31` tasks completed (`100.0%`) — **ALL 9 PHASES DONE (`milestone/v1.2-subsecond-complete`)**
 
 ---
 
@@ -91,9 +91,9 @@
 
 ---
 
-## Phase 8 — `v1.2` Sub-Second Complete-Sentence Adaptive Realtime (`ADR-006`) (2 Tasks)
+## Phase 8 — `v1.2` Sub-Second Complete-Sentence & Battery-Resilient Realtime (`ADR-006` + `ADR-007`) (2 Tasks — DONE)
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P8-T01` | Zero Prompt Leakage (Multi-Turn HY-MT Context), Zero `"Silence"` Hallucination Shield & Fast-Speech Rolling ASR Context | `Deep-Focus` | `DONE` | 1 | `savepoint/P8-T01` | Approved; native multi-turn HY-MT (`0/6` leaks, `5/6` KV hits, `47ms` TTFT, `7/7` Thai names), `Silence`/stage shield, rolling ASR tail, 128/128 pytest PASS |
-| `P8-T02` | 100% Complete-Sentence Adaptive WSOLA (`1.0x→1.55x`), TTS Dead-Air Trimming & Sub-1-Second Fast-Speech Proof | `Deep-Focus` | `TODO` | 0 | — | Final `milestone/v1.2-subsecond-complete`; `0` mid-sentence cuts, Perceived Lag `p50 < 950 ms` on fast continuous speech |
+| `P8-T02` | 100% Complete-Sentence Adaptive WSOLA (`1.0x→1.55x`), TTS Dead-Air Trimming & Battery-Resilient Sub-1s Power-Aware AI (`ADR-007`) | `Deep-Focus` | `DONE` | 2 | `savepoint/P8-T02` | Approved (`milestone/v1.2-subsecond-complete`); on 30W battery: `34/34` complete (`0` cuts), TTFA `574/644ms`, Perceived Lag `593/1317ms` (`609ms` on Fast EN `1.25x`), VRAM `1938MB`, 146 pytest + 155 xUnit PASS |

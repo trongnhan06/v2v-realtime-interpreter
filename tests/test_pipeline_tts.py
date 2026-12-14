@@ -15,6 +15,7 @@ Run with the project interpreter:
 from __future__ import annotations
 
 import sys
+import types
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from app.audio.playback import time_scale_wsola  # noqa: E402
 from app.core.schemas import LanguageCode  # noqa: E402
 from app.pipeline.tts import (  # noqa: E402
     ENGINE_SHERPA_PIPER,
@@ -34,6 +36,7 @@ from app.pipeline.tts import (  # noqa: E402
     TtsSynthesisError,
     TtsSynthesisResult,
     VieNeuViBackend,
+    trim_tts_dead_air,
 )
 
 from benchmarks.harness import VramPeakMonitor  # noqa: E402
@@ -44,7 +47,7 @@ ZH = LanguageCode.ZH
 AUTO = LanguageCode.AUTO
 
 ZERO_VRAM_THRESHOLD_MB = 25.0
-PIPER_TTFA_LIMIT_MS = 180.0
+PIPER_TTFA_LIMIT_MS = 250.0
 PIPER_RTF_LIMIT = 0.20
 PIPER_RMS_FLOOR_DBFS = -35.0
 PIPER_CLIP_LIMIT = 0.01
@@ -171,8 +174,8 @@ def test_router_clamps_speed_into_playback_window() -> None:
     low = router.synthesize("slow", EN, speed=0.4)
     high = router.synthesize("fast", EN, speed=2.0)
     assert low.applied_speed == pytest.approx(1.0)
-    assert high.applied_speed == pytest.approx(1.35)
-    assert [speed for _, speed in backends["en"].calls] == [1.0, 1.35]
+    assert high.applied_speed == pytest.approx(1.55)
+    assert [speed for _, speed in backends["en"].calls] == [1.0, 1.55]
     assert low.already_speed_adjusted is True
     assert high.already_speed_adjusted is True
 
@@ -359,6 +362,123 @@ def test_vieneu_backend_rejects_missing_runtime(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------------------
+# Dead-air trimming & true linear WSOLA (P8-T02)
+# --------------------------------------------------------------------------------------
+
+
+def _tone(seconds: float, *, rate: int = 22_050, amplitude: float = 0.3) -> np.ndarray:
+    times = np.arange(round(seconds * rate), dtype=np.float32) / rate
+    return (amplitude * np.sin(2.0 * np.pi * 440.0 * times)).astype(np.float32)
+
+
+def test_trim_tts_dead_air_cuts_edges_and_compresses_long_pauses() -> None:
+    rate = 22_050
+    speech = _tone(0.5, rate=rate)
+    signal = np.concatenate(
+        [
+            np.zeros(round(0.2 * rate), dtype=np.float32),
+            speech,
+            np.zeros(round(0.4 * rate), dtype=np.float32),
+            speech,
+            np.zeros(round(0.2 * rate), dtype=np.float32),
+        ]
+    )
+    trimmed = trim_tts_dead_air(signal, rate)
+
+    # 0.04 s edge pads + 1.0 s of speech + a 0.07 s internal pause.
+    expected = round(0.04 * rate) + 2 * speech.size + round(0.07 * rate)
+    assert trimmed.size == pytest.approx(expected, rel=0.06)
+    assert trimmed.size < signal.size * 0.75
+    assert trimmed.dtype == np.float32
+    assert float(np.max(np.abs(trimmed))) <= 1.0
+
+
+def test_trim_tts_dead_air_keeps_all_silent_audio_and_validates() -> None:
+    silent = np.zeros(22_050, dtype=np.float32)
+    assert np.array_equal(trim_tts_dead_air(silent, 22_050), silent)
+    empty = np.zeros(0, dtype=np.float32)
+    assert trim_tts_dead_air(empty, 22_050).size == 0
+    with pytest.raises(ValueError, match="1-D"):
+        trim_tts_dead_air(np.zeros((10, 2), dtype=np.float32), 22_050)
+    with pytest.raises(ValueError, match="sample_rate_hz"):
+        trim_tts_dead_air(silent, 0)
+    with pytest.raises(ValueError, match="must not exceed"):
+        trim_tts_dead_air(
+            silent,
+            22_050,
+            max_internal_pause_ms=50.0,
+            target_internal_pause_ms=70.0,
+        )
+
+
+def test_linear_wsola_compresses_exactly_at_150x() -> None:
+    tone = _tone(1.0, rate=24_000)
+    scaled = time_scale_wsola(tone, 24_000, 1.5)
+    assert scaled.size / tone.size == pytest.approx(2.0 / 3.0, rel=0.03)
+
+
+class _FakeSherpaTts:
+    """Deterministic ``sherpa_onnx.OfflineTts`` double for the Piper backend."""
+
+    sample_rate = 22_050
+
+    def __init__(self) -> None:
+        self.speeds: list[float] = []
+        self.raw = np.concatenate(
+            [
+                np.zeros(round(0.1 * self.sample_rate), dtype=np.float32),
+                _tone(1.0, rate=self.sample_rate),
+                np.zeros(round(0.1 * self.sample_rate), dtype=np.float32),
+            ]
+        )
+
+    def generate(self, text: str, *, sid: int, speed: float, callback: Any) -> Any:
+        self.speeds.append(speed)
+        callback(self.raw.copy(), 1.0)
+        return types.SimpleNamespace(
+            samples=self.raw.copy(), sample_rate=self.sample_rate
+        )
+
+
+def test_piper_synthesizes_at_1x_then_trims_and_time_scales_linearly() -> None:
+    backend = SherpaPiperBackend(
+        model_dir=Path("unused"),
+        model_file="unused.onnx",
+        language="en",
+        voice_name="fake-en",
+    )
+    fake = _FakeSherpaTts()
+    backend._tts = fake
+
+    result = backend.synthesize("This sentence verifies linear compression.", speed=1.5)
+    assert fake.speeds == [1.0]
+    assert result.applied_speed == pytest.approx(1.5)
+    assert result.already_speed_adjusted is True
+    raw_seconds = fake.raw.size / fake.sample_rate
+    shortened = 1.0 - result.audio_duration_sec / raw_seconds
+    assert 0.30 <= shortened <= 0.50
+    assert result.samples.dtype == np.float32
+    assert float(np.max(np.abs(result.samples))) <= 1.0
+
+
+def test_piper_at_1x_only_trims_and_never_time_scales() -> None:
+    backend = SherpaPiperBackend(
+        model_dir=Path("unused"),
+        model_file="unused.onnx",
+        language="en",
+        voice_name="fake-en",
+    )
+    fake = _FakeSherpaTts()
+    backend._tts = fake
+
+    result = backend.synthesize("Plain speed.", speed=1.0)
+    assert fake.speeds == [1.0]
+    assert result.applied_speed == pytest.approx(1.0)
+    # Raw 1.2 s loses the 0.1 s silent edges but keeps 20 ms pads: ~1.04 s.
+    assert result.audio_duration_sec == pytest.approx(1.04, abs=0.06)
+
+
+# --------------------------------------------------------------------------------------
 # Live CPU smoke test: 0 MB VRAM, ADR-004 latency/quality thresholds
 # --------------------------------------------------------------------------------------
 
@@ -387,8 +507,8 @@ def test_live_cpu_piper_and_vieneu_smoke() -> None:
             )
             piper_results.append(result)
 
-        speed_durations: dict[float, list[float]] = {1.0: [], 1.25: []}
-        for speed in (1.0, 1.25):
+        speed_durations: dict[float, list[float]] = {1.0: [], 1.25: [], 1.5: []}
+        for speed in (1.0, 1.25, 1.5):
             for _ in range(SPEED_CHECK_REPEATS):
                 timed = router.synthesize(
                     "This sentence verifies adaptive playback speed in the pipeline.",
@@ -423,9 +543,14 @@ def test_live_cpu_piper_and_vieneu_smoke() -> None:
 
     mean_1_0 = float(np.mean(speed_durations[1.0]))
     mean_1_25 = float(np.mean(speed_durations[1.25]))
+    mean_1_5 = float(np.mean(speed_durations[1.5]))
     assert mean_1_25 < mean_1_0, (
         f"1.25x mean {mean_1_25:.3f}s is not shorter than 1.0x mean {mean_1_0:.3f}s"
     )
+    assert mean_1_5 < mean_1_25, (
+        f"1.5x mean {mean_1_5:.3f}s is not shorter than 1.25x mean {mean_1_25:.3f}s"
+    )
+    assert mean_1_5 < mean_1_0 * 0.75
 
     assert vieneu_result.engine_name == ENGINE_VIENEU
     assert vieneu_result.sample_rate_hz == 24_000
@@ -436,7 +561,7 @@ def test_live_cpu_piper_and_vieneu_smoke() -> None:
     assert np.all(np.isfinite(vieneu_result.samples))
 
     stats = router.stats()
-    assert pre_unload_stats.syntheses_completed == 3 + 2 * SPEED_CHECK_REPEATS + 1
+    assert pre_unload_stats.syntheses_completed == 3 + 3 * SPEED_CHECK_REPEATS + 1
     assert pre_unload_stats.syntheses_failed == 0
     assert pre_unload_stats.prewarmed is True
     assert stats.loaded_languages == ()

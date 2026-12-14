@@ -24,6 +24,7 @@ Three problems are solved here and nowhere else:
 from __future__ import annotations
 
 import gc
+import inspect
 import re
 import threading
 import time
@@ -38,11 +39,15 @@ from app.core.schemas import GlossaryEntryDto, LanguageCode
 from app.pipeline.vad import VadSpeechSegment
 
 DEFAULT_ASR_MODEL_SUBPATH: Final[Path] = Path("asr") / "faster-whisper-large-v3-turbo"
+#: ``ADR-007`` battery tier: 3.3x smaller encoder (~350 MB VRAM, ~140-220 ms on a 30 W GPU).
+BATTERY_ASR_MODEL_SUBPATH: Final[Path] = Path("asr") / "faster-whisper-small"
 _REPO_ROOT_DEPTH: Final[int] = 3
 DEFAULT_ASR_MODEL_DIR: Final[Path] = (
     Path(__file__).resolve().parents[_REPO_ROOT_DEPTH] / "models" / DEFAULT_ASR_MODEL_SUBPATH
 )
 LOCKED_COMPUTE_TYPE: Final[str] = "int8"
+#: ``ADR-007`` tight decode bound: one clause never needs more than 96 new tokens.
+MAX_NEW_TOKENS: Final[int] = 96
 MAX_GLOSSARY_PROMPT_CHARS: Final[int] = 220
 _GLOSSARY_PROMPT_PREFIX: Final[str] = "Meeting terms: "
 _GLOSSARY_PROMPT_SUFFIX: Final[str] = "."
@@ -642,6 +647,7 @@ class FasterWhisperBackend:
         self._device = device
         self._compute_type = compute_type
         self._model: Any | None = None
+        self._max_new_tokens_supported = False
         self._lock = threading.Lock()
 
     @property
@@ -667,6 +673,9 @@ class FasterWhisperBackend:
             app.register_cuda_dll_dirs()
             from faster_whisper import WhisperModel
 
+            self._max_new_tokens_supported = (
+                "max_new_tokens" in inspect.signature(WhisperModel.transcribe).parameters
+            )
             self._model = WhisperModel(
                 str(self._model_path),
                 device=self._device,
@@ -697,6 +706,9 @@ class FasterWhisperBackend:
             )
         if not np.all(np.isfinite(samples)):
             raise ValueError("ASR audio contains NaN or infinite samples")
+        decode_kwargs: dict[str, Any] = {}
+        if self._max_new_tokens_supported:
+            decode_kwargs["max_new_tokens"] = MAX_NEW_TOKENS
         with self._lock:
             if self._model is None:
                 raise RuntimeError("FasterWhisperBackend is not loaded")
@@ -711,6 +723,7 @@ class FasterWhisperBackend:
                 word_timestamps=False,
                 initial_prompt=initial_prompt,
                 hotwords=hotwords,
+                **decode_kwargs,
             )
             segments = tuple(
                 RawAsrSegment(

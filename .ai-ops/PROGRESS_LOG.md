@@ -1176,3 +1176,57 @@ ext_actor).
 - **Việc vừa làm:** Nghiệm thu `P8-T01` (đọc `P8_T01_REPORT.md` + kiểm chứng độc lập 5 file `pytest` **128/128 PASS** trong 21.75 s gồm 3 live RTX 3050 tests, `ruff` 0 lỗi, `0` zombie `llama-server`, `git status -s` sạch). Kết quả: **`VERDICT: APPROVED`** (**`30 / 31` tasks — `96.8%`**). Multi-turn HY-MT đạt **`0/6` prompt leak**, **`5/6` KV cache hits** (`TTFT p50 47.0 ms`), **`7/7` tên riêng tiếng Thái nguyên vẹn**; Layer 4 chặn sạch `"Silence"` / `"[Silence]"` / `"[Music]"` / `"[BLANK_AUDIO]"` và bảo toàn câu nói thật; Rolling ASR context nối 10 từ cuối hỗ trợ giọng tiếng Anh nói nhanh.
 - **Files đã chạm:** `.ai-ops/reviews/P8_T01_REVIEW.md`, `.ai-ops/TASK_BOARD.md`.
 - **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-006` — Lưu Save Point `savepoint/P8-T01` và giao **task chốt hạ `v1.2` `P8-T02`** (`Deep-Focus` → `milestone/v1.2-subsecond-complete`).
+
+
+### [2026-12-13 22:09] [GEMINI-NEON] [P8-T01] [NEON-SAVEPOINT]
+- **Việc vừa làm:** Tạo Save Point `savepoint/P8-T01` tại commit `fe1ba71` và đồng bộ đầy đủ lên GitHub (`origin/main` + tags: `6b5c152..fe1ba71`).
+- **Save Point Tag:** `savepoint/P8-T01`
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-006` — **`30 / 31` tasks (`96.8%`)**, chỉ còn 1 task chốt hạ `v1.2`!
+
+
+### [2026-12-13 22:10] [GEMINI-NEON] [P8-T02] [NEON-ASSIGN]
+- **Việc vừa làm:** Ban hành Work Order cuối cùng của `v1.2` **`Deep-Focus`** `tasks/P8_T02.md` (`31 / 31` → `milestone/v1.2-subsecond-complete`): (1) Iron Law trong `pipeline_orchestrator.py` **TUYỆT ĐỐI KHÔNG drop clause nối tiếp của câu đã cất tiếng (`dropped_continuation_clauses == 0`)**; (2) `trim_tts_dead_air()` cắt khoảng lặng chết đầu/cuối + nén nghỉ nội bộ dài và dùng **True Linear WSOLA (`1.00x → 1.55x`)** thay cho `length_scale` phi tuyến của Piper; (3) **Dual-Signal Speaking-Rate (WPM) + Queue-Depth Adaptive Speed** chủ động bắt kịp người nói tiếng Anh nhanh; (4) chứng minh thật trên RTX 3050 gồm cả **Fast English `1.25x` monologue** với **`100%` đọc trọn câu** và **`Perceived Audio Lag p50 < 950 ms` (`< 1.0 s`) / `p95 ≤ 1500 ms`** + cập nhật UI `(1.0x–1.55x)`, launcher `v1.2`, và docs.
+- **Files đã chạm:** `.ai-ops/tasks/P8_T02.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-006` — Chuyển quyền thực thi sang `DEEPSEEK` cho `P8-T02` (`Deep-Focus`).
+
+### [2026-12-13 22:50] [DEEPSEEK-V4.1-FLASH] [P8-T02] [CHECKPOINT]
+- **Việc vừa làm:** Triển khai đủ `ADR-006`: (1) Iron Law `0` cắt mệnh đề nối tiếp + `dropped_continuation_clauses`; (2) `trim_tts_dead_air()` + Piper sinh `speed=1.0` rồi nén tuyến tính bằng `time_scale_wsola`; (3) `MAX_SPEED_FACTOR=1.55` + Dual-Signal WPM/queue controller + `estimate_speaking_rate_factor()`; (4) benchmark thêm luồng **Fast English 1.25x** + gates mới; (5) UI `1.0x–1.55x`, launcher `v1.2`, `USER_GUIDE.md`/`README.md`. C# build `0/0`, `dotnet test` **155/155**, `ruff` 0 lỗi, 1-Click Smoke + Stop **PASS (0 zombie)**.
+- **Files đã chạm:** `backend/app/audio/playback.py`, `backend/app/pipeline/tts.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `benchmarks/verify_continuous_realtime.py`, `benchmarks/continuous_realtime_report.json`, `tests/test_{pipeline_tts,audio_playback,pipeline_orchestrator,continuous_realtime,launcher}.py`, `SessionControlPanel.razor`, `start_interpreter.bat`, `stop_interpreter.bat`, `scripts/start_app.ps1`, `USER_GUIDE.md`, `README.md`
+- **Tình trạng so với Plan:** ⚠️ LỆCH PLAN — 8/12 continuous gates PASS (Iron Law `0` drops, `voiced=detected=38/38`, Fast EN `1.25x` PASS, VRAM `2738 MB`, `0` ảo giác/zombie), 4 gate độ trễ FAIL.
+- **Chỉ số nhanh:** Tests: 130/131 (chỉ `test_committed_report_proves_the_continuous_sla` fail) | Peak VRAM: 2.74 GB | ASR p50 543 ms / total TTFA p50 1041 ms | Perceived p50 1069 ms
+
+### [2026-12-13 22:52] [DEEPSEEK-V4.1-FLASH] [P8-T02] [DEVIATION/BLOCKER]
+- **Nguyên nhân gốc (phần cứng, không phải mã nguồn):** Laptop đang chạy **pin** (`root\wmi BatteryStatus: PowerOnline=False, Discharging=True`, pin 47%). NVIDIA đang bị giới hạn công suất **`30 W`** (Default `60 W`, Max `75 W`), GPU chỉ ~`18.7 W` khi tải. ASR đo thực tế `p50 543 ms / p95 1005 ms` (so với `367–389 ms` trên AC ở `P1-T02`), nên trần `< 600 ms` p50 / `< 1000 ms` p95 là **bất khả thi** khi máy chạy pin; breakdown cho thấy `capture 32 + ASR 543 + MT TTFT 51 + TTS TTFA 100 = 726 ms` đã vượt gate trước cả thời gian xếp hàng.
+- **Đề xuất cho Gemini Neon:** Cắm sạc AC (hoặc bật power limit 60 W) rồi chạy lại `D:\BTL\.venv\Scripts\python.exe D:\BTL\benchmarks\verify_continuous_realtime.py`; mã nguồn/gates/benchmark đã sẵn sàng, không cần sửa thêm. Toàn bộ phần còn lại của DoD đã xanh.
+- **Files đã chạm:** `.ai-ops/reports/P8_T02_REPORT.md` (Created), `.ai-ops/PROGRESS_LOG.md` (append-only), `.ai-ops/STATE.json` (`next_actor` only)
+- **Tình trạng so với Plan:** BLOCKER MÔI TRƯỜNG — chuyển `next_actor` sang `NEON`.
+- **Chỉ số nhanh:** Tests: 130/131 | Peak VRAM: 2738.05 MB (≤ 4800) | ASR p50/p95 543/1005 ms | Total TTFA p50/p95 1041/1691 ms | C# 155/155 | Launcher PASS | `0` zombie
+
+
+### [2026-12-14 08:40] [GEMINI-NEON] [P8-T02] [NEON-REPLAN]
+- **Việc vừa làm:** Tiếp nhận báo cáo `BLOCKED` của `P8-T02` Attempt 1 (toàn bộ code `Iron Law` 38/38 câu trọn vẹn, WSOLA `1.55x`, `155/155` xUnit, 1-Click Smoke đã xanh, nhưng trên pin `30 W` GPU khiến riêng ASR `large-v3-turbo` mất `543 / 1005 ms` + `315 ms` queue wait) và yêu cầu mới của người dùng: **AI phải chạy tốt `< 1.0 s` ngay cả khi KHÔNG CẮM SẠC PIN**. Ban hành **`ADR-007-BATTERY-RESILIENT-POWER-AWARE-AI.md`** và phát hành **`P8-T02` Attempt 2** (giữ nguyên 100% code Attempt 1): (1) Win32 `GetSystemPowerStatus` + tắt Windows EcoQoS (giữ TTS/VAD trên Intel P-core khi rút sạc) + `SetThreadExecutionState`; (2) **Dual-Tier Power-Aware ASR** (`AC → large-v3-turbo`, `Battery → faster-whisper-small int8` ~350 MB VRAM, nhanh gấp ~3× trên 30 W!); (3) **Battery Partial-ASR Gating** xóa sạch `+315 ms` va chạm GPU & giảm nửa tiêu thụ pin; (4) `max_new_tokens` / `max_tokens` chặn đuôi p95.
+- **Files đã chạm:** `.ai-ops/ADR/ADR-007-BATTERY-RESILIENT-POWER-AWARE-AI.md`, `.ai-ops/tasks/P8_T02.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN `ADR-007` — Chuyển quyền thực thi sang `DEEPSEEK` cho `P8-T02` Attempt 2 (`Deep-Focus`).
+
+### [2026-12-14 08:42] [DEEPSEEK-V4.1-FLASH] [P8-T02] [START]
+- **Việc vừa làm / Kế hoạch:** Nạp ngữ cảnh Attempt 2 (ADR-007). Kế hoạch: tạo ackend/app/core/power.py (Win32 power status + EcoQoS opt-out + execution state), power_profile setting, dual-tier power-aware ASR (large-v3-turbo AC / aster-whisper-small battery), battery partial-ASR gating, tight token bounds, benchmark power_state + chạy lại 12 gates trên pin.
+- **Files đã chạm:** Chưa chạm (chỉ append log)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — bắt đầu Attempt 2.
+- **Chỉ số nhanh:** PowerOnline=False (đang pin) | GPU RTX 3050 6GB | max_new_tokens được hỗ trợ
+
+### [2026-12-14 08:55] [DEEPSEEK-V4.1-FLASH] [P8-T02] [CHECKPOINT]
+- **Việc vừa làm:** Triển khai xong ADR-007: (1) ackend/app/core/power.py (Win32 GetSystemPowerStatus, EcoQoS opt-out, SetThreadExecutionState); (2) Dual-Tier ASR (AC -> large-v3-turbo, Battery -> faster-whisper-small int8 đã tải về models/asr/faster-whisper-small); (3) Battery partial-ASR gating + acquire/release execution state trong orchestrator; (4) max_new_tokens=96 (có kiểm tra signature) + dynamic MT max_tokens; (5) benchmark ghi power_state; (6) docs battery mode.
+- **Files đã chạm:** ackend/app/core/power.py, ackend/app/core/config.py, ackend/app/main.py, ackend/app/pipeline/asr.py, ackend/app/pipeline/mt_client.py, ackend/app/orchestrator/pipeline_orchestrator.py, enchmarks/verify_continuous_realtime.py, enchmarks/continuous_realtime_report.json, 	ests/test_power_profile.py, 	ests/test_continuous_realtime.py, USER_GUIDE.md, README.md`n- **Tình trạng so với Plan:** ĐÚNG PLAN — chạy thật trên pin 30 W đạt 12/12 gates (ll_passed = True).
+- **Chỉ số nhanh:** Tests: 146/146 pytest + 155/155 xUnit | Peak VRAM: 1.94 GB | Processing p50 574.03 / p95 643.81 ms | Perceived p50 593.41 / p95 1316.91 ms
+
+### [2026-12-14 08:56] [DEEPSEEK-V4.1-FLASH] [P8-T02] [SUBMIT]
+- **Việc vừa làm:** Nộp báo cáo Attempt 2 (.ai-ops/reports/P8_T02_REPORT.md) với bằng chứng pin thật: ll_passed=True, 0 continuation drops, 0 ảo giác, 0 zombie, VRAM 1938 MB, chuyển cờ sang NEON.`n- **Files đã chạm:** .ai-ops/reports/P8_T02_REPORT.md (Updated), .ai-ops/PROGRESS_LOG.md (append-only), .ai-ops/STATE.json (
+ext_actor only)
+- **Tình trạng so với Plan:** ĐÚNG PLAN — sẵn sàng review.
+- **Chỉ số nhanh:** Tests: 146/146 pytest + 155/155 xUnit | Peak VRAM: 1938.05 MB | Processing p50 574.03 / p95 643.81 ms | Perceived p50 593.41 / p95 1316.91 ms
+
+
+### [2026-12-14 09:05] [GEMINI-NEON] [P8-T02] [NEON-AUDIT]
+- **Việc vừa làm:** Nghiệm thu `P8-T02` Attempt 2 (`ADR-006` + `ADR-007` Battery-Resilient Sub-Second Complete-Sentence Realtime): kiểm chứng độc lập `pytest` 7 file **146/146 PASS** (`26.69 s`), `ruff` 0 lỗi, `dotnet build -warnaserror` 0/0, `dotnet test` **155/155 PASS**, live `start_interpreter.bat -SmokeTest -SkipBuild` + `stop_interpreter.bat -Silent` PASS trên pin (tự chọn `faster-whisper-small:int8`, `0` zombie), và `continuous_realtime_report.json` đạt **12/12 gates PASS NGAY TRÊN PIN 30 W** (`34/34` trọn câu, `0` cắt giữa câu, TTFA `574/644 ms`, Perceived Lag `593/1317 ms`, Fast EN `1.25x` `609 ms`, VRAM `1938 MB`). Kết quả: **`VERDICT: APPROVED`** — **HOÀN TẤT 100% PHASE 8 (`31 / 31` tasks — `milestone/v1.2-subsecond-complete`)**!
+- **Files đã chạm:** `.ai-ops/reviews/P8_T02_REVIEW.md`, `.ai-ops/TASK_BOARD.md`, `.ai-ops/MEMORY.md`, `.ai-ops/RESUME_CONTEXT.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** HOÀN TẤT 100% — Tạo Save Point `savepoint/P8-T02` kèm thẻ phát hành **`milestone/v1.2-subsecond-complete`** và đồng bộ lên GitHub.

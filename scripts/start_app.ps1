@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    1-Click launcher cho "Phien Dich Tai Nghe Realtime" v1.1-realtime (localhost).
+    1-Click launcher cho "Phien Dich Tai Nghe Realtime" v1.2-subsecond-complete (localhost).
 
 .DESCRIPTION
     Khoi dong day du he thong 2 tang tren 1 may Windows 11:
@@ -316,7 +316,7 @@ function Stop-ProcessTree {
 # --------------------------------------------------------------------------------------
 Write-Host ""
 Write-Host "==============================================================" -ForegroundColor DarkCyan
-Write-Host "  PHIEN DICH TAI NGHE REALTIME - v1.1 (Localhost)" -ForegroundColor White
+Write-Host "  PHIEN DICH TAI NGHE REALTIME - v1.2 (Localhost)" -ForegroundColor White
 Write-Host "==============================================================" -ForegroundColor DarkCyan
 Write-Step "Buoc 1/4: Kiem tra moi truong (Python 3.12, 4 engine, .NET 8.0)"
 

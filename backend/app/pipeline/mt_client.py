@@ -62,6 +62,11 @@ _HY_PROMPT_EN: Final[str] = (
 _HY_PROMPT_ZH: Final[str] = "将以下文本翻译为{target}，注意只需要输出翻译后的结果，不要额外解释："
 _MAX_ERROR_DETAIL_CHARS: Final[int] = 300
 _DONE_MARKER: Final[str] = "[DONE]"
+#: ``ADR-007`` dynamic decode bounds: enough head-room for any clause, never a runaway tail.
+MIN_DYNAMIC_MAX_TOKENS: Final[int] = 64
+MAX_DYNAMIC_MAX_TOKENS: Final[int] = 192
+_WORDS_TO_TOKENS: Final[int] = 5
+_CJK_CHARS_TO_TOKENS: Final[int] = 2
 #: Native multi-turn history stays tiny so ``HY-MT1.5`` prefill never slows down.
 _MAX_CONTEXT_TURNS: Final[int] = 2
 _MAX_CONTEXT_CHARS: Final[int] = 320
@@ -270,6 +275,37 @@ def _resolve_target(target_lang: LanguageCode | str) -> str:
     return value
 
 
+def _is_cjk_char(char: str) -> bool:
+    """True for Han/Kana/Hangul code points, so ZH sources use the char-based bound."""
+    code = ord(char)
+    return (
+        0x3400 <= code <= 0x4DBF
+        or 0x4E00 <= code <= 0x9FFF
+        or 0xF900 <= code <= 0xFAFF
+        or 0x3040 <= code <= 0x30FF
+        or 0xAC00 <= code <= 0xD7AF
+    )
+
+
+def resolve_max_tokens(source_text: str) -> int:
+    """Bound one translation turn's decode length from its source text (``ADR-007``).
+
+    Latin-script VI/EN sources need roughly five tokens per word and Chinese
+    needs roughly two tokens per character, so the estimate is clamped to
+    ``[64, 192]``: short clauses always have head-room, while a degenerate
+    repetition loop can no longer keep the 30 W GPU busy for seconds.
+    """
+    text = source_text.strip()
+    if not text:
+        return MIN_DYNAMIC_MAX_TOKENS
+    cjk_chars = sum(1 for char in text if _is_cjk_char(char))
+    if cjk_chars * 2 >= len(text):
+        estimate = len(text) * _CJK_CHARS_TO_TOKENS
+    else:
+        estimate = len(text.split()) * _WORDS_TO_TOKENS
+    return min(MAX_DYNAMIC_MAX_TOKENS, max(MIN_DYNAMIC_MAX_TOKENS, estimate))
+
+
 def _parse_context_block(context_block: str) -> list[tuple[str, str]]:
     """Convert legacy ``[src] ... => [tr] ...`` lines into speaker turns."""
     pairs: list[tuple[str, str]] = []
@@ -377,6 +413,7 @@ class LlamaMtClient:
         timeout_s: float = 30.0,
         http_client: httpx.AsyncClient | None = None,
         server_manager: LlamaServerManager | None = None,
+        dynamic_max_tokens: bool = False,
     ) -> None:
         if not base_url.strip():
             raise ValueError("base_url must not be empty")
@@ -389,6 +426,7 @@ class LlamaMtClient:
         self._base_url = base_url.rstrip("/")
         self._temperature = temperature
         self._max_tokens = max_tokens
+        self._dynamic_max_tokens = bool(dynamic_max_tokens)
         self._timeout_s = timeout_s
         self._http_client = http_client
         self._owns_http_client = http_client is None
@@ -406,12 +444,17 @@ class LlamaMtClient:
         """Root HTTP URL of the MT server, without a trailing slash."""
         return self._base_url
 
-    def _build_payload(self, messages: list[dict[str, str]]) -> dict[str, Any]:
+    def _build_payload(
+        self, messages: list[dict[str, str]], *, source_text: str | None = None
+    ) -> dict[str, Any]:
+        max_tokens = self._max_tokens
+        if self._dynamic_max_tokens and source_text is not None:
+            max_tokens = resolve_max_tokens(source_text)
         return {
             "messages": messages,
             "stream": True,
             "temperature": self._temperature,
-            "max_tokens": self._max_tokens,
+            "max_tokens": max_tokens,
             "cache_prompt": True,
         }
 
@@ -449,7 +492,7 @@ class LlamaMtClient:
             context_turns=context_turns,
             glossary_block=glossary_block,
         )
-        payload = self._build_payload(messages)
+        payload = self._build_payload(messages, source_text=source_text)
         started = time.perf_counter()
         self._requests_started += 1
         state = _StreamState()

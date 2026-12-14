@@ -201,36 +201,53 @@ def _drive(stream: _FakeOutputStream, blocks: int, frames: int) -> list[np.ndarr
 
 def test_adaptive_speed_target_regions_and_validation() -> None:
     controller = AdaptiveSpeedController()
-    assert MAX_SPEED_FACTOR == 1.35
+    assert MAX_SPEED_FACTOR == 1.55
 
     assert controller.compute_target_speed(0.0) == pytest.approx(1.0)
-    assert controller.compute_target_speed(0.34) == pytest.approx(1.0)
-    assert controller.compute_target_speed(0.35) == pytest.approx(1.0)
-    assert controller.compute_target_speed(0.675) == pytest.approx(1.075)
-    assert controller.compute_target_speed(1.0) == pytest.approx(1.15)
-    assert controller.compute_target_speed(1.5) == pytest.approx(1.215)
-    assert controller.compute_target_speed(2.0) == pytest.approx(MAX_SPEED_FACTOR)
+    assert controller.compute_target_speed(0.24) == pytest.approx(1.0)
+    assert controller.compute_target_speed(0.25) == pytest.approx(1.0)
+    assert controller.compute_target_speed(0.525) == pytest.approx(1.11)
+    assert controller.compute_target_speed(0.80) == pytest.approx(1.22)
+    assert controller.compute_target_speed(1.15) == pytest.approx(1.31)
+    assert controller.compute_target_speed(1.5) == pytest.approx(MAX_SPEED_FACTOR)
     assert controller.compute_target_speed(30.0) == pytest.approx(MAX_SPEED_FACTOR)
     # Pure function: reading the target never moves the machine.
     assert controller.current_speed == pytest.approx(1.0)
 
+    # Speaking-rate floor: fast source speech lifts the tempo with an empty queue.
+    assert controller.compute_target_speed(
+        0.0, source_rate_factor=1.4
+    ) == pytest.approx(1.4)
+    assert controller.compute_target_speed(
+        0.0, source_rate_factor=9.0
+    ) == pytest.approx(MAX_SPEED_FACTOR)
+    with pytest.raises(ValueError, match="finite"):
+        controller.compute_target_speed(0.0, source_rate_factor=float("nan"))
+
     with pytest.raises(ValueError, match="min_speed"):
         AdaptiveSpeedController(min_speed=1.3, max_speed=1.2)
     with pytest.raises(ValueError, match="min_speed"):
-        AdaptiveSpeedController(max_speed=1.5)
+        AdaptiveSpeedController(max_speed=1.6)
     with pytest.raises(ValueError, match="smoothing_alpha"):
         AdaptiveSpeedController(smoothing_alpha=0.0)
 
 
 def test_adaptive_speed_ema_smoothing_disable_and_reset() -> None:
-    controller = AdaptiveSpeedController(smoothing_alpha=0.35)
+    controller = AdaptiveSpeedController(smoothing_alpha=0.40)
 
     speeds = [controller.update(backlog) for backlog in (0.5, 1.2, 1.6, 2.4, 3.5)]
-    assert 1.0 < speeds[0] < 1.05
+    assert 1.0 < speeds[0] < 1.15
     assert all(earlier < later for earlier, later in zip(speeds, speeds[1:], strict=False))
-    assert all(step <= 0.1 for step in np.diff(speeds))
-    assert speeds[-1] < MAX_SPEED_FACTOR
+    assert all(step <= 0.30 for step in np.diff(speeds))
+    assert speeds[-1] <= MAX_SPEED_FACTOR
     assert controller.update(3.5) <= MAX_SPEED_FACTOR
+
+    # Upswings are faster than downswings (0.40 * 1.5 up vs 0.40 down).
+    proactive = AdaptiveSpeedController()
+    up = proactive.update(0.0, source_rate_factor=1.5)
+    assert up == pytest.approx(1.30)
+    down = proactive.update(0.0, source_rate_factor=1.0)
+    assert down == pytest.approx(1.18)
 
     controller.set_enabled(False)
     assert controller.update(5.0) == pytest.approx(1.0)
@@ -246,7 +263,20 @@ def test_adaptive_speed_ema_smoothing_disable_and_reset() -> None:
     assert controller.update(0.0) == pytest.approx(1.0)
 
 
+
 # --------------------------------------------------------------------- WSOLA
+
+
+def test_wsola_preserves_pitch_at_155x_linear_compression() -> None:
+    sample_rate = 44100
+    tone = _tone(sample_rate, 1.0)
+    stretched = time_scale_wsola(tone, sample_rate, 1.55)
+
+    assert stretched.dtype == np.float32
+    assert stretched.size / tone.size == pytest.approx(1.0 / 1.55, rel=0.03)
+    assert _dominant_frequency(stretched, sample_rate) == pytest.approx(440.0, abs=1.5)
+    assert np.all(np.isfinite(stretched))
+    assert float(np.max(np.abs(stretched))) <= 1.0
 
 
 def test_wsola_preserves_pitch_while_shortening_440hz_tone() -> None:
@@ -264,6 +294,24 @@ def test_wsola_preserves_pitch_while_shortening_440hz_tone() -> None:
     assert float(np.max(np.abs(stretched))) <= 1.0
     assert float(np.max(np.abs(stretched))) > 0.4
     assert elapsed_ms < 250.0
+
+
+def test_engine_source_rate_factor_lifts_speed_floor_and_resets() -> None:
+    engine = _engine(_StreamFactory())
+    engine.start()
+
+    assert engine.source_rate_factor == pytest.approx(1.0)
+    engine.set_source_rate_factor(1.4)
+    assert engine.source_rate_factor == pytest.approx(1.4)
+    assert engine.recommended_tts_speed() > 1.1
+
+    engine.set_source_rate_factor(9.0)
+    assert engine.source_rate_factor == pytest.approx(MAX_SPEED_FACTOR)
+    with pytest.raises(ValueError, match="finite"):
+        engine.set_source_rate_factor(float("nan"))
+
+    engine.stop()
+    assert engine.source_rate_factor == pytest.approx(1.0)
 
 
 def test_wsola_identity_short_and_invalid_inputs() -> None:

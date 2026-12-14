@@ -47,6 +47,7 @@ from app.orchestrator.pipeline_orchestrator import (  # noqa: E402
     _SENTINEL,
     _AsrPriorityInbox,
     _TtsClauseTask,
+    estimate_speaking_rate_factor,
 )
 from app.pipeline.asr import AsrTranscriptEvent  # noqa: E402
 from app.pipeline.context import ClauseChunk  # noqa: E402
@@ -362,6 +363,8 @@ class FakePlayback:
         self.max_queue_seconds: float | None = None
         self.queued: float = 0.0
         self.stop_error: Exception | None = None
+        self.source_rate_factor: float = 1.0
+        self.source_rate_factors: list[float] = []
 
     def start(self) -> None:
         self.started = True
@@ -378,6 +381,11 @@ class FakePlayback:
 
     def set_adaptive_speed(self, enabled: bool) -> None:
         self.adaptive_speed = enabled
+
+    def set_source_rate_factor(self, factor: float) -> None:
+        self.source_rate_factor = factor
+        self.source_rate_factors.append(factor)
+
 
     def set_max_queue_seconds(self, seconds: float) -> None:
         self.max_queue_seconds = seconds
@@ -953,7 +961,7 @@ def _clause_task(
     )
 
 
-async def test_tts_stale_clause_shedding_skips_overdue_ultra_fast_work() -> None:
+async def test_tts_unstarted_first_clause_is_skipped_only_after_five_seconds() -> None:
     vad = FakeVad()
     asr = FakeAsrWorker(_echo_final())
     mt = FakeMtClient(lambda text, target: None)
@@ -971,12 +979,14 @@ async def test_tts_stale_clause_shedding_skips_overdue_ultra_fast_work() -> None
         await _wait_until(lambda: len(tts.calls) == 1)
         await asyncio.sleep(0.05)
         assert [text for text, _lang, _speed in tts.calls] == ["fresh clause"]
-        assert orchestrator.stats().dropped_tts_clauses == 1
+        stats = orchestrator.stats()
+        assert stats.dropped_tts_clauses == 1
+        assert stats.dropped_continuation_clauses == 0
     finally:
         await orchestrator.stop_session()
 
 
-async def test_tts_deadline_shedding_skips_overdue_utterance_tail_and_whole_utterance() -> None:
+async def test_tts_iron_law_never_drops_a_started_sentence_continuation() -> None:
     vad = FakeVad()
     asr = FakeAsrWorker(_echo_final())
     mt = FakeMtClient(lambda text, target: None)
@@ -987,30 +997,40 @@ async def test_tts_deadline_shedding_skips_overdue_utterance_tail_and_whole_utte
     try:
         assert harness.playback is not None
         now = time.perf_counter()
+        queue = orchestrator._tts_queue
+        assert queue is not None
 
-        # A deep speaker backend pushes a fresh first clause past the budget: the
-        # whole utterance is skipped, including any tail clause that arrives later.
-        harness.playback.queued = 2.0
-        first = _clause_task("first clause", commit_timestamp_s=now, utterance_id="utt-7")
-        assert orchestrator._is_stale_tts_clause(first, has_newer=False) is True
-        harness.playback.queued = 0.0
-        tail = _clause_task(
-            "tail clause", commit_timestamp_s=now, is_first=False, utterance_id="utt-7"
+        # A non-first clause is never stale, even for an utterance that never started.
+        orphan_tail = _clause_task(
+            "orphan tail", commit_timestamp_s=now - 10.0, is_first=False, utterance_id="utt-9"
         )
-        assert orchestrator._is_stale_tts_clause(tail, has_newer=False) is True
+        assert orchestrator._is_stale_tts_clause(orphan_tail, has_newer=True) is False
 
-        # A healthy queue keeps another utterance's continuation on schedule.
-        other = _clause_task(
-            "other clause", commit_timestamp_s=now, is_first=False, utterance_id="utt-8"
+        # Speak Clause 0 of utt-7, which locks the sentence in.
+        queue.put_nowait(_clause_task("first clause", commit_timestamp_s=now, utterance_id="utt-7"))
+        await _wait_until(lambda: "utt-7" in orchestrator._started_tts_utterances)
+        assert [text for text, _lang, _speed in tts.calls] == ["first clause"]
+
+        # Deep speaker backlog + a very old continuation: it must still be voiced.
+        harness.playback.queued = 3.0
+        queue.put_nowait(
+            _clause_task(
+                "tail clause",
+                commit_timestamp_s=time.perf_counter() - 10.0,
+                is_first=False,
+                utterance_id="utt-7",
+            )
         )
-        assert orchestrator._is_stale_tts_clause(other, has_newer=False) is False
-        harness.playback.queued = 2.0
-        assert orchestrator._is_stale_tts_clause(other, has_newer=False) is True
+        await _wait_until(lambda: len(tts.calls) == 2)
+        assert [text for text, _lang, _speed in tts.calls] == ["first clause", "tail clause"]
+        stats = orchestrator.stats()
+        assert stats.dropped_continuation_clauses == 0
+        assert stats.dropped_tts_clauses == 0
     finally:
         await orchestrator.stop_session()
 
 
-async def test_tts_stale_clause_shedding_never_runs_in_balanced() -> None:
+async def test_tts_balanced_mode_never_drops_even_unstarted_clauses() -> None:
     vad = FakeVad()
     asr = FakeAsrWorker(_echo_final())
     mt = FakeMtClient(lambda text, target: None)
@@ -1027,6 +1047,42 @@ async def test_tts_stale_clause_shedding_never_runs_in_balanced() -> None:
         await _wait_until(lambda: len(tts.calls) == 1)
         assert [text for text, _lang, _speed in tts.calls] == ["stale clause"]
         assert orchestrator.stats().dropped_tts_clauses == 0
+    finally:
+        await orchestrator.stop_session()
+
+
+def test_estimate_speaking_rate_factor_tracks_wpm_and_cps() -> None:
+    assert estimate_speaking_rate_factor("", 1_000.0, EN) == 1.0
+    assert estimate_speaking_rate_factor("hello there", 200.0, EN) == 1.0
+    assert estimate_speaking_rate_factor("one two", 1_000.0, EN) == 1.0
+    three_wps = "one two three"
+    assert estimate_speaking_rate_factor(three_wps, 1_000.0, EN) == pytest.approx(1.045)
+    four_wps = " ".join(["word"] * 4)
+    assert estimate_speaking_rate_factor(four_wps, 1_000.0, VI) == pytest.approx(1.26)
+    six_wps = " ".join(["word"] * 6)
+    assert estimate_speaking_rate_factor(six_wps, 1_000.0, AUTO) == 1.48
+    assert estimate_speaking_rate_factor("你好", 1_000.0, ZH) == 1.0
+    assert estimate_speaking_rate_factor("我们今天讨论新的服务架构", 1_000.0, ZH) == 1.48
+
+
+async def test_fast_speech_raises_the_playback_speed_floor() -> None:
+    vad = FakeVad([_final(1)])
+    asr = FakeAsrWorker(
+        lambda segment: _asr_event(
+            segment.segment_id,
+            "one two three four five six",
+            is_final=True,
+        )
+    )
+    mt = FakeMtClient(_clause_script())
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts, frames=[_frame()])
+
+    await orchestrator.start_session(_config())
+    try:
+        await _wait_until(lambda: bool(harness.playback and harness.playback.source_rate_factors))
+        assert harness.playback is not None
+        assert harness.playback.source_rate_factors[-1] == pytest.approx(1.48)
     finally:
         await orchestrator.stop_session()
 

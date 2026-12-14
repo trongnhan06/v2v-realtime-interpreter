@@ -1,4 +1,4 @@
-# Phiên Dịch Tai Nghe Realtime — Personal Meeting Interpreter `v1.1-realtime`
+# Phiên Dịch Tai Nghe Realtime — Personal Meeting Interpreter `v1.2-subsecond-complete`
 
 Web App **localhost** dịch **song hướng Voice-to-Voice** giữa **Tiếng Việt ↔ Tiếng Anh ↔ Tiếng Trung** (đủ 6 chiều), chạy độc lập cạnh **Zoom / Microsoft Teams / Google Meet** hoặc dùng trong họp trực tiếp, với **Processing TTFA < 1 giây**, **100% mô hình Open-Source chạy nội bộ** (không cloud, không fine-tuning), tối ưu cho **NVIDIA RTX 3050 6GB + Intel Core i7-13620H**.
 
@@ -10,7 +10,9 @@ Web App **localhost** dịch **song hướng Voice-to-Voice** giữa **Tiếng V
 - **3 nguồn âm thanh sạch:** WASAPI Per-Process Loopback (Zoom/Teams/Zalo), Browser Tab Capture (Meet/YouTube), Micro vật lý.
 - **3 chế độ thu / 6 chiều dịch:** `VI↔EN`, `VI↔ZH`, `EN↔ZH` chuyển hướng nóng giữa phiên.
 - **Đầu ra theo hệ thống Windows:** `OutputDeviceId = null` → tự chuyển theo loa mặc định mới trong **`72.75–85.27 ms`** khi cắm/rút tai nghe hoặc đổi Bluetooth (`P7-T02`), vẫn cho phép ghim cố định 1 thiết bị.
-- **Âm thanh thông minh:** Auto-Ducking tự giảm âm ứng dụng họp (luôn khôi phục âm lượng gốc) + Adaptive TTS Speed `1.0x → 1.35x`.
+- **Âm thanh thông minh:** Auto-Ducking tự giảm âm ứng dụng họp (luôn khôi phục âm lượng gốc) + Adaptive TTS Speed `1.0x → 1.55x` (WSOLA giữ cao độ, điều khiển bởi cả WPM người nói và độ sâu hàng đợi).
+- **v1.2 — Đọc trọn câu (Iron Law `ADR-006`):** khi một câu đã bắt đầu phát, **mọi mệnh đề nối tiếp đều được đọc hết** (`0` continuation drops), kèm cắt khoảng lặng chết của TTS và nén tuyến tính `time_scale_wsola` để bám kịp người nói nhanh `1.25x`.
+- **v1.2 — Chế độ Thông minh Dùng Pin (`ADR-007`):** tự phát hiện sạc/pin; khi dùng pin tự chuyển ASR sang `faster-whisper-small` (`int8`, nhẹ hơn ~3.3x), tạm bỏ phụ đề tạm trên GPU để bản dịch cuối không phải chờ, tắt Windows EcoQoS để TTS/VAD chạy trên P-core và giữ máy không ngủ sâu — vẫn đạt **`< 1.0 s`** ngay khi không cắm sạc.
 - **Chất lượng hội nghị:** Hallucination Shield 4 lớp (0 ảo giác trên clip im lặng), 3-sentence Sliding Context, **Live Glossary** áp dụng tức thì cho ASR + MT, ô ghim nhanh **Tên riêng cần giữ nguyên** (`Name → Name`).
 - **Barge-in:** ngắt bản dịch đang đọc bằng 1 nút.
 - **Xuất biên bản:** `.TXT` / `.MD` / `.SRT` (UTF-8, luôn xuôi thời gian).
@@ -56,6 +58,10 @@ Chi tiết quyết định kiến trúc: `.ai-ops/ADR/ADR-002` (stack) và `ADR-
 | VRAM drift sau soak mật độ cao | `+4.0 MB` | — |
 | **TTFA Siêu nhanh** (6 chiều, E2E `P6-T01`) | **p50 592 ms / p95 675 ms** | < 850 / < 1000 ms |
 | **TTFA soak** (36 lượt / 6 chiều, `P6-T02`) | **p50 583 ms / p95 611 ms** | < 850 / < 1000 ms |
+| **Đọc trọn câu** (`v1.2`, `P8-T02`) | **0 continuation drops / voiced = detected** | 100% câu |
+| **Tốc độ đọc** (`v1.2`) | **1.0x → 1.55x** (WSOLA giữ cao độ) | 440 Hz ± 1.5 Hz |
+| **Chế độ pin 30 W** (`v1.2`, `ADR-007`) | **Processing p50 574.0 / p95 643.8 ms**, Perceived p50 593.4 / p95 1316.9 ms, VRAM **1938 MB** | `p50 < 600 / p95 < 1000 ms` |
+| **Latency `v1.2`** | `benchmarks/continuous_realtime_report.json` (EN + Fast EN 1.25x + VI) | `p50 < 950 ms` |
 | **Độ trễ cảm nhận liên tục** (`P7-T01`) | **p50 589.1 ms / p95 1401.4 ms** | — |
 | **Hot-swap loa mặc định Windows** (`P7-T02`) | **72.75–85.27 ms** (FIFO nguyên vẹn) | < 85 ms (mục tiêu) |
 | Hallucination stress (im lặng / HVAC / gõ phím) | **0 ảo giác** | 0 |
@@ -157,4 +163,4 @@ Biến môi trường hữu ích:
 
 ## 7. Trạng thái dự án
 
-`v1.1-realtime` — **29/29 tasks** (Phase 7 hoàn tất: Continuous Perceived Audio Lag `P7-T01`, Dynamic Windows Default Audio Hot-Swap + 3-Layer Proper-Noun Shield `P7-T02`, UI/Launcher chốt hạ `P7-T03`). Quy trình điều phối & biên bản kiểm duyệt nằm trong `.ai-ops/` (`STATE.json`, `PROGRESS_LOG.md`, `reports/`, `reviews/`).
+`v1.2-subsecond-complete` — Phase 8 (`ADR-006`): Native Multi-Turn HY-MT + Non-Speech Shield + Rolling ASR Context (`P8-T01`), Iron Law đọc trọn 100% câu + TTS Dead-Air Trimming + True Linear WSOLA `1.0x → 1.55x` + Dual-Signal Speaking-Rate Controller (`P8-T02`). Báo cáo kiểm chứng: `benchmarks/continuous_realtime_report.json`. Quy trình điều phối & biên bản kiểm duyệt nằm trong `.ai-ops/` (`STATE.json`, `PROGRESS_LOG.md`, `reports/`, `reviews/`).

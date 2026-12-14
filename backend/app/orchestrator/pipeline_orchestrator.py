@@ -44,6 +44,10 @@ from app.audio.capture import create_capture_source
 from app.audio.ducking import AutoDuckingController, DuckingStats
 from app.audio.playback import HeadphoneOutputEngine
 from app.audio.ring_buffer import AudioRingBuffer
+from app.core.power import (
+    acquire_meeting_execution_state,
+    release_meeting_execution_state,
+)
 from app.core.schemas import (
     AudioSourceMode,
     GlossaryEntryDto,
@@ -89,8 +93,47 @@ def _language_value(language: LanguageCode | str) -> str:
     return value.strip().lower()
 _PLAYBACK_QUEUE_ULTRA_FAST_S: Final[float] = 3.5
 _PLAYBACK_QUEUE_BALANCED_S: Final[float] = 6.0
-_TTS_STALE_CLAUSE_SECONDS: Final[float] = 3.5
-_TTS_LATENCY_BUDGET_SECONDS: Final[float] = 1.6
+_UNSTARTED_CLAUSE_DROP_SECONDS: Final[float] = 5.0
+_CJK_CHAR_RE: Final[re.Pattern[str]] = re.compile(
+    r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]"
+)
+
+
+def estimate_speaking_rate_factor(
+    text: str,
+    duration_ms: float,
+    source_lang: LanguageCode,
+) -> float:
+    """Map the source speaker's measured pace onto a TTS tempo floor (``ADR-006``).
+
+    English/Vietnamese use words per second (fast native speech is ``> 4.6 wps``
+    i.e. ``~275+ WPM``); Chinese uses CJK characters per second. The result never
+    exceeds ``1.48x`` so the voice stays intelligible, and short/empty segments
+    keep the neutral ``1.0x``.
+    """
+    normalized = " ".join(text.split())
+    duration_s = float(duration_ms) / 1000.0
+    if not normalized or duration_s <= 0.0 or duration_ms < 250.0:
+        return 1.0
+    if _language_value(source_lang) == "zh":
+        count = len(_CJK_CHAR_RE.findall(normalized))
+        if count == 0:
+            return 1.0
+        characters_per_second = count / duration_s
+        if characters_per_second <= 4.5:
+            return 1.0
+        if characters_per_second <= 7.5:
+            return 1.0 + 0.42 * (characters_per_second - 4.5) / 3.0
+        return 1.48
+    words_per_second = len(normalized.split()) / duration_s
+    if words_per_second <= 2.8:
+        return 1.0
+    if words_per_second <= 3.6:
+        return 1.0 + 0.18 * (words_per_second - 2.8) / 0.8
+    if words_per_second <= 4.6:
+        return 1.18 + 0.20 * (words_per_second - 3.6) / 1.0
+    return 1.48
+
 
 
 def _default_capture_factory(
@@ -202,6 +245,7 @@ class OrchestratorStats:
     cancellations: int
     errors: int
     last_total_ttfa_ms: float
+    dropped_continuation_clauses: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -335,6 +379,7 @@ class PipelineOrchestrator:
         mt_queue_maxsize: int = 4,
         tts_queue_maxsize: int = 8,
         subscriber_queue_maxsize: int = 64,
+        skip_partial_asr: bool = False,
     ) -> None:
         for name, value in (
             ("asr_queue_maxsize", asr_queue_maxsize),
@@ -362,6 +407,9 @@ class PipelineOrchestrator:
         self._mt_queue_maxsize = mt_queue_maxsize
         self._tts_queue_maxsize = tts_queue_maxsize
         self._subscriber_queue_maxsize = subscriber_queue_maxsize
+        #: ``ADR-007`` battery tier: GPU ``partial`` decodes are skipped so the
+        #: next ``FinalAsr`` always finds the GPU idle (zero queue wait).
+        self._skip_partial_asr = bool(skip_partial_asr)
 
         self._state: SessionState = SessionState.IDLE
         self._config: SessionConfigDto = _idle_config()
@@ -395,7 +443,9 @@ class PipelineOrchestrator:
         self._dropped_mt_utterances = 0
         self._dropped_subscriber_events = 0
         self._dropped_tts_clauses = 0
+        self._dropped_continuation_clauses = 0
         self._skipped_utterances: set[str] = set()
+        self._started_tts_utterances: set[str] = set()
         self._cancellations = 0
         self._errors = 0
         self._last_total_ttfa_ms = 0.0
@@ -418,6 +468,9 @@ class PipelineOrchestrator:
         self._asr_queue = _AsrPriorityInbox(self._asr_queue_maxsize)
         self._mt_queue = asyncio.Queue(maxsize=self._mt_queue_maxsize)
         self._tts_queue = asyncio.Queue(maxsize=self._tts_queue_maxsize)
+
+        if not acquire_meeting_execution_state():
+            _LOGGER.debug("Meeting execution state not acquired (non-Windows or unsupported)")
 
         try:
             self._vad.reset()
@@ -691,7 +744,13 @@ class PipelineOrchestrator:
             cancellations=self._cancellations,
             errors=self._errors,
             last_total_ttfa_ms=self._last_total_ttfa_ms,
+            dropped_continuation_clauses=self._dropped_continuation_clauses,
         )
+
+    @property
+    def skip_partial_asr(self) -> bool:
+        """Whether GPU ``partial`` decodes are gated off (``ADR-007`` battery tier)."""
+        return self._skip_partial_asr
 
     # ------------------------------------------------------------------ stage 1: VAD
 
@@ -714,6 +773,9 @@ class PipelineOrchestrator:
 
     def _enqueue_asr(self, segment: VadSpeechSegment) -> None:
         """Feed the priority inbox: finals always win, partials coalesce to one slot."""
+        if self._skip_partial_asr and not segment.is_final:
+            self._dropped_partials += 1
+            return
         inbox = self._asr_queue
         if inbox is None:
             return
@@ -755,7 +817,9 @@ class PipelineOrchestrator:
                     is_final=True,
                 )
                 self._set_asr_recent_context(event.text)
+                self._update_source_speaking_rate(event, segment)
                 self._enqueue_mt(event)
+
             else:
                 self._partials_emitted += 1
                 self._emit(
@@ -956,13 +1020,17 @@ class PipelineOrchestrator:
             if playback is None:
                 continue
             if self._is_stale_tts_clause(item, has_newer=not queue.empty()):
-                self._dropped_tts_clauses += 1
+                if item.clause.is_first:
+                    self._dropped_tts_clauses += 1
+                else:
+                    self._dropped_continuation_clauses += 1
                 _LOGGER.debug(
-                    "Shedding stale TTS clause of %s (%.0f ms old)",
+                    "Shedding stale unstarted TTS clause of %s (%.0f ms old)",
                     item.utterance_id,
                     (time.perf_counter() - item.commit_timestamp_s) * 1000.0,
                 )
                 continue
+
             try:
                 speed = playback.recommended_tts_speed()
                 result = await asyncio.to_thread(
@@ -978,6 +1046,8 @@ class PipelineOrchestrator:
                     already_speed_adjusted=result.already_speed_adjusted,
                 )
                 self._clauses_synthesized += 1
+                if item.clause.is_first:
+                    self._started_tts_utterances.add(item.utterance_id)
                 latency: LatencyBreakdownDto | None = None
                 if item.clause.is_first:
                     total_ttfa_ms = (first_audio_s - item.commit_timestamp_s) * 1000.0
@@ -1011,34 +1081,30 @@ class PipelineOrchestrator:
     # ------------------------------------------------------------------ helpers
 
     def _is_stale_tts_clause(self, item: _TtsClauseTask, *, has_newer: bool) -> bool:
-        """Decide whether a clause is too late to be worth speaking at all.
+        """Iron Law (``ADR-006``): a sentence that started speaking is always finished.
 
-        Two ``ADR-005`` rules run only in ``ULTRA_FAST`` (``BALANCED`` always keeps
-        the full sentence order):
+        Earlier ``ADR-005`` deadline shedding dropped *continuation* clauses when
+        the listener was behind, so the user heard half a sentence and then a jump
+        to the next one. Now:
 
-        1. A clause older than ``3.5 s`` with newer work waiting is pure backlog.
-        2. A clause whose ``commit age + speaker backlog`` already exceeds the
-           ``1.6 s`` perceived-latency budget is dropped; the listener is behind,
-           so voicing it would only grow the queue further. Once any clause of an
-           utterance is dropped, the rest of that utterance is dropped too, so the
-           listener hears whole translated phrases in order instead of the tail of
-           a sentence whose beginning was already skipped.
+        1. A clause whose utterance already voiced Clause 0, or any non-first
+           clause at all, is never stale -- it must be spoken so the sentence is
+           read ``100%`` complete.
+        2. Only an **unstarted** first clause may be skipped, and only in
+           ``ULTRA_FAST`` when newer work is waiting and the clause is older than
+           ``5.0 s`` (extreme congestion: that whole sentence is stale).
         """
         if item.utterance_id in self._skipped_utterances:
             return True
+        if not item.clause.is_first or item.utterance_id in self._started_tts_utterances:
+            return False
         if self._config.speed_mode is not SpeedMode.ULTRA_FAST:
             return False
         age_s = time.perf_counter() - item.commit_timestamp_s
-        if has_newer and age_s > _TTS_STALE_CLAUSE_SECONDS:
+        if has_newer and age_s > _UNSTARTED_CLAUSE_DROP_SECONDS:
             self._skipped_utterances.add(item.utterance_id)
             return True
-        playback = self._playback
-        if playback is None:
-            return False
-        if age_s + float(playback.queued_seconds()) <= _TTS_LATENCY_BUDGET_SECONDS:
-            return False
-        self._skipped_utterances.add(item.utterance_id)
-        return True
+        return False
 
     def _apply_playback_queue_cap(self, playback: Any, speed_mode: SpeedMode) -> None:
         """Apply the ``ADR-005`` speaker FIFO ceiling to a capable playback engine."""
@@ -1070,6 +1136,27 @@ class PipelineOrchestrator:
             setter(text)
         except Exception as exc:
             self._record_error(f"ASR recent-context update failed: {exc}")
+
+    def _update_source_speaking_rate(
+        self, event: AsrTranscriptEvent, segment: VadSpeechSegment
+    ) -> None:
+        """Raise the playback tempo floor when the source speaker talks fast."""
+        playback = self._playback
+        if playback is None:
+            return
+        setter = getattr(playback, "set_source_rate_factor", None)
+        if not callable(setter):
+            return
+        factor = estimate_speaking_rate_factor(
+            event.text,
+            segment.duration_ms,
+            self._resolve_source_language(event.language),
+        )
+        try:
+            setter(factor)
+        except Exception as exc:
+            self._record_error(f"Playback speed update failed: {exc}")
+
 
     def _record_transcript(
         self,
@@ -1111,7 +1198,9 @@ class PipelineOrchestrator:
         self._dropped_mt_utterances = 0
         self._dropped_subscriber_events = 0
         self._dropped_tts_clauses = 0
+        self._dropped_continuation_clauses = 0
         self._skipped_utterances: set[str] = set()
+        self._started_tts_utterances = set()
         self._cancellations = 0
         self._errors = 0
         self._last_total_ttfa_ms = 0.0
@@ -1247,6 +1336,9 @@ class PipelineOrchestrator:
         self._mt_queue = None
         self._tts_queue = None
 
+        if not release_meeting_execution_state():
+            _LOGGER.debug("Meeting execution state not released (non-Windows or unsupported)")
+
     async def _join_tasks(self) -> None:
         tasks = [task for task in self._tasks if not task.done()]
         if tasks:
@@ -1278,4 +1370,6 @@ __all__ = [
     "PlaybackFactory",
     "RingBufferFactory",
     "TranscriptRecord",
+    "estimate_speaking_rate_factor",
 ]
+

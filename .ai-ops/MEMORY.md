@@ -178,3 +178,14 @@
   - `P7-T01`: `_AsrPriorityInbox` (final-first, 1-slot coalesced partial), breath-pause VAD (`1.216 s / 128 ms`, `2.08 s` ceiling), `1.35x` WSOLA + `3.5 s` latency-bounded playback + deadline-aware TTS shedding → 54 s real continuous speech **Processing TTFA `554.8 / 696.2 ms`**, **Perceived Audio Lag `589.1 / 1401.4 ms`** (down from `~10 s`!).
   - `P7-T02`: Pre-constructed generation-gate Windows Default Render Endpoint hot-swap (**`72.75–85.27 ms`** preserving FIFO + resampling) + 3-layer Proper-Noun Shield (`STATIC_SYSTEM_PROMPT` + `SessionProperNounTracker` + deterministic streaming ASCII sentinel unmasker `ZXQTERM1QXZ`, `4/4` live RTX 3050 Thai names verbatim across EN/VI/ZH).
   - `P7-T03`: Newest-First pinned #1 live subtitles + honest `Độ trễ loa` telemetry + default `OutputDeviceId = null` ("Theo mặc định hệ thống Windows") + quick **"Tên riêng cần giữ nguyên"** box + smart stale-port reclaim in `start_app.ps1` + **`stop_interpreter.bat`** (**155/155 xUnit** + **130/130 pytest** PASS, live `-SmokeTest` PASS).
+
+
+
+---
+
+## 14. Phase 8 `v1.2-subsecond-complete` Summary (`ADR-006` + `ADR-007`, `P8-T01`..`P8-T02`)
+
+- **Complete Sub-Second Realtime on BOTH AC & 30 W Battery (`31 / 31` tasks — `100%`):**
+  - `P8-T01`: Native multi-turn HY-MT (`0/6` prompt leaks, `5/6` KV hits, `47 ms` TTFT, `7/7` Thai proper names verbatim), Layer-4 `Silence` / `[Silence]` / `[Music]` / `[BLANK_AUDIO]` shield, rolling 10-word ASR tail context.
+  - `P8-T02`: 100% Complete-Sentence Iron Law (`dropped_continuation_clauses == 0`), `trim_tts_dead_air()` + linear pitch-preserving WSOLA `1.0x→1.55x`, Dual-Signal WPM + Queue-Depth speed controller, and `ADR-007` Battery-Resilient Power-Aware AI (`backend/app/core/power.py` Win32 P-core EcoQoS opt-out + `SetThreadExecutionState`, Dual-Tier ASR `large-v3-turbo` on AC / `faster-whisper-small` on 30 W battery + battery partial-ASR gating + dynamic token bounds).
+  - **Measured ON 30 W BATTERY (`57%`, 71.4 s continuous incl. Fast EN `1.25x`):** `34/34` complete sentences (`0` cuts), Processing TTFA **`574.0 / 643.8 ms`**, Perceived Audio Lag **`593.4 ms` p50 / `1316.9 ms` p95** (`609.25 ms` on Fast EN `1.25x`), Peak VRAM **`1938.05 MB`**, `0` hallucinations, `0` zombies, **146/146 pytest + 155/155 xUnit + live 1-Click Smoke PASS**.

@@ -20,6 +20,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Final
 
 from fastapi import FastAPI
@@ -29,6 +30,12 @@ from app.api import DEFAULT_TELEMETRY_INTERVAL_S, SidecarRuntime, create_rest_ro
 from app.api.websockets import create_ws_router
 from app.audio.discovery import AudioDiscoveryService
 from app.core.config import AppSettings
+from app.core.power import (
+    PowerProfile,
+    disable_process_eco_qos,
+    query_power_status,
+    resolve_runtime_power_profile,
+)
 from app.core.telemetry import HardwareTelemetryCollector
 from app.orchestrator import PipelineOrchestrator
 from app.pipeline import (
@@ -42,6 +49,7 @@ from app.pipeline import (
     SlidingContextManager,
     StreamingAsrWorker,
 )
+from app.pipeline.asr import BATTERY_ASR_MODEL_SUBPATH
 
 _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
 
@@ -70,15 +78,44 @@ def allowed_cors_origins(settings: AppSettings) -> list[str]:
     return origins
 
 
+def _resolve_asr_selection(
+    settings: AppSettings, profile: PowerProfile
+) -> tuple[Path, str]:
+    """Pick the ASR model directory and ``GET /api/health`` label for ``profile``.
+
+    ``ADR-007``: on battery the Sidecar prefers the downloaded
+    ``faster-whisper-small`` ``int8`` tier (3.3x smaller encoder, ~1 GB less VRAM)
+    and falls back to ``large-v3-turbo`` whenever the small model is missing.
+    """
+    battery_dir = settings.models_dir / BATTERY_ASR_MODEL_SUBPATH
+    if profile == "battery" and (battery_dir / "model.bin").is_file():
+        return battery_dir, f"{BATTERY_ASR_MODEL_SUBPATH.name}:{LOCKED_COMPUTE_TYPE}"
+    return settings.models_dir / DEFAULT_ASR_MODEL_SUBPATH, _ASR_MODEL_LABEL
+
+
 def build_production_runtime(settings: AppSettings | None = None) -> SidecarRuntime:
     """Wire the real Sidecar services without loading a model or spawning a process."""
     active_settings = AppSettings() if settings is None else settings
+    power_status = query_power_status()
+    active_profile = resolve_runtime_power_profile(
+        active_settings.power_profile, power_status=power_status
+    )
+    eco_qos_disabled = disable_process_eco_qos()
+    asr_model_dir, asr_model_label = _resolve_asr_selection(active_settings, active_profile)
+    skip_partial_asr = active_profile == "battery"
+    _LOGGER.info(
+        "Power profile=%s (AC=%s, battery=%s%%, saver=%s) | ASR=%s | partial-ASR=%s",
+        active_profile,
+        power_status.on_ac_power,
+        power_status.battery_percent,
+        power_status.power_saver,
+        asr_model_label,
+        "skipped" if skip_partial_asr else "enabled",
+    )
     telemetry = HardwareTelemetryCollector(vram_budget_mb=active_settings.vram_budget_mb)
     discovery = AudioDiscoveryService()
     vad = DualModeVadEndpointing()
-    asr_worker = StreamingAsrWorker(
-        model_path=active_settings.models_dir / DEFAULT_ASR_MODEL_SUBPATH
-    )
+    asr_worker = StreamingAsrWorker(model_path=asr_model_dir)
     llama_server = LlamaServerManager(
         LlamaServerConfig(
             executable_path=active_settings.llama_server_exe,
@@ -91,6 +128,7 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
     mt_client = LlamaMtClient(
         base_url=f"http://{active_settings.llama_host}:{active_settings.llama_port}",
         server_manager=llama_server,
+        dynamic_max_tokens=True,
     )
     tts_router = CpuTtsRouter(models_dir=active_settings.models_dir / "tts")
     orchestrator = PipelineOrchestrator(
@@ -101,6 +139,7 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
         context_manager=SlidingContextManager(
             max_sentences=active_settings.sliding_context_sentences
         ),
+        skip_partial_asr=skip_partial_asr,
     )
     runtime = SidecarRuntime(
         settings=active_settings,
@@ -110,10 +149,19 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
         llama_server=llama_server,
         asr_worker=asr_worker,
         tts_router=tts_router,
-        asr_model_label=_ASR_MODEL_LABEL,
+        asr_model_label=asr_model_label,
         mt_model_label=_MT_MODEL_LABEL,
     )
     runtime.mt_client = mt_client  # type: ignore[attr-defined]
+    runtime.power_state = {  # type: ignore[attr-defined]
+        "on_ac_power": power_status.on_ac_power,
+        "battery_percent": power_status.battery_percent,
+        "power_saver": power_status.power_saver,
+        "active_power_profile": active_profile,
+        "asr_model": asr_model_label,
+        "eco_qos_disabled": eco_qos_disabled,
+        "skip_partial_asr": skip_partial_asr,
+    }
     return runtime
 
 

@@ -11,8 +11,9 @@ This module solves the three real-time problems of that output path:
   writing a bounded FIFO on the device's native sample rate and channel count,
   with pop/click suppression at clause edges.
 * :class:`AdaptiveSpeedController` + :func:`time_scale_wsola` — pitch-preserving
-  catch-up inside ``1.00x -> 1.35x`` when TTS playback falls behind the speaker,
-  plus :meth:`HeadphoneOutputEngine.recommended_tts_speed` so the TTS engine can
+  catch-up inside ``1.00x -> 1.55x`` when TTS playback falls behind the speaker
+  (queue depth) or the source speaker talks fast (measured WPM), plus
+  :meth:`HeadphoneOutputEngine.recommended_tts_speed` so the TTS engine can
   synthesise directly at the required tempo instead.
 * A dedicated ``playback-state-notifier`` thread relaying ``True``/``False``
   speaking transitions to :mod:`app.audio.ducking` (``P2-T04``): COM-heavy
@@ -38,7 +39,7 @@ from scipy.signal import resample_poly
 _LOGGER = logging.getLogger(__name__)
 
 MIN_SPEED_FACTOR: Final[float] = 1.0
-MAX_SPEED_FACTOR: Final[float] = 1.35
+MAX_SPEED_FACTOR: Final[float] = 1.55
 DEFAULT_FADE_MS: Final[float] = 5.0
 DEFAULT_MAX_QUEUE_SECONDS: Final[float] = 12.0
 DEFAULT_IDLE_DEBOUNCE_MS: Final[float] = 120.0
@@ -52,6 +53,7 @@ _WSOLA_SEARCH_SECONDS: Final[float] = 0.004
 _WSOLA_MIN_SEARCH: Final[int] = 16
 _WSOLA_MIN_DURATION_SECONDS: Final[float] = 0.040
 _SPEED_EPSILON: Final[float] = 1e-3
+_UPSWING_ALPHA_MULTIPLIER: Final[float] = 1.5
 _RESAMPLE_SPEED_THRESHOLD: Final[float] = 0.01
 _MAX_GAIN: Final[float] = 2.0
 _DEFAULT_FALLBACK_RATE_HZ: Final[int] = 48000
@@ -154,13 +156,17 @@ def _validate_mono(samples: np.ndarray, *, name: str) -> np.ndarray:
 
 
 class AdaptiveSpeedController:
-    """Map the pending playback backlog onto a smoothed ``1.00x -> 1.35x`` tempo.
+    """Map queue backlog **and** source speaking rate onto a ``1.00x -> 1.55x`` tempo.
 
-    The controller is a pure state machine: :meth:`compute_target_speed` is
-    side-effect free, :meth:`update` applies exponential smoothing so the tempo
-    never jumps audibly between two TTS chunks. The catch-up starts as soon as
-    ``350 ms`` of audio is queued (``ADR-005``), so a continuous speaker can never
-    let the FIFO grow towards the old ``2.9 s`` backlog.
+    Two independent signals drive the same controller (``ADR-006``):
+
+    * **Queue depth** -- the speaker is behind, so the next chunk must be shorter.
+    * **Source speaking rate** -- the meeting speaker is fast, so the interpreter
+      starts faster *before* a backlog can build.
+
+    :meth:`compute_target_speed` is side-effect free; :meth:`update` applies
+    exponential smoothing (with a faster upswing) so the tempo never jumps
+    audibly between two TTS chunks.
     """
 
     def __init__(
@@ -169,7 +175,7 @@ class AdaptiveSpeedController:
         enabled: bool = True,
         min_speed: float = MIN_SPEED_FACTOR,
         max_speed: float = MAX_SPEED_FACTOR,
-        smoothing_alpha: float = 0.35,
+        smoothing_alpha: float = 0.40,
     ) -> None:
         if not (MIN_SPEED_FACTOR <= min_speed <= max_speed <= MAX_SPEED_FACTOR):
             raise ValueError(
@@ -197,43 +203,67 @@ class AdaptiveSpeedController:
         with self._lock:
             return self._current_speed
 
-    def compute_target_speed(self, queued_seconds: float) -> float:
-        """Return the tempo the backlog asks for, without mutating the state.
+    def compute_target_speed(
+        self, queued_seconds: float, *, source_rate_factor: float = 1.0
+    ) -> float:
+        """Return the tempo asked for by backlog + speaking rate, without mutating state.
 
-        The ``ADR-005`` curve reacts at ``350 ms`` instead of ``800 ms``:
+        The ``ADR-006`` queue curve:
 
-        * ``< 0.35 s`` -> ``1.00x``
-        * ``0.35 s .. 1.0 s`` -> linear ``1.00x -> 1.15x``
-        * ``1.0 s .. 2.0 s`` -> linear ``1.15x -> 1.28x``
-        * ``>= 2.0 s`` -> ``max_speed`` (``1.35x``)
+        * ``< 0.25 s`` -> ``1.00x``
+        * ``0.25 s .. 0.80 s`` -> linear ``1.00x -> 1.22x``
+        * ``0.80 s .. 1.50 s`` -> linear ``1.22x -> 1.40x``
+        * ``>= 1.50 s`` -> ``max_speed`` (``1.55x``)
+
+        The returned target is ``max(queue_target, source_rate_factor)`` so a
+        220+ WPM English speaker raises the floor immediately, even with an
+        empty queue.
         """
+        factor = float(source_rate_factor)
+        if not math.isfinite(factor):
+            raise ValueError(f"source_rate_factor must be finite, got {source_rate_factor!r}")
+        factor = float(min(max(factor, MIN_SPEED_FACTOR), MAX_SPEED_FACTOR))
         with self._lock:
             enabled = self._enabled
             min_speed = self._min_speed
             max_speed = self._max_speed
-        if not enabled or queued_seconds < 0.35:
+        if not enabled:
             return min_speed
-        if queued_seconds < 1.0:
-            target = 1.00 + 0.15 * (queued_seconds - 0.35) / 0.65
-        elif queued_seconds < 2.0:
-            target = 1.15 + 0.13 * (queued_seconds - 1.0)
+        if queued_seconds < 0.25:
+            queue_target = 1.00
+        elif queued_seconds < 0.80:
+            queue_target = 1.00 + 0.22 * (queued_seconds - 0.25) / 0.55
+        elif queued_seconds < 1.50:
+            queue_target = 1.22 + 0.18 * (queued_seconds - 0.80) / 0.70
         else:
-            target = max_speed
+            queue_target = max_speed
+        target = max(queue_target, factor)
         return float(min(max(target, min_speed), max_speed))
 
-    def update(self, queued_seconds: float) -> float:
-        """Advance the EMA towards the backlog target and return the new tempo."""
-        target = self.compute_target_speed(queued_seconds)
+    def update(self, queued_seconds: float, *, source_rate_factor: float = 1.0) -> float:
+        """Advance the EMA towards the target and return the new tempo.
+
+        Upswings use ``alpha * 1.5`` (capped at ``1.0``): when the speaker speeds
+        up or the backlog grows, the listener must catch up immediately; downswings
+        keep the plain ``alpha`` so the voice relaxes smoothly.
+        """
+        target = self.compute_target_speed(
+            queued_seconds, source_rate_factor=source_rate_factor
+        )
         with self._lock:
             if not self._enabled:
                 self._current_speed = self._min_speed
                 return self._current_speed
-            next_speed = self._current_speed + self._alpha * (target - self._current_speed)
+            alpha = self._alpha
+            if target > self._current_speed:
+                alpha = min(1.0, alpha * _UPSWING_ALPHA_MULTIPLIER)
+            next_speed = self._current_speed + alpha * (target - self._current_speed)
             next_speed = float(min(max(next_speed, self._min_speed), self._max_speed))
             if target == self._min_speed and abs(next_speed - MIN_SPEED_FACTOR) < 0.005:
                 next_speed = self._min_speed
             self._current_speed = next_speed
             return self._current_speed
+
 
     def set_enabled(self, enabled: bool) -> None:
         with self._lock:
@@ -462,6 +492,7 @@ class HeadphoneOutputEngine:
         self._device_info_fn = device_info_fn or self._default_device_info
         self._stream_factory = stream_factory or self._default_stream_factory
         self._speed_controller = AdaptiveSpeedController(enabled=adaptive_speed_enabled)
+        self._source_rate_factor = MIN_SPEED_FACTOR
         self._default_endpoint_poll_s = float(default_endpoint_poll_s)
         self._default_endpoint_probe = (
             query_default_render_endpoint
@@ -539,6 +570,26 @@ class HeadphoneOutputEngine:
         """Blocking audio gap of the most recent hot swap, in milliseconds."""
         with self._lock:
             return self._last_swap_gap_ms
+
+    @property
+    def source_rate_factor(self) -> float:
+        """Speaking-rate floor currently requested by the ASR stage."""
+        with self._lock:
+            return self._source_rate_factor
+
+    def set_source_rate_factor(self, factor: float) -> None:
+        """Raise the tempo floor for fast source speech (``1.00x -> 1.55x``).
+
+        The value comes from the ASR stage's WPM estimate (``ADR-006``); the
+        controller's EMA still smooths the jump across chunks. Invalid values are
+        rejected, and out-of-range values are clamped instead of raising.
+        """
+        value = float(factor)
+        if not math.isfinite(value):
+            raise ValueError(f"source_rate_factor must be finite, got {factor!r}")
+        clamped = float(min(max(value, MIN_SPEED_FACTOR), MAX_SPEED_FACTOR))
+        with self._lock:
+            self._source_rate_factor = clamped
 
     def start(self) -> None:
         """Open the output stream and the state-notifier thread (idempotent)."""
@@ -626,6 +677,7 @@ class HeadphoneOutputEngine:
                 notifier.join(timeout=_NOTIFIER_JOIN_TIMEOUT_S)
             self._notifier_thread = None
             self._speed_controller.reset()
+            self._source_rate_factor = MIN_SPEED_FACTOR
 
         for message in errors:
             self._record_error(message)
@@ -661,7 +713,10 @@ class HeadphoneOutputEngine:
                     raise AudioPlaybackError("HeadphoneOutputEngine is not started")
                 output_rate = self._active_sr
 
-            applied_speed = self._speed_controller.update(self.queued_seconds())
+            applied_speed = self._speed_controller.update(
+                self.queued_seconds(), source_rate_factor=self._source_rate_factor
+            )
+
             pcm = prepare_playback_pcm(
                 samples,
                 input_sample_rate=sample_rate_hz,
@@ -692,7 +747,10 @@ class HeadphoneOutputEngine:
 
     def recommended_tts_speed(self) -> float:
         """Tempo the TTS engine should synthesise the next chunk with."""
-        return self._speed_controller.update(self.queued_seconds())
+        return self._speed_controller.update(
+            self.queued_seconds(), source_rate_factor=self._source_rate_factor
+        )
+
 
     def set_adaptive_speed(self, enabled: bool) -> None:
         self._speed_controller.set_enabled(enabled)

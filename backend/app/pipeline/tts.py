@@ -12,7 +12,7 @@ The module exposes:
 * :class:`VieNeuViBackend` -- a lazy, isolated Vietnamese backend; its runtime
   lives under ``models/tts/vieneu/runtime`` and must stay on the CPU provider.
 * :class:`CpuTtsRouter` -- validates the target language, clamps the adaptive
-  playback speed to ``[1.0, 1.25]``, routes to the right backend under a
+  playback speed to ``[1.0, 1.55]``, routes to the right backend under a
   per-language lock and returns a :class:`TtsSynthesisResult` whose audio can be
   handed straight to ``HeadphoneOutputEngine.enqueue(...,
   already_speed_adjusted=True)`` without a second WSOLA pass.
@@ -33,13 +33,21 @@ from typing import Final, Literal, Protocol, Self
 
 import numpy as np
 
-from app.audio.playback import MAX_SPEED_FACTOR, MIN_SPEED_FACTOR
+from app.audio.playback import MAX_SPEED_FACTOR, MIN_SPEED_FACTOR, time_scale_wsola
 from app.audio.ring_buffer import compute_rms_dbfs
 from app.core.schemas import LanguageCode
 
 _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_TTS_NUM_THREADS: Final[int] = 4
+DEFAULT_DEAD_AIR_THRESHOLD_DBFS: Final[float] = -42.0
+DEFAULT_DEAD_AIR_EDGE_PAD_MS: Final[float] = 20.0
+DEFAULT_MAX_INTERNAL_PAUSE_MS: Final[float] = 160.0
+DEFAULT_TARGET_INTERNAL_PAUSE_MS: Final[float] = 70.0
+_DEAD_AIR_FRAME_MS: Final[float] = 10.0
+_DEAD_AIR_FADE_MS: Final[float] = 5.0
+_LINEAR_WSOLA_MIN_SPEED: Final[float] = 1.01
+
 _REPO_ROOT_DEPTH: Final[int] = 3
 DEFAULT_TTS_MODELS_DIR: Final[Path] = (
     Path(__file__).resolve().parents[_REPO_ROOT_DEPTH] / "models" / "tts"
@@ -191,6 +199,95 @@ def _prepare_samples(raw: np.ndarray) -> tuple[np.ndarray, float, int]:
     clipped_fraction = float(np.mean(magnitude > 1.0))
     clipped = np.clip(np.nan_to_num(array, nan=0.0, posinf=1.0, neginf=-1.0), -1.0, 1.0)
     return np.ascontiguousarray(clipped, dtype=np.float32), clipped_fraction, int(clipped.size)
+
+
+def trim_tts_dead_air(
+    samples: np.ndarray,
+    sample_rate_hz: int,
+    *,
+    threshold_dbfs: float = DEFAULT_DEAD_AIR_THRESHOLD_DBFS,
+    edge_pad_ms: float = DEFAULT_DEAD_AIR_EDGE_PAD_MS,
+    max_internal_pause_ms: float = DEFAULT_MAX_INTERNAL_PAUSE_MS,
+    target_internal_pause_ms: float = DEFAULT_TARGET_INTERNAL_PAUSE_MS,
+) -> np.ndarray:
+    """Trim silent edges and compress long internal pauses of one TTS clause.
+
+    ``ADR-006``: every Piper clause used to carry ``200-400 ms`` of dead air at
+    its edges plus long mid-sentence pauses, which made the listener fall behind a
+    continuous speaker even before any translation happened. The function works on
+    non-overlapping ``10 ms`` RMS frames:
+
+    * leading/trailing silence below ``threshold_dbfs`` is cut, keeping exactly
+      ``edge_pad_ms`` of margin so plosive onsets and trailing consonants survive;
+    * internal pauses longer than ``max_internal_pause_ms`` are compressed to
+      ``target_internal_pause_ms`` with a ``5 ms`` equal-gain fade at the splice;
+    * an all-silent array is returned unchanged so synthesis can never yield empty
+      audio (the caller keeps its "no audio" guard meaningful).
+    """
+    array = np.asarray(samples, dtype=np.float32)
+    if array.ndim != 1:
+        raise ValueError(f"samples must be a 1-D array, got {array.ndim}-D")
+    if array.size and not np.all(np.isfinite(array)):
+        raise ValueError("samples must contain only finite values")
+    if sample_rate_hz <= 0:
+        raise ValueError(f"sample_rate_hz must be positive, got {sample_rate_hz}")
+    if edge_pad_ms < 0.0:
+        raise ValueError(f"edge_pad_ms must be >= 0, got {edge_pad_ms}")
+    if max_internal_pause_ms < 0.0 or target_internal_pause_ms < 0.0:
+        raise ValueError("pause durations must be >= 0")
+    if target_internal_pause_ms > max_internal_pause_ms:
+        raise ValueError("target_internal_pause_ms must not exceed max_internal_pause_ms")
+    if array.size == 0:
+        return array.copy()
+
+    frame_samples = max(1, round(sample_rate_hz * _DEAD_AIR_FRAME_MS / 1000.0))
+    frame_count = math.ceil(array.size / frame_samples)
+    padded = np.zeros(frame_count * frame_samples, dtype=np.float32)
+    padded[: array.size] = array
+    frames = padded.reshape(frame_count, frame_samples).astype(np.float64)
+    rms = np.sqrt(np.mean(frames * frames, axis=1))
+    threshold = 10.0 ** (float(threshold_dbfs) / 20.0)
+    speech = rms > threshold
+    if not speech.any():
+        return array.copy()
+
+    first_frame = int(np.argmax(speech))
+    last_frame = frame_count - 1 - int(np.argmax(speech[::-1]))
+    pad = round(sample_rate_hz * edge_pad_ms / 1000.0)
+    start = max(0, first_frame * frame_samples - pad)
+    end = min(array.size, (last_frame + 1) * frame_samples + pad)
+    max_pause = round(sample_rate_hz * max_internal_pause_ms / 1000.0)
+    target_pause = round(sample_rate_hz * target_internal_pause_ms / 1000.0)
+    fade = max(1, round(sample_rate_hz * _DEAD_AIR_FADE_MS / 1000.0))
+
+    pieces: list[np.ndarray] = []
+    position = start
+    index = first_frame
+    while index <= last_frame:
+        if speech[index]:
+            index += 1
+            continue
+        pause_start_frame = index
+        while index <= last_frame and not speech[index]:
+            index += 1
+        pause_start = pause_start_frame * frame_samples
+        pause_end = min(index * frame_samples, end)
+        if pause_end - pause_start <= max_pause:
+            continue
+        tail = np.array(array[position:pause_start], copy=True)
+        head = np.array(array[pause_start : pause_start + target_pause], copy=True)
+        if tail.size >= fade:
+            tail[-fade:] *= np.linspace(1.0, 0.0, fade, dtype=np.float32)
+        if head.size >= fade:
+            head[:fade] *= np.linspace(0.0, 1.0, fade, dtype=np.float32)
+        pieces.append(tail)
+        pieces.append(head)
+        position = pause_end
+
+    pieces.append(np.array(array[position:end], copy=True))
+    trimmed = np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.float32)
+    return np.ascontiguousarray(np.clip(trimmed, -1.0, 1.0), dtype=np.float32)
+
 
 
 def _tts_result(
@@ -380,25 +477,29 @@ class SherpaPiperBackend:
                 generated = tts.generate(  # type: ignore[attr-defined]
                     cleaned,
                     sid=self._sid,
-                    speed=applied_speed,
+                    speed=1.0,
                     callback=_callback,
                 )
             except Exception as exc:
                 raise TtsSynthesisError(
                     f"sherpa-onnx Piper synthesis failed for {self._voice_name}: {exc}"
                 ) from exc
-            total_ms = (time.perf_counter() - started) * 1000.0
+            sample_rate_hz = int(generated.sample_rate)
 
         samples, clipped_fraction, _ = _prepare_samples(np.asarray(generated.samples))
         if samples.size == 0:
             raise TtsSynthesisError(
                 f"Piper voice {self._voice_name} produced no audio for {cleaned!r}"
             )
-        ttfa_ms = first_chunk_ms if first_chunk_ms is not None else total_ms
+        processed = trim_tts_dead_air(samples, sample_rate_hz)
+        if applied_speed > _LINEAR_WSOLA_MIN_SPEED:
+            processed = time_scale_wsola(processed, sample_rate_hz, applied_speed)
+        total_ms = (time.perf_counter() - started) * 1000.0
+        ttfa_ms = total_ms
         return _tts_result(
-            samples=samples,
+            samples=processed,
             clipped_fraction=clipped_fraction,
-            sample_rate_hz=int(generated.sample_rate),
+            sample_rate_hz=sample_rate_hz,
             target_lang=self._language,
             engine_name=self.engine_name,
             voice_name=self._voice_name,
@@ -407,6 +508,7 @@ class SherpaPiperBackend:
             total_synth_ms=total_ms,
             chunks_count=max(chunks_count, 1),
         )
+
 
 
 class VieNeuViBackend:
@@ -555,6 +657,7 @@ class VieNeuViBackend:
         samples, clipped_fraction, _ = _prepare_samples(np.asarray(raw))
         if samples.size == 0:
             raise TtsSynthesisError(f"VieNeu produced no audio for {cleaned!r}")
+        samples = trim_tts_dead_air(samples, sample_rate_hz)
         if on_chunk is not None:
             try:
                 on_chunk(samples, sample_rate_hz)
@@ -836,4 +939,5 @@ __all__ = [
     "TtsVoiceBackend",
     "ViVoiceEngine",
     "VieNeuViBackend",
+    "trim_tts_dead_air",
 ]

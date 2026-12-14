@@ -1,29 +1,24 @@
-"""Continuous-speech realtime verification of the real Sidecar (``P7-T01``).
+"""Continuous-speech realtime verification of the real Sidecar (``P8-T02``).
 
-``ADR-005`` was triggered by ``v1.0`` manufacturing ``~10 s`` of perceived audio
-lag on a non-stop YouTube/Zoom speaker (``TTFA p50 = 4942 ms`` + ``2.9 s`` of
-stale TTS queue). Short isolated clips never exposed that failure because the
-speaker always paused between sentences.
+This benchmark is the sub-second proof for ``v1.2``: it streams non-stop speech
+through the **production** FastAPI Sidecar (real CPU VAD, GPU Whisper int8,
+isolated ``llama-server`` HY-MT and CPU Piper TTS) on the RTX 3050 and checks the
+``ADR-006`` promises:
 
-This benchmark reproduces the hostile case on the RTX 3050 workstation:
+1. **Three continuous streams** -- standard English, **fast English at 1.25x**
+   (``time_scale_wsola`` on the Golden clips, simulating a ~220+ WPM native
+   speaker) and Vietnamese -- plus three speech-free stress clips.
+2. **Iron Law** -- once a sentence starts speaking, every continuation clause is
+   voiced: ``dropped_continuation_clauses == 0`` and
+   ``voiced_utterances == detected_utterances``.
+3. **Sub-second perceived lag** -- processing TTFA ``p50 < 600 ms`` /
+   ``p95 < 1000 ms`` and perceived end-to-end audio lag ``p50 < 950 ms`` (``< 1.0
+   s``) / ``p95 <= 1500 ms`` across all three streams.
+4. Peak VRAM ``<= 4800 MB``, zero hallucinations and zero zombie
+   ``llama-server.exe`` processes.
 
-1. Starts the **production** FastAPI Sidecar (:func:`app.main.build_production_runtime`)
-   on ``127.0.0.1:8001`` with every real engine resident (CPU Silero VAD v5, GPU
-   ``faster-whisper`` int8, isolated GPU ``llama-server.exe`` MT, CPU Piper TTS).
-2. Builds one **~30 s English** stream (``en_01..en_08``) and one **~22 s
-   Vietnamese** stream (``vi_01..vi_06``) by concatenating the Golden WAVs with
-   natural ``150-250 ms`` breath pauses, then streams them frame-by-frame at the
-   real ``32 ms`` browser cadence over ``WS /ws/audio-in`` in ``ULTRA_FAST``.
-3. Replaces only the speaker with :class:`SimulatedRealtimePlaybackSink`, which
-   models the actual device clock (audio drains in real time, the
-   ``1.00x -> 1.35x`` catch-up curve of :class:`AdaptiveSpeedController` decides
-   how fast the next clause is synthesised, ``3.5 s`` ``ADR-005`` ceiling), so the
-   measured queue depth is exactly what the listener would still be waiting for.
-4. Measures, for the first clause of every utterance, ``processing_ttfa_ms``
-   (commit -> first translated audio ready) and ``playback_wait_ms`` (speaker
-   backlog at that instant); their sum is the **total perceived audio lag**.
-5. Streams three speech-free stress clips to prove the hallucination shield, then
-   writes ``benchmarks/continuous_realtime_report.json``.
+The speaker is replaced by :class:`SimulatedRealtimePlaybackSink`, which models
+the real device clock and the ``1.00x -> 1.55x`` dual-signal speed controller.
 
 Exit code is ``0`` only when every ``continuous_gates`` entry passes.
 
@@ -66,7 +61,9 @@ for _import_root in (_REPO_ROOT, _BACKEND_DIR):
 from app.audio.playback import (  # noqa: E402
     DEFAULT_FADE_MS,
     MAX_SPEED_FACTOR,
+    MIN_SPEED_FACTOR,
     AdaptiveSpeedController,
+    time_scale_wsola,
 )
 
 from benchmarks.harness import (  # noqa: E402
@@ -75,7 +72,7 @@ from benchmarks.harness import (  # noqa: E402
     load_wav_pcm16,
 )
 
-SCHEMA_VERSION: Final[str] = "p7-t01-continuous-realtime-v1"
+SCHEMA_VERSION: Final[str] = "p8-t02-continuous-realtime-v2"
 MANIFEST_PATH: Final[Path] = _REPO_ROOT / "benchmarks" / "golden_manifest.json"
 OUTPUT_PATH: Final[Path] = _REPO_ROOT / "benchmarks" / "continuous_realtime_report.json"
 
@@ -88,11 +85,12 @@ DEFAULT_PORT: Final[int] = 8001
 
 VRAM_BUDGET_MB: Final[float] = 4800.0
 PLAYBACK_QUEUE_CAP_S: Final[float] = 3.5
-PROCESSING_TTFA_P50_LIMIT_MS: Final[float] = 850.0
-PROCESSING_TTFA_P95_LIMIT_MS: Final[float] = 1200.0
-PERCEIVED_LAG_P50_LIMIT_MS: Final[float] = 1500.0
-PERCEIVED_LAG_P95_LIMIT_MS: Final[float] = 2000.0
+PROCESSING_TTFA_P50_LIMIT_MS: Final[float] = 600.0
+PROCESSING_TTFA_P95_LIMIT_MS: Final[float] = 1000.0
+PERCEIVED_LAG_P50_LIMIT_MS: Final[float] = 950.0
+PERCEIVED_LAG_P95_LIMIT_MS: Final[float] = 1500.0
 MIN_UTTERANCES: Final[int] = 8
+MIN_FAST_UTTERANCES: Final[int] = 4
 
 EN_STREAM_CLIPS: Final[tuple[str, ...]] = (
     "en_01",
@@ -104,7 +102,17 @@ EN_STREAM_CLIPS: Final[tuple[str, ...]] = (
     "en_07",
     "en_08",
 )
+FAST_EN_STREAM_CLIPS: Final[tuple[str, ...]] = (
+    "en_01",
+    "en_02",
+    "en_03",
+    "en_04",
+    "en_05",
+    "en_06",
+)
+FAST_EN_SPEED_FACTOR: Final[float] = 1.25
 VI_STREAM_CLIPS: Final[tuple[str, ...]] = ("vi_01", "vi_02", "vi_03", "vi_04", "vi_05", "vi_06")
+
 #: Deterministic 150-250 ms breath pauses inserted between consecutive Golden clips.
 BREATH_PAUSE_PATTERN_MS: Final[tuple[int, ...]] = (180, 220, 150, 250, 210, 160, 240, 190)
 STRESS_CLIPS: Final[tuple[str, ...]] = (
@@ -162,6 +170,28 @@ def build_continuous_stream(
             pieces.append(np.zeros(round(pause_ms * sample_rate_hz / 1000.0), dtype=np.int16))
         pieces.append(array)
     return np.concatenate(pieces)
+
+
+def speed_up_pcm16(
+    samples: Sequence[int] | np.ndarray,
+    sample_rate_hz: int,
+    factor: float,
+) -> np.ndarray:
+    """Pitch-preserving ``factor`` speed-up of mono int16 PCM (``1.25x`` fast speaker)."""
+    array = np.asarray(samples)
+    if array.ndim != 1:
+        raise ValueError(f"samples must be a mono 1-D array, got shape {array.shape}")
+    if array.dtype != np.int16:
+        raise ValueError(f"samples must be int16 PCM, got dtype {array.dtype}")
+    if sample_rate_hz <= 0:
+        raise ValueError(f"sample_rate_hz must be positive, got {sample_rate_hz}")
+    if not 1.0 <= factor <= 2.0:
+        raise ValueError(f"factor must be in [1.0, 2.0], got {factor}")
+    if array.size == 0 or abs(factor - 1.0) < 1e-6:
+        return array.copy()
+    floats = array.astype(np.float32) / 32768.0
+    scaled = time_scale_wsola(floats, sample_rate_hz, factor)
+    return np.clip(np.round(scaled * 32767.0), -32768, 32767).astype(np.int16)
 
 
 def slice_pcm16_frames(
@@ -232,6 +262,30 @@ def _gate(passed: bool, detail: str) -> dict[str, Any]:
     return {"passed": bool(passed), "detail": detail}
 
 
+def collect_power_state(runtime: Any) -> dict[str, Any]:
+    """Snapshot the ``ADR-007`` AC/battery tier that drove this run.
+
+    ``on_ac_power`` / ``battery_percent`` are queried live at report time (the
+    charger may have been plugged in during the run) while ``active_power_profile``,
+    ``asr_model`` and ``eco_qos_disabled`` come from the wiring that
+    :func:`app.main.build_production_runtime` recorded on the runtime.
+    """
+    from app.core.power import query_power_status
+
+    status = query_power_status()
+    recorded = dict(getattr(runtime, "power_state", {}) or {})
+    orchestrator = getattr(runtime, "orchestrator", None)
+    return {
+        "on_ac_power": status.on_ac_power,
+        "battery_percent": status.battery_percent,
+        "power_saver": status.power_saver,
+        "active_power_profile": recorded.get("active_power_profile"),
+        "asr_model": recorded.get("asr_model"),
+        "eco_qos_disabled": recorded.get("eco_qos_disabled"),
+        "skip_partial_asr": getattr(orchestrator, "skip_partial_asr", None),
+    }
+
+
 def evaluate_continuous_gates(report: Mapping[str, Any]) -> dict[str, Any]:
     """Evaluate every ``ADR-005`` continuous-speech gate from a report payload.
 
@@ -281,6 +335,13 @@ def evaluate_continuous_gates(report: Mapping[str, Any]) -> dict[str, Any]:
 
     playback = report.get("playback") or {}
     max_queue = playback.get("max_queue_seconds")
+    dropped_continuations = playback.get("dropped_continuation_clauses")
+    voiced = playback.get("voiced_utterances")
+    if not isinstance(voiced, int):
+        voiced = len(utterances)
+    detected = playback.get("detected_utterances")
+    if not isinstance(detected, int):
+        detected = completed
     hardware = report.get("hardware") or {}
     peak_vram = hardware.get("peak_vram_mb")
     stress = report.get("stress") or {}
@@ -288,10 +349,26 @@ def evaluate_continuous_gates(report: Mapping[str, Any]) -> dict[str, Any]:
     cleanup = report.get("cleanup") or {}
     zombies = cleanup.get("zombie_llama_processes")
 
+    fast_rows = [row for row in utterances if row.get("phase") == "fast_en"]
+    fast_perceived = [float(row["perceived_audio_lag_ms"]) for row in fast_rows]
+    fast_p50 = compute_percentiles(fast_perceived)["p50_ms"] if fast_perceived else None
+    fast_p95 = compute_percentiles(fast_perceived)["p95_ms"] if fast_perceived else None
+
     gates = {
         "continuous_utterances": _gate(
             isinstance(completed, int) and completed >= MIN_UTTERANCES,
             f"utterances={completed!r} (minimum {MIN_UTTERANCES})",
+        ),
+        "dropped_continuation_clauses": _gate(
+            dropped_continuations == 0,
+            f"dropped_continuation_clauses={dropped_continuations!r} (must be 0)",
+        ),
+        "voiced_utterances": _gate(
+            isinstance(voiced, int)
+            and isinstance(detected, int)
+            and voiced == detected
+            and detected >= MIN_UTTERANCES,
+            f"voiced={voiced!r}/{detected!r} detected (must be equal, >= {MIN_UTTERANCES})",
         ),
         "processing_ttfa_p50_ms": _gate(
             isinstance(proc_p50, int | float) and float(proc_p50) < PROCESSING_TTFA_P50_LIMIT_MS,
@@ -310,6 +387,15 @@ def evaluate_continuous_gates(report: Mapping[str, Any]) -> dict[str, Any]:
             isinstance(perceived_p95, int | float)
             and float(perceived_p95) <= PERCEIVED_LAG_P95_LIMIT_MS,
             f"p95={perceived_p95!r} ms (limit <= {PERCEIVED_LAG_P95_LIMIT_MS})",
+        ),
+        "fast_english_stream": _gate(
+            len(fast_rows) >= MIN_FAST_UTTERANCES
+            and isinstance(fast_p50, int | float)
+            and float(fast_p50) <= PERCEIVED_LAG_P50_LIMIT_MS
+            and isinstance(fast_p95, int | float)
+            and float(fast_p95) <= PERCEIVED_LAG_P95_LIMIT_MS,
+            f"fast_en rows={len(fast_rows)} (min {MIN_FAST_UTTERANCES}), "
+            f"lag p50={fast_p50!r} / p95={fast_p95!r} ms",
         ),
         "max_playback_queue_s": _gate(
             isinstance(max_queue, int | float) and float(max_queue) <= PLAYBACK_QUEUE_CAP_S,
@@ -343,20 +429,22 @@ class ClauseMeta:
     source_lang: str
     is_first: bool
     commit_timestamp_s: float
+    phase: str = ""
 
 
 class SimulatedRealtimePlaybackSink:
     """Headless speaker that drains audio on the real wall clock.
 
     The sink implements the exact surface :class:`PipelineOrchestrator` calls on
-    :class:`HeadphoneOutputEngine` (including ``set_max_queue_seconds``). It never
-    sleeps: the consumed amount is derived from ``clock()`` deltas at the audio
-    sample rate. The production TTS router already synthesises at
-    ``recommended_tts_speed()`` (``1.00x -> 1.35x``), so the FIFO holds
-    already-shortened audio and drains at exactly ``1.0x`` of the device clock,
-    just like ``sounddevice.OutputStream``. Whitespace beyond the ``3.5 s``
-    ceiling is shed, and the backlog seen by the listener is recorded for every
-    utterance's first clause.
+    :class:`HeadphoneOutputEngine` (including ``set_max_queue_seconds`` and
+    ``set_source_rate_factor``). It never sleeps: the consumed amount is derived
+    from ``clock()`` deltas at the audio sample rate. The production TTS router
+    already synthesises at ``recommended_tts_speed()`` (``1.00x -> 1.55x``,
+    queue-depth + speaking-rate driven), so the FIFO holds already-shortened audio
+    and drains at exactly ``1.0x`` of the device clock, just like
+    ``sounddevice.OutputStream``. Whitespace beyond the ``3.5 s`` ceiling is shed,
+    and the backlog seen by the listener is recorded for every utterance's first
+    clause.
     """
 
     def __init__(
@@ -371,6 +459,7 @@ class SimulatedRealtimePlaybackSink:
         self._clock = clock
         self._lock = threading.Lock()
         self._controller = AdaptiveSpeedController()
+        self._source_rate_factor = MIN_SPEED_FACTOR
         self._cap = float(max_queue_seconds)
         self._fade_ms = float(fade_ms)
         self._queued_seconds = 0.0
@@ -420,15 +509,27 @@ class SimulatedRealtimePlaybackSink:
         with self._lock:
             self._running = True
             self._queued_seconds = 0.0
+            self._source_rate_factor = MIN_SPEED_FACTOR
             self._last_clock = float(self._clock())
 
     def stop(self) -> None:
         with self._lock:
             self._running = False
             self._queued_seconds = 0.0
+            self._source_rate_factor = MIN_SPEED_FACTOR
 
     def set_adaptive_speed(self, enabled: bool) -> None:
         self._controller.set_enabled(enabled)
+
+    def set_source_rate_factor(self, factor: float) -> None:
+        """Mirror ``HeadphoneOutputEngine.set_source_rate_factor`` on the simulator."""
+        value = float(factor)
+        if not math.isfinite(value):
+            raise ValueError(f"source_rate_factor must be finite, got {factor!r}")
+        with self._lock:
+            self._source_rate_factor = float(
+                min(max(value, MIN_SPEED_FACTOR), MAX_SPEED_FACTOR)
+            )
 
     def set_playback_state_callback(self, callback: Any | None) -> None:
         with self._lock:
@@ -447,7 +548,10 @@ class SimulatedRealtimePlaybackSink:
     def recommended_tts_speed(self) -> float:
         with self._lock:
             self._drain_locked()
-            return self._controller.update(self._queued_seconds)
+            return self._controller.update(
+                self._queued_seconds, source_rate_factor=self._source_rate_factor
+            )
+
 
     def queued_seconds(self) -> float:
         with self._lock:
@@ -471,7 +575,10 @@ class SimulatedRealtimePlaybackSink:
         with self._lock:
             self._drain_locked()
             queued_before = self._queued_seconds
-            speed = self._controller.update(queued_before)
+            speed = self._controller.update(
+                queued_before, source_rate_factor=self._source_rate_factor
+            )
+
             self._queued_seconds += duration_s
             if self._queued_seconds > self._cap:
                 self._queued_seconds = self._cap
@@ -489,6 +596,7 @@ class SimulatedRealtimePlaybackSink:
                     {
                         "utterance_id": meta.utterance_id,
                         "source_lang": meta.source_lang,
+                        "phase": meta.phase,
                         "is_first": meta.is_first,
                         "processing_ttfa_ms": round(processing_ms, 2),
                         "playback_wait_ms": round(playback_wait_ms, 2),
@@ -552,6 +660,11 @@ class PipelineClauseProbe:
         self._orchestrator = orchestrator
         self._sink = sink
         self._pending: deque[ClauseMeta] = deque()
+        self._phase = ""
+
+    def set_phase(self, phase: str) -> None:
+        """Label the clauses queued from now on with the active benchmark stream."""
+        self._phase = phase
 
     def install(self) -> None:
         orchestrator = self._orchestrator
@@ -574,6 +687,7 @@ class PipelineClauseProbe:
                     source_lang=getattr(source_lang, "value", str(source_lang)),
                     is_first=bool(clause.is_first),
                     commit_timestamp_s=float(asr_event.commit_timestamp_s),
+                    phase=self._phase,
                 )
             )
             await original_queue_clause(asr_event, utterance_id, clause, target_lang, mt_ttft_ms)
@@ -614,10 +728,17 @@ class EventCollector:
 
     def __init__(self) -> None:
         self.events: list[Event] = []
+        self.latency_rows: list[dict[str, Any]] = []
         self._wake = asyncio.Event()
 
     def feed(self, event: Event) -> None:
         self.events.append(event)
+        latency = event.get("latency")
+        if event.get("eventType") == "ttsStatus" and isinstance(latency, Mapping):
+            row = dict(latency)
+            row["utterance_id"] = event.get("utteranceId")
+            row["phase"] = ""  # filled by the phase that was active when it fired
+            self.latency_rows.append(row)
         self._wake.set()
 
     def count_final_events(self) -> int:
@@ -837,6 +958,16 @@ def _load_stream(clips: Mapping[str, Any], clip_ids: Sequence[str]) -> tuple[np.
     return stream, round(stream.size / TARGET_SAMPLE_RATE_HZ, 2)
 
 
+def _load_speed_stream(
+    clips: Mapping[str, Any], clip_ids: Sequence[str], factor: float
+) -> tuple[np.ndarray, float]:
+    """Build a continuous stream, then speed it up pitch-preservingly (fast speaker)."""
+    stream, _ = _load_stream(clips, clip_ids)
+    accelerated = speed_up_pcm16(stream, TARGET_SAMPLE_RATE_HZ, factor)
+    return accelerated, round(accelerated.size / TARGET_SAMPLE_RATE_HZ, 2)
+
+
+
 async def _run_phases(
     args: argparse.Namespace,
     *,
@@ -845,16 +976,26 @@ async def _run_phases(
     collector: EventCollector,
     sink: SimulatedRealtimePlaybackSink,
     orchestrator: Any,
+    probe: PipelineClauseProbe,
     clips: Mapping[str, Any],
     report: dict[str, Any],
 ) -> None:
     en_stream, en_seconds = _load_stream(clips, EN_STREAM_CLIPS)
+    fast_stream, fast_seconds = _load_speed_stream(
+        clips, FAST_EN_STREAM_CLIPS, FAST_EN_SPEED_FACTOR
+    )
     vi_stream, vi_seconds = _load_stream(clips, VI_STREAM_CLIPS)
     report["streams"] = {
         "en": {"clips": list(EN_STREAM_CLIPS), "seconds": en_seconds},
+        "fast_en": {
+            "clips": list(FAST_EN_STREAM_CLIPS),
+            "speed_factor": FAST_EN_SPEED_FACTOR,
+            "seconds": fast_seconds,
+        },
         "vi": {"clips": list(VI_STREAM_CLIPS), "seconds": vi_seconds},
         "breath_pause_pattern_ms": list(BREATH_PAUSE_PATTERN_MS),
     }
+
 
     start_response = await _request(
         client, "POST", "/api/session/start", json=_config_payload("en", "vi")
@@ -874,26 +1015,43 @@ async def _run_phases(
     report["warmup"] = {"duration_s": round(warmup.size / TARGET_SAMPLE_RATE_HZ, 2)}
     sink.reset_measurements()
     collector.events.clear()
+    collector.latency_rows.clear()
     warmup_stats = orchestrator.stats()
 
     # Phase A: continuous English speech -> Vietnamese.
+    probe.set_phase("en")
     await _stream_audio(audio_socket, en_stream)
     await _wait_for_drain(orchestrator, sink, timeout_s=args.drain_timeout)
     after_en = orchestrator.stats().utterances_completed
     report["phase_en"] = {"utterances": after_en - warmup_stats.utterances_completed}
     _LOGGER.info("English continuous stream complete (%s s)", en_seconds)
 
-    # Phase B: hot switch to continuous Vietnamese -> English.
+    # Phase B: fast English 1.25x (~220+ WPM) -> Vietnamese.
+    probe.set_phase("fast_en")
+    await _stream_audio(audio_socket, fast_stream)
+    await _wait_for_drain(orchestrator, sink, timeout_s=args.drain_timeout)
+    after_fast = orchestrator.stats().utterances_completed
+    report["phase_fast_en"] = {
+        "utterances": after_fast - after_en,
+        "speed_factor": FAST_EN_SPEED_FACTOR,
+        "seconds": fast_seconds,
+    }
+    _LOGGER.info("Fast English 1.25x stream complete (%s s)", fast_seconds)
+
+    # Phase C: hot switch to continuous Vietnamese -> English.
+    probe.set_phase("vi")
     await _apply_config(client, "vi", "en")
     await asyncio.sleep(0.3)
     await _stream_audio(audio_socket, vi_stream)
     await _wait_for_drain(orchestrator, sink, timeout_s=args.drain_timeout)
     after_vi = orchestrator.stats().utterances_completed
-    report["phase_vi"] = {"utterances": after_vi - after_en}
+    report["phase_vi"] = {"utterances": after_vi - after_fast}
     _LOGGER.info("Vietnamese continuous stream complete (%s s)", vi_seconds)
 
-    # Phase C: speech-free stress clips must produce zero subtitles.
+    # Phase D: speech-free stress clips must produce zero subtitles.
+    probe.set_phase("stress")
     await _apply_config(client, "en", "vi")
+
     await asyncio.sleep(0.3)
     stress_rows: list[dict[str, Any]] = []
     hallucinations = 0
@@ -927,6 +1085,7 @@ async def _run_phases(
 
     rows = sink.lags
     stats = orchestrator.stats()
+    detected_utterances = max(stats.utterances_completed - warmup_stats.utterances_completed, 0)
     report["utterances"] = rows
     report["playback"] = {
         "max_queue_seconds": round(sink.peak_queue_seconds, 3),
@@ -937,12 +1096,31 @@ async def _run_phases(
         "dropped_tts_clauses": (
             stats.dropped_tts_clauses - warmup_stats.dropped_tts_clauses
         ),
+        "dropped_continuation_clauses": (
+            stats.dropped_continuation_clauses - warmup_stats.dropped_continuation_clauses
+        ),
+        "voiced_utterances": sum(1 for row in rows if row.get("is_first")),
+        "detected_utterances": detected_utterances,
         "adaptive_max_speed": MAX_SPEED_FACTOR,
         "fade_ms": DEFAULT_FADE_MS,
     }
     report["aggregates"] = summarize_utterances(rows)
-    report["aggregates"]["detected_utterances"] = stats.utterances_completed
-    report["aggregates"]["voiced_utterances"] = sum(1 for row in rows if row.get("is_first"))
+    report["aggregates"]["detected_utterances"] = detected_utterances
+    report["aggregates"]["voiced_utterances"] = sum(
+        1 for row in rows if row.get("is_first")
+    )
+
+    latency_rows = collector.latency_rows
+    breakdown: dict[str, Any] = {}
+    for key in ("captureMs", "asrMs", "mtTtftMs", "ttsTtfaMs", "totalTtfaMs"):
+        values = [
+            float(row[key])
+            for row in latency_rows
+            if isinstance(row.get(key), int | float)
+        ]
+        breakdown[key] = compute_percentiles(values) if values else None
+    report["latency_breakdown"] = breakdown
+
 
 
 async def _run_async(args: argparse.Namespace) -> dict[str, Any]:
@@ -974,8 +1152,10 @@ async def _run_async(args: argparse.Namespace) -> dict[str, Any]:
         "utterances": [],
         "playback": {},
         "aggregates": {},
+        "latency_breakdown": {},
         "stress": {},
         "hardware": {},
+        "power_state": {},
         "cleanup": {},
         "continuous_gates": {},
     }
@@ -984,7 +1164,9 @@ async def _run_async(args: argparse.Namespace) -> dict[str, Any]:
     runtime = build_production_runtime(settings)
     sink = SimulatedRealtimePlaybackSink()
     runtime.orchestrator._playback_factory = lambda _config: sink
-    PipelineClauseProbe(runtime.orchestrator, sink).install()
+    probe = PipelineClauseProbe(runtime.orchestrator, sink)
+    probe.install()
+
 
     application = create_app(
         runtime=runtime,
@@ -1031,6 +1213,7 @@ async def _run_async(args: argparse.Namespace) -> dict[str, Any]:
                             collector=collector,
                             sink=sink,
                             orchestrator=runtime.orchestrator,
+                            probe=probe,
                             clips=clips,
                             report=report,
                         )
@@ -1077,6 +1260,7 @@ async def _run_async(args: argparse.Namespace) -> dict[str, Any]:
             "zombie_llama_processes": _count_llama_processes(),
             "session_stopped": bool(report.get("session", {}).get("stop")),
         }
+        report["power_state"] = collect_power_state(runtime)
         report["continuous_gates"] = evaluate_continuous_gates(report)
         report["status"] = (
             "ok"
@@ -1135,6 +1319,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "Continuous realtime: "
         f"utterances={aggregates.get('utterances_completed')}"
         f"/{aggregates.get('detected_utterances')} detected | "
+        f"voiced={playback.get('voiced_utterances')} "
+        f"dropped_cont={playback.get('dropped_continuation_clauses')} | "
         f"processing p50={processing.get('p50_ms')} ms / p95={processing.get('p95_ms')} ms | "
         f"perceived p50={perceived.get('p50_ms')} ms / p95={perceived.get('p95_ms')} ms | "
         f"max_queue={playback.get('max_queue_seconds')} s | "
@@ -1143,6 +1329,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"peak_vram={hardware.get('peak_vram_mb')} MB | "
         f"zombies={report['cleanup'].get('zombie_llama_processes')} | "
         f"all_passed={gates['all_passed']}"
+    )
+    power = report.get("power_state") or {}
+    print(
+        "Power tier: "
+        f"profile={power.get('active_power_profile')} "
+        f"on_ac={power.get('on_ac_power')} battery={power.get('battery_percent')}% "
+        f"asr={power.get('asr_model')} skip_partial_asr={power.get('skip_partial_asr')}"
     )
     return 0 if gates["all_passed"] else 1
 

@@ -1,6 +1,6 @@
-# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.1`
+# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.2`
 
-> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.1-realtime`, chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
+> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.2-subsecond-complete`, chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
 
 ---
 
@@ -84,7 +84,7 @@ Khi bạn bấm "Stop sharing" trên thanh trình duyệt, Cockpit sẽ tự d�
 - **Hướng phiên dịch:** chọn **Ngôn ngữ nguồn** (`Tự nhận diện` / Tiếng Việt / Tiếng Anh / Tiếng Trung) và **Ngôn ngữ đích**, hoặc bấm nút **⇄** để đảo chiều nhanh.
 - **Tai nghe đầu ra:** mặc định là **"Theo mặc định hệ thống Windows (Tự động chuyển)"** — bạn cắm/rút tai nghe hay chuyển Bluetooth thì bản dịch tự phát ra thiết bị mặc định mới trong **dưới 85 ms** (không cần dừng phiên). Chỉ chọn tay khi muốn ghim cố định một tai nghe.
 - **Chế độ tốc độ:**
-  - **⚡ Siêu nhanh** — ưu tiên độ trễ thấp (< 1 giây), câu được cắt theo cụm ngắn.
+  - **⚡ Siêu nhanh** — ưu tiên độ trễ thấp, luôn đọc trọn 100% câu (không cắt ngang giữa câu) và tự tăng tốc `1.0x → 1.55x`.
   - **🎯 Cân bằng** — câu dài hơn, mượt hơn, trễ cao hơn một chút.
 - **Áp dụng cài đặt:** đổi cấu hình **ngay khi đang chạy** mà không cần dừng phiên.
 
@@ -106,7 +106,7 @@ Khi bạn bấm "Stop sharing" trên thanh trình duyệt, Cockpit sẽ tự d�
 
 Khi bật **Tự giảm âm ứng dụng đang họp**, âm lượng của ứng dụng nguồn (Zoom/Teams…) sẽ tự nhỏ lại trong lúc tai nghe phát bản dịch, rồi tự trả về mức cũ. Kéo thanh **Mức giảm âm** để chọn mức nhỏ (ví dụ 25%).
 
-Bản dịch còn tự tăng tốc đuổi kịp trong khoảng **`1.0x → 1.35x`** (giữ nguyên cao độ giọng nói) khi âm thanh bị trễ — bật/tắt bằng ô **Tự tăng tốc đuổi kịp (1.0x–1.35x)**.
+Bản dịch còn tự tăng tốc đuổi kịp trong khoảng **`1.0x → 1.55x`** (giữ nguyên cao độ giọng nói) theo cả tốc độ nói của người nguồn lẫn độ sâu hàng đợi âm thanh — bật/tắt bằng ô **Tự tăng tốc đuổi kịp (1.0x–1.55x)**.
 
 Âm lượng gốc **luôn được khôi phục** khi dừng phiên, kể cả khi ứng dụng gặp lỗi.
 
@@ -127,6 +127,19 @@ Bấm một trong ba nút để xuất:
 | `.SRT` | Phụ đề cho video/ghi âm cuộc họp |
 
 Tệp được tải về máy với mã hoá UTF-8 (tiếng Việt và tiếng Trung hiển thị đúng).
+
+### 4.6. Chế độ Thông minh Dùng Pin (Battery-Resilient Mode)
+
+Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `GetSystemPowerStatus`, không cần bạn cấu hình) và tự tối ưu để vẫn dịch mượt **dưới 1 giây** khi họp bằng pin:
+
+| Trạng thái | Mô hình nhận dạng giọng nói (ASR) | Tối ưu tự động |
+|---|---|---|
+| **Cắm sạc (AC)** | `faster-whisper-large-v3-turbo` (`int8`) — chất lượng cao nhất | Đầy đủ phụ đề tạm (`partial`) + bản dịch trực tiếp |
+| **Dùng pin (30 W)** | `faster-whisper-small` (`int8`, nhẹ hơn ~3.3x, tốn ít pin hơn) | Bỏ qua phụ đề tạm trên GPU để bản dịch cuối **không phải chờ**; tắt Windows EcoQoS để TTS/VAD vẫn chạy trên P-core; giữ máy không ngủ sâu giữa cuộc họp |
+
+- Bạn **không cần làm gì**: chỉ cần rút sạc trước khi mở phiên là hệ thống tự chọn chế độ pin ngay từ lúc khởi động.
+- Muốn ép chế độ (ví dụ để thử nghiệm): đặt biến môi trường `V2V_POWER_PROFILE=battery` (hoặc `ac`) trước khi chạy `start_interpreter.bat`; mặc định `auto` là tự phát hiện.
+- Bản dịch cuối (`FinalAsr → FinalMt`) và âm thanh đọc ra **luôn đầy đủ 100% câu** ở cả hai chế độ — chỉ phụ đề tạm (chữ đang chạy) là được lược bớt khi dùng pin để tiết kiệm GPU và pin.
 
 ---
 
@@ -184,6 +197,10 @@ Tệp được tải về máy với mã hoá UTF-8 (tiếng Việt và tiếng 
 | TTFA (Siêu nhanh, 6 chiều VI↔EN↔ZH) | **p50 592 ms** / p95 675 ms | < 850 / < 1000 ms |
 | TTFA khi soak mật độ cao | **p50 583 ms** / p95 611 ms | < 850 / < 1000 ms |
 | Độ trễ cảm nhận liên tục (`P7-T01`) | **p50 589.1 ms** / p95 1401.4 ms | — |
+| Đọc trọn câu (`v1.2`, `ADR-006`) | **0% cắt ngang giữa câu** (Iron Law) | 0 continuation drops |
+| Tốc độ đọc thích ứng (`v1.2`) | **1.0x → 1.55x** theo WPM + hàng đợi | Cao độ giữ nguyên |
+| **Chế độ pin 30 W (`ADR-007`)** | **Processing p50 574.0 ms / p95 643.8 ms**, Perceived p50 593.4 ms / p95 1316.9 ms, VRAM **1938 MB** | p50 < 600 / p95 < 1000 ms |
+| Báo cáo kiểm chứng `v1.2` | `benchmarks/continuous_realtime_report.json` | Chạy `benchmarks/verify_continuous_realtime.py` |
 | Tự chuyển loa khi đổi thiết bị Windows (`P7-T02`) | **72.75–85.27 ms** | < 85 ms (mục tiêu) |
 | Ảo giác trên clip im lặng/tạp âm | **0** | 0 |
 | Fault-injection sống (kill/restart, churn, khôi phục âm lượng) | **5/5 PASS** | 5/5 |
@@ -192,4 +209,4 @@ Tệp được tải về máy với mã hoá UTF-8 (tiếng Việt và tiếng 
 
 ---
 
-*Phiên bản tài liệu: `v1.1-realtime` — cập nhật 2026-12-13. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*
+*Phiên bản tài liệu: `v1.2-subsecond-complete` — cập nhật 2026-12-13. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*

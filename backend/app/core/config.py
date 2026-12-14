@@ -8,7 +8,7 @@ Every value can be overridden through an environment variable prefixed with
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Final, Self
+from typing import Final, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -62,6 +62,7 @@ class AppSettings(BaseSettings):
     vram_budget_mb: float = Field(default=_VRAM_BUDGET_MAX_MB, gt=0.0, le=_VRAM_BUDGET_MAX_MB)
     llama_ctx_size: int = 1024
     sliding_context_sentences: int = 3
+    power_profile: Literal["auto", "ac", "battery"] = "auto"
 
     log_level: str = "INFO"
     log_json: bool = False

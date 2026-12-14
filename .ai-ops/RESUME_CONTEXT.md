@@ -1,11 +1,13 @@
 # RESUME CONTEXT — Realtime V2V Interpreter (`D:\BTL`)
 
-- **Trạng thái hiện tại:** `RUNNING` (`milestone/v1.1-realtime` DONE @ `6b5c152`; đang thực thi **Phase 8 — `v1.2` Sub-Second Complete-Sentence Adaptive Realtime** theo `ADR-006`, giao **`P8-T01` `Deep-Focus`** cho `DEEPSEEK`)
-- **Save Point gần nhất:** `savepoint/P7-T03` + `milestone/v1.1-realtime` (`6b5c152`, GitHub synced: `true`)
-- **Phase / Task hiện hành:** `P8` / **`P8-T01`** (`ASSIGNED`, Attempt 1, Complexity: **`Deep-Focus`** — task `1 / 2` của Phase 8 `v1.2`) — Tiến độ: **`29 / 31` (`93.5%`)**
-- **Worker đang thực thi:** `DEEPSEEK` (**DeepSeek V4.1 Flash trên OpenCode**)
-- **Kế hoạch Phase 8 (`ADR-006` — 3 lỗi thực tế `v1.1` + mục tiêu `< 1 s` đọc trọn câu):**
-  - `P8-T01` (`ASSIGNED`, `Deep-Focus`): Native Multi-Turn HY-MT Context (xóa sạch `"Chỉ cần dịch những câu sau thôi:"`), Non-Speech & `"Silence"` Layer-4 Shield, và Rolling Tail-Words ASR Context cho tiếng Anh nói nhanh/nuốt chữ.
-  - `P8-T02` (`TODO`, `Deep-Focus`): **Cam kết đọc trọn 100% câu (`0` cắt ngang giữa câu!)** + **TTS Dead-Air Silence Trimming** + **True Linear WSOLA (`1.0x → 1.55x`) theo tốc độ nói (WPM) & queue depth** + kiểm chứng tốc độ `< 1.0 s` p50 trên giọng tiếng Anh nói nhanh liên tục → **`milestone/v1.2-subsecond-complete`**!
-- **Bước kế tiếp ngay khi `RESUME` / `next`:**
-  - DeepSeek V4.1 Flash (**mở phiên OpenCode mới `/new`**, Complexity **`Deep-Focus`**) thực thi [P8_T01.md](file:///D:/BTL/.ai-ops/tasks/P8_T01.md).
+- **Trạng thái hiện tại:** **`COMPLETED` (`milestone/v1.2-subsecond-complete` — `31 / 31` tasks — `100.0%`)**
+- **Save Point & Release Tag cuối cùng:** `savepoint/P8-T02` + **`milestone/v1.2-subsecond-complete`** (GitHub synced: `true`)
+- **Khởi động & Tắt 1-Click:**
+  - Bật: Nhấp đúp [start_interpreter.bat](file:///D:/BTL/start_interpreter.bat) *(tự phát hiện Sạc AC vs Pin để tối ưu P-core & ASR; tự dọn cổng cũ nếu lỡ đóng cửa sổ `X`!)*.
+  - Tắt: Nhấn `Ctrl + C` hoặc nhấp đúp [stop_interpreter.bat](file:///D:/BTL/stop_interpreter.bat).
+  - Tài liệu: [USER_GUIDE.md](file:///D:/BTL/USER_GUIDE.md) & [README.md](file:///D:/BTL/README.md).
+- **Chỉ số thật `v1.2-subsecond-complete` ĐO NGAY TRÊN PIN `30 W` (`57%` pin, 71.4 s nói liên tục gồm Fast English `1.25x`):**
+  - Đọc trọn câu (Iron Law): **`34 / 34` (`100%`, `0` cắt ngang giữa câu!)**
+  - Processing TTFA: **`574.03 ms` p50 / `643.81 ms` p95** | **Độ trễ tai nghe cảm nhận: `593.41 ms` (`0.59 s`!) p50 / `1316.91 ms` p95** (`609.25 ms` trên Fast English `1.25x`)
+  - Peak VRAM trên pin: **`1938.05 MB`** (tiết kiệm `802 MB` so với AC) | `0` prompt leak | `0` ảo giác `"Silence"` | `0` zombie
+  - Kiểm thử tự động: **`155 / 155` xUnit (.NET 8.0, 0 warn/err)** + **`146 / 146` Python pytest** + **`ruff` 0 lỗi**
