@@ -1,6 +1,6 @@
-# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.5`
+# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.6`
 
-> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.5-cabin-interpreter` (kế thừa `v1.4-elastic-edge`, `v1.3-semantic-prosody` và `v1.2-subsecond-complete`), chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
+> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.6-studio-flow` (kế thừa `v1.5-cabin-interpreter`, `v1.4-elastic-edge`, `v1.3-semantic-prosody` và `v1.2-subsecond-complete`), chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
 
 ---
 
@@ -143,6 +143,18 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 - Muốn chạy hoàn toàn trên CPU (không dùng GPU): đặt `V2V_DEVICE_PREFERENCE=cpu` trước khi chạy. Hệ thống tự dò P-core Intel và ghim luồng vào đó.
 - Bản dịch cuối (`FinalAsr → FinalMt`) và âm thanh đọc ra **luôn đầy đủ 100% câu** ở mọi chế độ — chỉ phụ đề tạm (chữ đang chạy) là được lược bớt khi dùng pin để tiết kiệm GPU và pin.
 
+### 4.7. Văn bản liền mạch & 13 giọng đọc Studio (`v1.6`)
+
+- **Hai chế độ xem phụ đề:** thanh trên cùng của bảng **Phụ đề song ngữ trực tiếp** có nút chuyển **`Văn bản liền mạch`** (mặc định) và **`Dạng thẻ chi tiết`**.
+  - **Văn bản liền mạch:** phụ đề chạy liền mạch như đang gõ bàn phím theo từng đoạn văn, có con trỏ nhấp nháy `▍` ở cuối câu đang dịch; chỉ tự xuống đoạn khi người nói nghỉ `>= 6 giây`, khi đổi cặp ngôn ngữ, hoặc khi đoạn đã dài `>= 420 ký tự` và hết câu. Bấm **`Hiện bản gốc`** để bật/tắt đoạn văn bản gốc song song; khi cuộn lên xem lại, nút **`↓ Về cuối văn bản`** đưa bạn về ngay dòng đang dịch. Nút **`.TXT` / `.MD` / `.SRT`** và **`Xóa màn hình`** vẫn hoạt động như cũ.
+  - **Dạng thẻ chi tiết:** giữ nguyên từng thẻ phụ đề kèm chỉ số TTFA/ASR/MT/TTS và nút **`↓ Mới nhất trên cùng`** để kiểm tra độ trễ từng lát cắt.
+- **Chọn giọng đọc bản dịch:** ngay dưới phần ngôn ngữ / tốc độ có dropdown **`Giọng đọc bản dịch`** — mặc định **`Mặc định siêu nhanh (Piper)`**, hoặc chọn trong **13 giọng CPU `0 MB` VRAM** có sẵn trên đĩa theo ngôn ngữ đích:
+  - **Tiếng Việt (7 giọng):** Piper siêu nhanh + 6 giọng VieNeu 24 kHz Studio (*Minh Quân, Xuân Tiên, Ái Hân, Adam, Trúc Ly, Hữu Quân*).
+  - **Tiếng Anh (3 giọng):** Piper Lessac + Kokoro *Heart*, *Michael*.
+  - **Tiếng Trung (3 giọng):** Piper Huayan + Kokoro *Xiaobei*, *Yunxi*.
+  - Đang họp mà đổi giọng, hệ thống tự gửi cấu hình nóng (`PATCH /api/session/config`) — **không cần dừng phiên**, giọng mới có hiệu lực ngay ở mệnh đề tiếp theo.
+- **Nói ngắn gọn, dịch sát nghĩa:** bản dịch tự nén các cụm hành chính dài thành từ nói ngắn gọn (ví dụ *"một cách tức thời" → "ngay"*, *"in order to" → "to"*) mà vẫn giữ nguyên 100% nghĩa, số liệu và tên riêng; đồng thời không còn chèn thừa `"và "` khi nối mệnh đề và không lặp lại câu cũ trên các mảnh nói ngắn.
+
 ---
 
 ## 5. Kịch bản Demo 3 phút
@@ -193,7 +205,13 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 
 ## 7. Hiệu năng thực đo trên RTX 3050 6GB
 
-**Mới trong `v1.5-cabin-interpreter` (`ADR-010`):**
+**Mới trong `v1.6-studio-flow` (`ADR-011`):**
+
+- **Phụ đề văn bản liền mạch + 13 giọng Studio CPU:** mặc định `Văn bản liền mạch` kiểu gõ bàn phím (tự xuống đoạn khi nghỉ `>= 6 s` / đổi chiều / đủ `420` ký tự hết câu, con trỏ `▍`), toggle `Dạng thẻ chi tiết`, `Hiện bản gốc`, chọn nóng giữa 13 giọng đọc (`7 VI + 3 EN + 3 ZH`) với **`0 MB` VRAM** thêm; giọng VieNeu 24 kHz và Kokoro-82M chạy 100% CPU.
+- **Cabin precision & nói ngắn gọn:** bỏ hẳn chèn thừa `"và "`, không lặp câu cũ trên mảnh ngắn (`<= 5` từ / `<= 16` chữ Hán), không biến câu gián tiếp `"how salt performs"` hay vế nối tiếp `"is still a mystery"` thành câu hỏi `?`, và nén từ vựng phát âm VI/EN/ZH ngắn hơn `>= 15%` mà giữ nguyên nghĩa.
+- **Đo thật trên pin (`gpu_battery`, `V2V_POWER_PROFILE=battery`):** Processing TTFA **p50 474.24 ms / p95 990.24 ms**, Perceived **p50 534.46 / p95 1408.74 ms**, Fast EN `1.25x` **511.32 / 1293.07 ms**, Peak VRAM **1918.05 MB**, **12/12 gates PASS**, `0` ảo giác, `0` zombie.
+
+**Lịch sử `v1.5-cabin-interpreter` (`ADR-010`):**
 
 - **Dịch như phiên dịch cabin:** câu dài bị cắt thành nhiều lát vẫn được nối mạch tự nhiên — bỏ từ đệm/nói lắp (`"um, uh, we we need..."` → `"we need..."`), nối keo liên kết khi mệnh đề trước còn mở (`"và trên cơ sở đó,"`), dự phóng cặp cấu trúc (`Not only … but also`, `Although … however`, `If … then`) và bẻ lái mượt (`however`, `actually`, `"is a complete myth"`) **không bao giờ nói "xin lỗi"**.
 - **Treo giọng an toàn thanh điệu:** mệnh đề còn dang dở chỉ nghỉ `75 ms` (sàn `50 ms`) với ngữ điệu lên nhẹ thay vì hạ giọng dứt khoát; câu trọn nghĩa vẫn nghỉ `260 ms`/`320 ms`. Tiếng Việt và tiếng Trung **không bị đổi cao độ** nên thanh điệu giữ nguyên 100%.
@@ -235,4 +253,4 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 
 ---
 
-*Phiên bản tài liệu: `v1.5-cabin-interpreter` (nền `v1.4-elastic-edge` + `v1.3-semantic-prosody` + `v1.2-subsecond-complete`) — cập nhật 2026-12-15. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*
+*Phiên bản tài liệu: `v1.6-studio-flow` (nền `v1.5-cabin-interpreter` + `v1.4-elastic-edge` + `v1.3-semantic-prosody` + `v1.2-subsecond-complete`) — cập nhật 2026-12-15. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*

@@ -140,6 +140,19 @@
                 🎯 Cân bằng
             </button>
         </div>
+
+        <label class="field">
+            <span>Giọng đọc bản dịch</span>
+            <select value="@(Controller.TtsVoiceId ?? string.Empty)"
+                    @onchange="OnTtsVoiceChanged"
+                    disabled="@Controller.IsBusy">
+                <option value="">Mặc định siêu nhanh (Piper)</option>
+                @foreach (TtsVoiceDto voice in Controller.AvailableVoicesForTargetLang)
+                {
+                    <option value="@voice.Id">@voice.DisplayName</option>
+                }
+            </select>
+        </label>
     </div>
 
     <div class="control-group">
@@ -283,6 +296,24 @@
     private void SetSpeedMode(SpeedMode mode) => Controller.SpeedMode = mode;
 
     private void SwapLanguages() => Controller.SwapLanguages();
+
+    private async Task ApplyLiveConfigAsync() => await Controller.ApplyHotConfigAsync();
+
+    private async Task OnTtsVoiceChanged(ChangeEventArgs args)
+    {
+        string raw = args.Value?.ToString() ?? string.Empty;
+        string? selected = string.IsNullOrWhiteSpace(raw) ? null : raw;
+        if (string.Equals(Controller.TtsVoiceId, selected, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        Controller.TtsVoiceId = selected;
+        if (Controller.CurrentSessionState == SessionState.Running && !Controller.IsBusy)
+        {
+            await ApplyLiveConfigAsync();
+        }
+    }
 
     private void OnDuckingLevelChanged(ChangeEventArgs args)
     {

@@ -52,6 +52,14 @@ public sealed class SessionControlController : IDisposable
     /// <summary>Audio-producing Windows processes that can be captured with WASAPI loopback.</summary>
     public IReadOnlyList<AudioProcessDto> Processes { get; private set; } = [];
 
+    /// <summary>Curated local CPU TTS voices loaded from <c>GET /api/tts/voices</c>.</summary>
+    public IReadOnlyList<TtsVoiceDto> Voices { get; private set; } = [];
+
+    /// <summary>Voices available for the currently selected target language.</summary>
+    public IReadOnlyList<TtsVoiceDto> AvailableVoicesForTargetLang => Voices
+        .Where(v => v.Available && v.Language == TargetLang)
+        .ToList();
+
     // ---------------------------------------------------------------- editable configuration
 
     /// <summary>Selected audio source.</summary>
@@ -69,8 +77,26 @@ public sealed class SessionControlController : IDisposable
     /// <summary>Spoken language of the meeting.</summary>
     public LanguageCode SourceLang { get; set; } = LanguageCode.Auto;
 
+    private LanguageCode _targetLang = LanguageCode.Vi;
+
     /// <summary>Language the meeting is translated into.</summary>
-    public LanguageCode TargetLang { get; set; } = LanguageCode.Vi;
+    public LanguageCode TargetLang
+    {
+        get => _targetLang;
+        set
+        {
+            if (_targetLang == value)
+            {
+                return;
+            }
+
+            _targetLang = value;
+            EnsureTtsVoiceCompatible();
+        }
+    }
+
+    /// <summary>Selected local CPU TTS voice id; <see langword="null"/> = Piper default.</summary>
+    public string? TtsVoiceId { get; set; }
 
     /// <summary>Latency / quality trade-off.</summary>
     public SpeedMode SpeedMode { get; set; } = SpeedMode.UltraFast;
@@ -150,6 +176,7 @@ public sealed class SessionControlController : IDisposable
             ApplyDevices(await devicesTask.ConfigureAwait(false), preserveSelection: false);
             ApplyProcesses((await processesTask.ConfigureAwait(false)).Processes, preserveSelection: false);
             ApplyStatus(await statusTask.ConfigureAwait(false));
+            await LoadVoicesSafelyAsync(cancellationToken).ConfigureAwait(false);
 
             IsInitialized = true;
             ErrorMessage = null;
@@ -181,6 +208,7 @@ public sealed class SessionControlController : IDisposable
 
             ApplyDevices(await devicesTask.ConfigureAwait(false), preserveSelection: true);
             ApplyProcesses((await processesTask.ConfigureAwait(false)).Processes, preserveSelection: true);
+            await LoadVoicesSafelyAsync(cancellationToken).ConfigureAwait(false);
 
             StatusMessage = "Đã làm mới danh sách thiết bị và ứng dụng.";
             ErrorMessage = null;
@@ -215,6 +243,7 @@ public sealed class SessionControlController : IDisposable
             TargetLang = LanguageCode.Vi;
         }
 
+        EnsureTtsVoiceCompatible();
         RaiseStateChanged();
     }
 
@@ -417,6 +446,7 @@ public sealed class SessionControlController : IDisposable
         AutoDuckingEnabled = AutoDuckingEnabled,
         DuckingLevel = DuckingLevel,
         AdaptiveSpeedEnabled = AdaptiveSpeedEnabled,
+        TtsVoiceId = TtsVoiceId,
     };
 
     /// <inheritdoc />
@@ -548,6 +578,35 @@ public sealed class SessionControlController : IDisposable
         AutoDuckingEnabled = config.AutoDuckingEnabled;
         DuckingLevel = config.DuckingLevel;
         AdaptiveSpeedEnabled = config.AdaptiveSpeedEnabled;
+        TtsVoiceId = config.TtsVoiceId;
+    }
+
+    private async Task LoadVoicesSafelyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            TtsVoicesResponse response = await _api.GetTtsVoicesAsync(cancellationToken).ConfigureAwait(false);
+            Voices = response.Voices ?? [];
+            EnsureTtsVoiceCompatible();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không tải được danh sách giọng đọc TTS; dùng giọng Piper mặc định.");
+        }
+    }
+
+    private void EnsureTtsVoiceCompatible()
+    {
+        if (TtsVoiceId is not null
+            && !AvailableVoicesForTargetLang.Any(voice =>
+                string.Equals(voice.Id, TtsVoiceId, StringComparison.Ordinal)))
+        {
+            TtsVoiceId = null;
+        }
     }
 
     private void RaiseStateChanged()

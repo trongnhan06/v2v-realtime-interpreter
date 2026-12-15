@@ -18,6 +18,7 @@ public sealed class SidecarApiClient : ISidecarApiClient
     private const string SessionConfigEndpoint = "api/session/config";
     private const string SessionCancelEndpoint = "api/session/cancel";
     private const string GlossaryEndpoint = "api/glossary";
+    private const string TtsVoicesEndpoint = "api/tts/voices";
 
     private readonly HttpClient _http;
 
@@ -65,6 +66,9 @@ public sealed class SidecarApiClient : ISidecarApiClient
         ArgumentNullException.ThrowIfNull(payload);
         return SendAsync<GlossaryPayload>(HttpMethod.Put, GlossaryEndpoint, payload, cancellationToken);
     }
+
+    public Task<TtsVoicesResponse> GetTtsVoicesAsync(CancellationToken cancellationToken = default)
+        => SendAsync<TtsVoicesResponse>(HttpMethod.Get, TtsVoicesEndpoint, payload: null, cancellationToken);
 
     public async Task<TranscriptExportFile> ExportTranscriptAsync(
         TranscriptExportFormat format,

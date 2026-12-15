@@ -3,8 +3,8 @@ using V2VInterpreter.Contracts;
 namespace V2VInterpreter.Web.Services;
 
 /// <summary>
-/// Typed client for the 11 frozen REST endpoints of the Python AI Engine Sidecar
-/// (<c>http://127.0.0.1:8001</c>). Every payload is serialized with
+/// Typed client for the 12 REST endpoints (v1.0 + v1.1 additive) of the Python AI Engine
+/// Sidecar (<c>http://127.0.0.1:8001</c>). Every payload is serialized with
 /// <see cref="SidecarJson.Options"/> so the wire format stays camelCase.
 /// </summary>
 public interface ISidecarApiClient
@@ -38,6 +38,9 @@ public interface ISidecarApiClient
 
     /// <summary><c>PUT /api/glossary</c>.</summary>
     Task<GlossaryPayload> UpdateGlossaryAsync(GlossaryPayload payload, CancellationToken cancellationToken = default);
+
+    /// <summary><c>GET /api/tts/voices</c> (v1.1 local CPU studio voice catalog).</summary>
+    Task<TtsVoicesResponse> GetTtsVoicesAsync(CancellationToken cancellationToken = default);
 
     /// <summary><c>GET /api/transcript/export?format=txt|md|srt</c>.</summary>
     Task<TranscriptExportFile> ExportTranscriptAsync(TranscriptExportFormat format, CancellationToken cancellationToken = default);

@@ -1,4 +1,7 @@
+@using Microsoft.JSInterop
 @inject LiveSubtitleFeedController Feed
+@inject IJSRuntime JS
+@inject ILogger<LiveSubtitlePanel> Logger
 @implements IAsyncDisposable
 
 <section class="panel panel-subtitles" aria-label="Phụ đề song ngữ trực tiếp">
@@ -7,17 +10,43 @@
         <span class="stream-badge">@StreamLabel</span>
     </div>
 
-    <div class="export-bar">
-        <button type="button"
-                class="button-ghost button-compact sort-toggle"
-                title="Đổi thứ tự hiển thị phụ đề"
-                @onclick="ToggleSortOrder">
-            @(Feed.NewestFirst ? "↓ Mới nhất trên cùng" : "↑ Cũ → Mới")
-        </button>
-        <a class="button-ghost button-compact" href="@TxtHref" download>Xuất .TXT</a>
-        <a class="button-ghost button-compact" href="@MdHref" download>Xuất .MD</a>
-        <a class="button-ghost button-compact" href="@SrtHref" download>Xuất .SRT</a>
-        <button type="button" class="button-ghost button-compact" @onclick="ClearFeed">Xóa màn hình</button>
+    <div class="subtitle-toolbar">
+        <div class="segmented view-mode-toggle" role="group" aria-label="Chế độ hiển thị phụ đề">
+            <button type="button"
+                    class="@(Feed.IsDocumentFlowMode ? "segment segment-active" : "segment")"
+                    @onclick="() => SetDocumentFlowMode(true)">
+                Văn bản liền mạch
+            </button>
+            <button type="button"
+                    class="@(!Feed.IsDocumentFlowMode ? "segment segment-active" : "segment")"
+                    @onclick="() => SetDocumentFlowMode(false)">
+                Dạng thẻ chi tiết
+            </button>
+        </div>
+        <div class="export-bar">
+            @if (Feed.IsDocumentFlowMode)
+            {
+                <button type="button"
+                        class="@(Feed.ShowSourceParagraphs ? "button-ghost button-compact source-toggle source-toggle-active" : "button-ghost button-compact source-toggle")"
+                        title="Bật/tắt đoạn văn bản gốc song song"
+                        @onclick="ToggleSourceParagraphs">
+                    Hiện bản gốc
+                </button>
+            }
+            else
+            {
+                <button type="button"
+                        class="button-ghost button-compact sort-toggle"
+                        title="Đổi thứ tự hiển thị phụ đề"
+                        @onclick="ToggleSortOrder">
+                    @(Feed.NewestFirst ? "↓ Mới nhất trên cùng" : "↑ Cũ → Mới")
+                </button>
+            }
+            <a class="button-ghost button-compact" href="@TxtHref" download>Xuất .TXT</a>
+            <a class="button-ghost button-compact" href="@MdHref" download>Xuất .MD</a>
+            <a class="button-ghost button-compact" href="@SrtHref" download>Xuất .SRT</a>
+            <button type="button" class="button-ghost button-compact" @onclick="ClearFeed">Xóa màn hình</button>
+        </div>
     </div>
 
     @if (!SidecarOnline)
@@ -32,6 +61,60 @@
         <p class="empty-hint">
             Chưa có phụ đề. Khung này hiển thị bản dịch trực tiếp ngay khi pipeline AI Engine được kích hoạt.
         </p>
+    }
+    else if (Feed.IsDocumentFlowMode)
+    {
+        IReadOnlyList<TranscriptParagraph> paragraphs = Feed.Paragraphs;
+        <div class="transcript-document-wrap">
+            @if (!_pinnedToBottom)
+            {
+                <button type="button"
+                        class="button-ghost button-compact transcript-bottom-jump"
+                        @onclick="ScrollToBottomAsync">
+                    ↓ Về cuối văn bản
+                </button>
+            }
+            <div class="transcript-document" @ref="_documentElement" aria-live="polite">
+                @foreach (TranscriptParagraph paragraph in paragraphs)
+                {
+                    <article class="transcript-paragraph" data-paragraph-index="@paragraph.ParagraphIndex">
+                        <header class="paragraph-meta">
+                            <span class="subtitle-time">@paragraph.StartedAt.ToString("HH:mm", CultureInfo.InvariantCulture)</span>
+                            <span class="paragraph-pair">· @Lang(paragraph.SourceLang) → @Lang(paragraph.TargetLang)</span>
+                        </header>
+                        <p class="paragraph-target">
+                            @for (int index = 0; index < paragraph.Spans.Count; index++)
+                            {
+                                TranscriptSpan span = paragraph.Spans[index];
+                                <span class="@SpanClass(span)">@(string.IsNullOrWhiteSpace(span.TranslatedText) ? "…" : span.TranslatedText)</span>
+                                @if (span.IsActive)
+                                {
+                                    <span class="typing-caret" aria-hidden="true"></span>
+                                }
+                                @if (index < paragraph.Spans.Count - 1)
+                                {
+                                    <text> </text>
+                                }
+                            }
+                        </p>
+                        @if (Feed.ShowSourceParagraphs)
+                        {
+                            <p class="paragraph-source">
+                                @for (int index = 0; index < paragraph.Spans.Count; index++)
+                                {
+                                    TranscriptSpan span = paragraph.Spans[index];
+                                    <span class="flow-span flow-span-source">@(string.IsNullOrWhiteSpace(span.SourceText) ? "…" : span.SourceText)</span>
+                                    @if (index < paragraph.Spans.Count - 1)
+                                    {
+                                        <text> </text>
+                                    }
+                                }
+                            </p>
+                        }
+                    </article>
+                }
+            </div>
+        </div>
     }
     else
     {
@@ -84,12 +167,37 @@
     private const string TxtHref = "/downloads/transcript?format=txt";
     private const string MdHref = "/downloads/transcript?format=md";
     private const string SrtHref = "/downloads/transcript?format=srt";
+    private const string ScrollModulePath = "./js/transcriptScroll.js";
 
     private bool _disposed;
+    private IJSObjectReference? _scrollModule;
+    private DotNetObjectReference<LiveSubtitlePanel>? _selfReference;
+    private ElementReference _documentElement;
+    private bool _pinnedToBottom = true;
 
     protected override void OnInitialized()
     {
         Feed.StateChanged += OnFeedStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || !Feed.IsDocumentFlowMode || Feed.Items.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _scrollModule ??= await JS.InvokeAsync<IJSObjectReference>("import", ScrollModulePath);
+            _selfReference ??= DotNetObjectReference.Create(this);
+            await _scrollModule.InvokeVoidAsync("attach", _documentElement, _selfReference);
+            await _scrollModule.InvokeVoidAsync("scrollIfPinned", _documentElement);
+        }
+        catch (Exception ex) when (IsShutdownException(ex))
+        {
+            Logger.LogDebug(ex, "Không gắn được cuộn êm cho văn bản phụ đề.");
+        }
     }
 
     private void OnFeedStateChanged()
@@ -103,9 +211,61 @@
         });
     }
 
-    private void ClearFeed() => Feed.Clear();
+    [JSInvokable]
+    public void OnPinnedChanged(bool pinned)
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed || _pinnedToBottom == pinned)
+            {
+                return;
+            }
+
+            _pinnedToBottom = pinned;
+            StateHasChanged();
+        });
+    }
+
+    private void ClearFeed()
+    {
+        _pinnedToBottom = true;
+        Feed.Clear();
+    }
 
     private void ToggleSortOrder() => Feed.ToggleSortOrder();
+
+    private void SetDocumentFlowMode(bool enabled)
+    {
+        if (enabled)
+        {
+            _pinnedToBottom = true;
+        }
+
+        Feed.SetDocumentFlowMode(enabled);
+    }
+
+    private void ToggleSourceParagraphs() => Feed.ToggleSourceParagraphs();
+
+    private async Task ScrollToBottomAsync()
+    {
+        _pinnedToBottom = true;
+        if (_scrollModule is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _scrollModule.InvokeVoidAsync("scrollToBottom", _documentElement);
+        }
+        catch (Exception ex) when (IsShutdownException(ex))
+        {
+            Logger.LogDebug(ex, "Không cuộn được xuống cuối văn bản phụ đề.");
+        }
+    }
+
+    private static string SpanClass(TranscriptSpan span)
+        => span.IsActive ? "flow-span flow-span-active" : "flow-span";
 
     private static string ItemClass(SubtitleUtteranceItem item, bool isLatest)
     {
@@ -127,15 +287,34 @@
 
     private static string F0(double value) => value.ToString("0", CultureInfo.InvariantCulture);
 
-    public ValueTask DisposeAsync()
+    private static bool IsShutdownException(Exception exception)
+        => exception is JSDisconnectedException or ObjectDisposedException or OperationCanceledException or JSException;
+
+    public async ValueTask DisposeAsync()
     {
         if (_disposed)
         {
-            return ValueTask.CompletedTask;
+            return;
         }
 
         _disposed = true;
         Feed.StateChanged -= OnFeedStateChanged;
-        return ValueTask.CompletedTask;
+
+        if (_scrollModule is not null)
+        {
+            try
+            {
+                await _scrollModule.InvokeVoidAsync("detach", _documentElement);
+                await _scrollModule.DisposeAsync();
+            }
+            catch (Exception ex) when (IsShutdownException(ex))
+            {
+                Logger.LogDebug(ex, "Giải phóng module cuộn văn bản phụ đề sau khi circuit đã đóng.");
+            }
+        }
+
+        _selfReference?.Dispose();
+        _selfReference = null;
+        _scrollModule = null;
     }
 }

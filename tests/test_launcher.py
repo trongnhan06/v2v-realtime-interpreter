@@ -61,6 +61,7 @@ def test_launcher_and_docs_exist_as_clean_utf8_files() -> None:
         assert path.is_file(), f"missing delivery file: {path}"
     assert len(_read(SCRIPT_PATH).splitlines()) > 200
     assert _read(USER_GUIDE_PATH).startswith("# HƯỚNG DẪN SỬ DỤNG")
+    assert "v1.6-studio-flow" in _read(README_PATH)
     assert "v1.5-cabin-interpreter" in _read(README_PATH)
     assert "v1.4-elastic-edge" in _read(README_PATH)
     assert "v1.2-subsecond-complete" in _read(README_PATH)
@@ -130,7 +131,7 @@ def test_start_app_reclaims_only_own_stale_processes_on_busy_ports() -> None:
     assert "Invoke-HttpPost -Url $SessionStopUrl" in script
     assert "Wait-PortsFree -Ports ([int[]]$busyPorts.ToArray()) -TimeoutSeconds 8" in script
     assert "Phat hien phien cu con sot -> da tu dong don sach de khoi dong lai." in script
-    assert "v1.5 (Localhost)" in script
+    assert "v1.6 (Localhost)" in script
 
 
 def test_launcher_never_uses_node_tooling_or_posix_shellisms() -> None:
@@ -171,9 +172,14 @@ def test_user_guide_covers_the_complete_end_user_workflow() -> None:
     for required in (
         "start_interpreter.bat",
         "stop_interpreter.bat",
+        "v1.6-studio-flow",
         "v1.5-cabin-interpreter",
         "v1.4-elastic-edge",
         "v1.2-subsecond-complete",
+        "Văn bản liền mạch",
+        "Dạng thẻ chi tiết",
+        "Hiện bản gốc",
+        "Giọng đọc bản dịch",
         "Ứng dụng Windows",
         "Tab trình duyệt",
         "Micro",
@@ -199,9 +205,13 @@ def test_user_guide_covers_the_complete_end_user_workflow() -> None:
 def test_readme_documents_the_shipped_architecture_and_real_metrics() -> None:
     readme = _read(README_PATH)
     for required in (
+        "v1.6-studio-flow",
         "v1.5-cabin-interpreter",
         "v1.4-elastic-edge",
         "v1.2-subsecond-complete",
+        "Văn bản liền mạch",
+        "Dạng thẻ chi tiết",
+        "Giọng đọc bản dịch",
         "Blazor Interactive Server",
         "127.0.0.1:8001",
         "http://localhost:5000",

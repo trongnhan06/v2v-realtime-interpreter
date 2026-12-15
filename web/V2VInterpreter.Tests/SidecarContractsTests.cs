@@ -109,7 +109,14 @@ public sealed class SidecarContractsTests
     private static readonly string[] SessionConfigKeys =
     [
         "sourceMode", "targetProcessPid", "inputDeviceId", "outputDeviceId", "sourceLang", "targetLang",
-        "speedMode", "autoDuckingEnabled", "duckingLevel", "adaptiveSpeedEnabled",
+        "speedMode", "autoDuckingEnabled", "duckingLevel", "adaptiveSpeedEnabled", "ttsVoiceId",
+    ];
+
+    private static readonly string[] TtsVoicesKeys = ["voices"];
+
+    private static readonly string[] TtsVoiceKeys =
+    [
+        "id", "language", "displayName", "engine", "style", "isDefault", "available",
     ];
 
     private static readonly string[] SessionStatusKeys =
@@ -279,7 +286,67 @@ public sealed class SidecarContractsTests
         SessionConfigDto dto = Read<SessionConfigDto>(CanonicalSessionConfigJson);
 
         Assert.Equal(SampleSessionConfig(), dto);
-        AssertJsonEquivalent(CanonicalSessionConfigJson, JsonSerializer.Serialize(dto, SidecarJson.Options));
+        string expectedV11 = CanonicalSessionConfigJson.Replace(
+            "\"adaptiveSpeedEnabled\": true",
+            "\"adaptiveSpeedEnabled\": true,\n  \"ttsVoiceId\": null",
+            StringComparison.Ordinal);
+        AssertJsonEquivalent(expectedV11, JsonSerializer.Serialize(dto, SidecarJson.Options));
+    }
+
+    [Fact]
+    public void SessionConfigDto_round_trips_the_optional_tts_voice_id()
+    {
+        SessionConfigDto original = SampleSessionConfig() with { TtsVoiceId = "vi_vieneu_xuantien" };
+
+        string json = JsonSerializer.Serialize(original, SidecarJson.Options);
+
+        Assert.Equal(SessionConfigKeys, Keys(ElementAt(json)));
+        Assert.Equal("vi_vieneu_xuantien", StringValue(json, "ttsVoiceId"));
+        Assert.Equal(original, Read<SessionConfigDto>(json));
+    }
+
+    [Fact]
+    public void TtsVoicesResponse_round_trips_with_exact_camel_case_keys()
+    {
+        TtsVoicesResponse original = new()
+        {
+            Voices =
+            [
+                new TtsVoiceDto
+                {
+                    Id = "vi_piper_fast",
+                    Language = LanguageCode.Vi,
+                    DisplayName = "Vais1000 · Nữ chuẩn (Siêu nhanh)",
+                    Engine = "sherpa_piper",
+                    Style = "fast",
+                    IsDefault = true,
+                    Available = true,
+                },
+                new TtsVoiceDto
+                {
+                    Id = "vi_vieneu_minhquan",
+                    Language = LanguageCode.Vi,
+                    DisplayName = "Minh Quân · Nam Bắc tự nhiên (Studio 24kHz)",
+                    Engine = "vieneu_tts",
+                    Style = "studio",
+                    IsDefault = false,
+                    Available = true,
+                },
+            ],
+        };
+
+        string json = JsonSerializer.Serialize(original, SidecarJson.Options);
+
+        Assert.Equal(TtsVoicesKeys, Keys(ElementAt(json)));
+        Assert.Equal(TtsVoiceKeys, Keys(ElementAt(json, "voices")[0]));
+        Assert.Equal(TtsVoiceKeys, Keys(ElementAt(json, "voices")[1]));
+        using JsonDocument document = JsonDocument.Parse(json);
+        Assert.Equal("vi", document.RootElement.GetProperty("voices")[0].GetProperty("language").GetString());
+        Assert.Equal("studio", document.RootElement.GetProperty("voices")[1].GetProperty("style").GetString());
+        TtsVoicesResponse restored = Read<TtsVoicesResponse>(json);
+
+        Assert.Equal(original.Voices, restored.Voices);
+        Assert.Equal(json, JsonSerializer.Serialize(restored, SidecarJson.Options));
     }
 
     [Fact]
@@ -552,6 +619,7 @@ public sealed class SidecarContractsTests
         Assert.Null(dto.TargetProcessPid);
         Assert.Null(dto.InputDeviceId);
         Assert.Null(dto.OutputDeviceId);
+        Assert.Null(dto.TtsVoiceId);
         Assert.Equal(AudioSourceMode.Microphone, dto.SourceMode);
         Assert.Equal(SpeedMode.Balanced, dto.SpeedMode);
         Assert.Empty(dto.Validate());

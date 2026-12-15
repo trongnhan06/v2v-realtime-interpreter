@@ -157,6 +157,12 @@ public sealed class SidecarClientTests
         Assert.Contains("\"duckingLevel\":0.3", handler.Calls[0].Body, StringComparison.Ordinal);
         Assert.DoesNotContain("0,3", handler.Calls[0].Body, StringComparison.Ordinal);
         Assert.Contains("\"adaptiveSpeedEnabled\":true", handler.Calls[1].Body, StringComparison.Ordinal);
+        Assert.Contains("\"ttsVoiceId\":null", handler.Calls[1].Body, StringComparison.Ordinal);
+
+        RecordingHandler voiceHandler = new(_ => JsonResponse(SampleSessionStatus()));
+        SidecarApiClient voiceClient = CreateApiClient(voiceHandler);
+        await voiceClient.UpdateSessionConfigAsync(SampleConfig() with { TtsVoiceId = "vi_vieneu_xuantien" });
+        Assert.Contains("\"ttsVoiceId\":\"vi_vieneu_xuantien\"", voiceHandler.Calls[0].Body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -170,6 +176,50 @@ public sealed class SidecarClientTests
 
         Assert.Contains("targetLang", error.Message, StringComparison.Ordinal);
         Assert.Empty(handler.Calls);
+    }
+
+    [Fact]
+    public async Task ApiClient_GetTtsVoices_UsesFrozenPathAndReadsCamelCase()
+    {
+        TtsVoicesResponse payload = new()
+        {
+            Voices =
+            [
+                new TtsVoiceDto
+                {
+                    Id = "vi_piper_fast",
+                    Language = LanguageCode.Vi,
+                    DisplayName = "Vais1000 · Nữ chuẩn (Siêu nhanh)",
+                    Engine = "sherpa_piper",
+                    Style = "fast",
+                    IsDefault = true,
+                    Available = true,
+                },
+                new TtsVoiceDto
+                {
+                    Id = "en_kokoro_heart",
+                    Language = LanguageCode.En,
+                    DisplayName = "Heart · Nữ Mỹ ấm áp (Studio)",
+                    Engine = "sherpa_kokoro",
+                    Style = "studio",
+                    IsDefault = false,
+                    Available = true,
+                },
+            ],
+        };
+        RecordingHandler handler = new(_ => JsonResponse(payload));
+        SidecarApiClient client = CreateApiClient(handler);
+
+        TtsVoicesResponse response = await client.GetTtsVoicesAsync();
+
+        HttpCall call = Assert.Single(handler.Calls);
+        Assert.Equal(HttpMethod.Get, call.Method);
+        Assert.Equal("http://127.0.0.1:8001/api/tts/voices", call.Uri);
+        Assert.Equal(2, response.Voices.Count);
+        Assert.Equal("vi_piper_fast", response.Voices[0].Id);
+        Assert.True(response.Voices[0].IsDefault);
+        Assert.Equal("en_kokoro_heart", response.Voices[1].Id);
+        Assert.Equal("studio", response.Voices[1].Style);
     }
 
     [Fact]

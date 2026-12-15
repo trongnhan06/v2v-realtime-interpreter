@@ -113,6 +113,87 @@ public sealed class SessionControlTests
         Assert.Equal(5, harness.Controller.InputDeviceId);
     }
 
+    [Fact]
+    public async Task InitializeAsync_LoadsVoicesAndFiltersByTargetLangAvailability()
+    {
+        Harness harness = new();
+        harness.Api.Voices = SampleVoices();
+
+        await harness.Controller.InitializeAsync();
+
+        Assert.Contains("voices", harness.Timeline);
+        Assert.Equal(4, harness.Controller.Voices.Count);
+        Assert.Equal(
+            ["vi_piper_fast", "vi_vieneu_xuantien"],
+            harness.Controller.AvailableVoicesForTargetLang.Select(voice => voice.Id));
+        await harness.Controller.RefreshDevicesAndProcessesAsync();
+        Assert.Equal(2, harness.Api.GetTtsVoicesCalls);
+    }
+
+    [Fact]
+    public async Task TargetLangChangeAndSwapLanguages_ResetIncompatibleVoiceId()
+    {
+        Harness harness = new();
+        harness.Api.Voices = SampleVoices();
+        await harness.Controller.InitializeAsync();
+
+        harness.Controller.TtsVoiceId = "vi_vieneu_xuantien";
+        Assert.Equal("vi_vieneu_xuantien", harness.Controller.BuildConfig().TtsVoiceId);
+
+        harness.Controller.TargetLang = LanguageCode.En;
+        Assert.Null(harness.Controller.TtsVoiceId);
+
+        harness.Controller.TtsVoiceId = "en_kokoro_heart";
+        harness.Controller.TargetLang = LanguageCode.Vi;
+        Assert.Null(harness.Controller.TtsVoiceId);
+
+        harness.Controller.SourceLang = LanguageCode.En;
+        harness.Controller.TtsVoiceId = "vi_piper_fast";
+        harness.Controller.SwapLanguages();
+        Assert.Equal(LanguageCode.En, harness.Controller.TargetLang);
+        Assert.Null(harness.Controller.TtsVoiceId);
+    }
+
+    [Fact]
+    public async Task VoiceSelection_FlowsIntoStartHotPatchAndRestoresFromStatus()
+    {
+        Harness harness = new();
+        harness.Api.Voices = SampleVoices();
+        await harness.Controller.InitializeAsync();
+        harness.Controller.TargetLang = LanguageCode.Vi;
+        harness.Controller.TtsVoiceId = "vi_vieneu_xuantien";
+
+        await harness.Controller.StartSessionAsync();
+        Assert.Equal("vi_vieneu_xuantien", harness.Api.LastStartConfig!.TtsVoiceId);
+
+        harness.Controller.TtsVoiceId = "vi_vieneu_adam";
+        await harness.Controller.ApplyHotConfigAsync();
+        Assert.Equal("vi_vieneu_adam", harness.Api.LastPatchedConfig!.TtsVoiceId);
+
+        SessionConfigDto live = BuildConfig(source: LanguageCode.En, target: LanguageCode.Vi) with
+        {
+            TtsVoiceId = "vi_piper_fast",
+        };
+        harness.Api.Status = RunningStatus(live);
+        await harness.Controller.InitializeAsync();
+        Assert.Equal("vi_piper_fast", harness.Controller.TtsVoiceId);
+        Assert.Equal("vi_piper_fast", harness.Controller.BuildConfig().TtsVoiceId);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_WhenVoicesEndpointFails_GracefullyKeepsDefaults()
+    {
+        Harness harness = new();
+        harness.Api.VoicesFailure = new HttpRequestException("voices unavailable");
+
+        await harness.Controller.InitializeAsync();
+
+        Assert.True(harness.Controller.IsInitialized);
+        Assert.Empty(harness.Controller.Voices);
+        Assert.Null(harness.Controller.ErrorMessage);
+        Assert.Null(harness.Controller.TtsVoiceId);
+    }
+
     // ---------------------------------------------------------------- validation
 
     [Fact]
@@ -479,6 +560,33 @@ public sealed class SessionControlTests
         Assert.DoesNotContain("import(", capture, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task TranscriptScrollAsset_IsCompactVanillaModuleForFlowingParagraphs()
+    {
+        string jsDirectory = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "..",
+            "..",
+            "..",
+            "..",
+            "V2VInterpreter.Web",
+            "wwwroot",
+            "js"));
+        string scrollPath = Path.Combine(jsDirectory, "transcriptScroll.js");
+
+        Assert.True(File.Exists(scrollPath), "transcriptScroll.js phải tồn tại.");
+        string script = await File.ReadAllTextAsync(scrollPath);
+
+        Assert.True(script.Split('\n').Length <= 40, "transcriptScroll.js phải gọn (<= 40 dòng).");
+        Assert.Contains("export function attach", script, StringComparison.Ordinal);
+        Assert.Contains("export function scrollIfPinned", script, StringComparison.Ordinal);
+        Assert.Contains("export function scrollToBottom", script, StringComparison.Ordinal);
+        Assert.Contains("export function detach", script, StringComparison.Ordinal);
+        Assert.Contains("behavior: \"smooth\"", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("https://", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("import(", script, StringComparison.Ordinal);
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 5000)
@@ -511,6 +619,53 @@ public sealed class SessionControlTests
             DuckingLevel = 0.3,
             AdaptiveSpeedEnabled = true,
         };
+
+    private static TtsVoicesResponse SampleVoices() => new()
+    {
+        Voices =
+        [
+            new TtsVoiceDto
+            {
+                Id = "vi_piper_fast",
+                Language = LanguageCode.Vi,
+                DisplayName = "Vais1000 · Nữ chuẩn (Siêu nhanh)",
+                Engine = "sherpa_piper",
+                Style = "fast",
+                IsDefault = true,
+                Available = true,
+            },
+            new TtsVoiceDto
+            {
+                Id = "vi_vieneu_xuantien",
+                Language = LanguageCode.Vi,
+                DisplayName = "Xuân Tiên · Nữ Bắc tin tức (Studio 24kHz)",
+                Engine = "vieneu_tts",
+                Style = "studio",
+                IsDefault = false,
+                Available = true,
+            },
+            new TtsVoiceDto
+            {
+                Id = "vi_vieneu_adam",
+                Language = LanguageCode.Vi,
+                DisplayName = "Adam · Nam Nam tự nhiên (Studio 24kHz)",
+                Engine = "vieneu_tts",
+                Style = "studio",
+                IsDefault = false,
+                Available = false,
+            },
+            new TtsVoiceDto
+            {
+                Id = "en_kokoro_heart",
+                Language = LanguageCode.En,
+                DisplayName = "Heart · Nữ Mỹ ấm áp (Studio)",
+                Engine = "sherpa_kokoro",
+                Style = "studio",
+                IsDefault = false,
+                Available = true,
+            },
+        ],
+    };
 
     private static SessionStatusResponse IdleStatus() => new()
     {
@@ -613,6 +768,12 @@ public sealed class SessionControlTests
 
         public SessionStatusResponse Status { get; set; } = IdleStatus();
 
+        public TtsVoicesResponse Voices { get; set; } = new() { Voices = [] };
+
+        public Exception? VoicesFailure { get; set; }
+
+        public int GetTtsVoicesCalls { get; private set; }
+
         public SessionStatusResponse? StartResponse { get; set; }
 
         public SessionConfigDto? LastStartConfig { get; private set; }
@@ -695,6 +856,18 @@ public sealed class SessionControlTests
             GlossaryPayload payload,
             CancellationToken cancellationToken = default)
             => Task.FromResult(payload);
+
+        public Task<TtsVoicesResponse> GetTtsVoicesAsync(CancellationToken cancellationToken = default)
+        {
+            timeline.Add("voices");
+            GetTtsVoicesCalls++;
+            if (VoicesFailure is not null)
+            {
+                return Task.FromException<TtsVoicesResponse>(VoicesFailure);
+            }
+
+            return Task.FromResult(Voices);
+        }
 
         public Task<TranscriptExportFile> ExportTranscriptAsync(
             TranscriptExportFormat format,

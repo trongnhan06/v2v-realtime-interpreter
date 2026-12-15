@@ -1411,3 +1411,25 @@ eports/P10_T01_REPORT.md (Attempt 1) với raw evidence: ruff 0, 303/303 pytest 
 - **Tình trạng so với Plan:** ĐÚNG PLAN
 - **Chỉ số nhanh:** Tests 439/439 + 155/155 | Peak VRAM 1918.05 MB | Latency Processing 474.24/990.24 ms | 12/12 gates
 - [2026-12-15 10:48] [NEON-AUDIT] `P12-T01` (Attempt 1) -> **APPROVED (`savepoint/P12-T01`)**: Independently verified `ruff` 0 errors, `0` placeholders, `439/439` pytest (15 suites incl. live RTX 3050 screenshot sequence `"Vẫn là bí ẩn."` + live 24 kHz VieNeu multi-voice & Kokoro `af_heart` at `0.00 MB` GPU VRAM delta), `155/155` C# xUnit, and `12/12` STRICT continuous battery gates PASS (`474.24/990.24 ms` TTFA, `534.46/1408.74 ms` perceived, `511.32/1293.07 ms` Fast EN, `1918.05 MB` VRAM, `0` zombies). Saving `savepoint/P12-T01` and assigning `P12-T02`.
+- [2026-12-15 10:50] [NEON-SAVEPOINT] Saved `savepoint/P12-T01` at commit `78b958d` and pushed to GitHub (`origin/main` + tags).
+- [2026-12-15 10:50] [NEON-ASSIGN] Assigned **Phase 12 — `P12-T02`** (`Standard`, `tasks/P12_T02.md` — C# `.NET 8.0` Blazor Continuous Typewriter Flowing Paragraph Transcript + 13-Voice Studio Selector Dropdown → `milestone/v1.6-studio-flow`) to `DEEPSEEK`.
+
+### [2026-12-15 11:02] [DEEPSEEK-V4.1-FLASH] [P12-T02] [START]
+- **Việc vừa làm / Kế hoạch:** Bắt đầu P12-T02 (ADR-011): đồng bộ contract C# v1.1 (`ttsVoiceId` + `GET /api/tts/voices`), triển khai `LiveSubtitleFeedController` Paragraphs/DocumentFlow + UI văn bản liền mạch kiểu gõ bàn phím, dropdown chọn 13 giọng Studio hot-switch, cập nhật docs/launcher v1.6-studio-flow và kiểm thử build/xUnit/smoke.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: pending | Build: pending | Smoke: pending
+
+### [2026-12-15 11:10] [DEEPSEEK-V4.1-FLASH] [P12-T02] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất code P12-T02: đồng bộ contract C# v1.1 (`ttsVoiceId` + `GET /api/tts/voices`), `LiveSubtitleFeedController` Paragraphs/DocumentFlow + UI `Văn bản liền mạch` / `Dạng thẻ chi tiết` / `Hiện bản gốc` / con trỏ `▍` / smart auto-scroll JS, dropdown `Giọng đọc bản dịch` 13 giọng hot-switch, cập nhật launcher/docs `v1.6-studio-flow`; build `-warnaserror` 0 warning/error, 169/169 xUnit, 67/67 pytest compatibility, live `start_interpreter.bat -SmokeTest` PASS và `stop_interpreter.bat -Silent` sạch 0 zombie.
+- **Files đã chạm:** `web/V2VInterpreter.Contracts/SidecarContracts.cs`, `web/V2VInterpreter.Web/Services/{ISidecarApiClient,SidecarApiClient,LiveSubtitleFeedController,SessionControlController}.cs`, `web/V2VInterpreter.Web/Components/{LiveSubtitlePanel,SessionControlPanel}.razor`, `web/V2VInterpreter.Web/wwwroot/{app.css,js/transcriptScroll.js}`, `web/V2VInterpreter.Tests/{SidecarContractsTests,SidecarClientTests,SubtitleAndGlossaryTests,SessionControlTests}.cs`, `scripts/start_app.ps1`, `start_interpreter.bat`, `stop_interpreter.bat`, `tests/test_launcher.py`, `README.md`, `USER_GUIDE.md`
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Build 0W/0E | Tests: 169/169 xUnit + 67/67 pytest | Smoke v1.6 PASS | 0 zombie/cổng free
+
+### [2026-12-15 11:10] [DEEPSEEK-V4.1-FLASH] [P12-T02] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `.ai-ops/reports/P12_T02_REPORT.md` (Attempt 1, READY_FOR_REVIEW) với raw evidence: `dotnet build --configuration Release -warnaserror` 0 Warning/0 Error, `dotnet test --no-build` 169/169 PASS, pytest 67/67 PASS, ruff clean, live 1-Click Smoke `v1.6` `LAUNCHER_SMOKE_PASS` + `stop_interpreter.bat -Silent` `0` tiến trình sót, ports `8001/5000/8081` free.
+- **Files đã chạm:** `.ai-ops/reports/P12_T02_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** 169/169 xUnit | 67/67 pytest | Smoke v1.6 PASS | 0 warning/0 error
+
+- [2026-12-15 11:50] [NEON-AUDIT] `P12-T02` (Attempt 1) -> **APPROVED (`savepoint/P12-T02` + `milestone/v1.6-studio-flow`)**: Independently verified Strict Scope Lock (zero `backend/`/`benchmarks/` edits), `dotnet build --configuration Release -warnaserror` (`0 Warning(s), 0 Error(s)`), `169/169` C# xUnit PASS (`142 ms`), `ruff` 0 errors, `67/67` Python compatibility & launcher pytest PASS (`13.22 s`), live `start_interpreter.bat -SmokeTest` (`LAUNCHER_SMOKE_PASS | Sidecar=OK | LlamaReady=True | Web=200 | ExportProxy=200`), and `stop_interpreter.bat -Silent` (`ZOMBIE_LLAMA=0`, `LISTENING_PORTS=0`). Closing Phase 12 (`36/36` = `100.0%`) and releasing `milestone/v1.6-studio-flow`.

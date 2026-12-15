@@ -202,6 +202,12 @@ public sealed record SessionConfigDto
     public required bool AdaptiveSpeedEnabled { get; init; }
 
     /// <summary>
+    /// Optional v1.1 studio/fast CPU TTS voice id; <see langword="null"/> selects the
+    /// Ultra-Fast Piper default for <see cref="TargetLang"/>.
+    /// </summary>
+    public string? TtsVoiceId { get; init; }
+
+    /// <summary>
     /// Applies the same rules as the Pydantic model validator in
     /// <c>backend/app/core/schemas.py</c>. Returns every violated rule; an empty
     /// list means the configuration is valid.
@@ -264,6 +270,30 @@ public sealed record GlossaryEntryDto
 public sealed record GlossaryPayload
 {
     public required IReadOnlyList<GlossaryEntryDto> Entries { get; init; }
+}
+
+/// <summary>One selectable local CPU TTS voice from <c>GET /api/tts/voices</c> (v1.1).</summary>
+public sealed record TtsVoiceDto
+{
+    public required string Id { get; init; }
+
+    public required LanguageCode Language { get; init; }
+
+    public required string DisplayName { get; init; }
+
+    public required string Engine { get; init; }
+
+    public required string Style { get; init; }
+
+    public required bool IsDefault { get; init; }
+
+    public required bool Available { get; init; }
+}
+
+/// <summary>Response of <c>GET /api/tts/voices</c> (v1.1).</summary>
+public sealed record TtsVoicesResponse
+{
+    public required IReadOnlyList<TtsVoiceDto> Voices { get; init; }
 }
 
 /// <summary>Stage latencies of one utterance in milliseconds.</summary>

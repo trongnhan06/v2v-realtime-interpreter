@@ -20,6 +20,12 @@ public sealed class LiveSubtitleFeedController
     /// <summary>How many recent utterance ids are remembered to avoid double-counting TTFA.</summary>
     public const int TtfaDedupeCapacity = 256;
 
+    /// <summary>Minimum speaker pause that starts a new flowing paragraph (ADR-011).</summary>
+    public const double ParagraphBreakGapSeconds = 6.0;
+
+    /// <summary>Soft translated-character budget after a completed sentence before a new paragraph.</summary>
+    public const int ParagraphSoftCharLimit = 420;
+
     private readonly ILogger<LiveSubtitleFeedController> _logger;
     private readonly List<SubtitleUtteranceItem> _items = [];
     private readonly Queue<double> _ttfaSamples = new(TtfaWindowSize);
@@ -37,6 +43,99 @@ public sealed class LiveSubtitleFeedController
 
     /// <summary>Raised after every observable mutation so components can rerender.</summary>
     public event Action? StateChanged;
+
+    /// <summary>Default view mode: continuous flowing paragraphs like live keyboard typing.</summary>
+    public bool IsDocumentFlowMode { get; set; } = true;
+
+    /// <summary>Whether the companion source-language paragraph is shown under each translation.</summary>
+    public bool ShowSourceParagraphs { get; set; } = true;
+
+    /// <summary>
+    /// Chronological flowing paragraphs built from <see cref="Items"/>. A new paragraph starts
+    /// only on a <c>&gt;= 6.0 s</c> pause, a language-pair switch, or a completed sentence at the
+    /// <c>420</c>-character soft limit. The latest span of the last paragraph is active while it
+    /// is still streaming.
+    /// </summary>
+    public IReadOnlyList<TranscriptParagraph> Paragraphs
+    {
+        get
+        {
+            List<TranscriptParagraph> paragraphs = [];
+            if (_items.Count == 0)
+            {
+                return paragraphs;
+            }
+
+            List<TranscriptSpan> spans = [];
+            DateTimeOffset startedAt = default;
+            LanguageCode? sourceLang = null;
+            LanguageCode? targetLang = null;
+            int translatedChars = 0;
+            int paragraphIndex = 0;
+            int lastItemIndex = _items.Count - 1;
+
+            for (int index = 0; index < _items.Count; index++)
+            {
+                SubtitleUtteranceItem item = _items[index];
+                bool startNew = spans.Count == 0;
+                if (!startNew && index > 0)
+                {
+                    SubtitleUtteranceItem previous = _items[index - 1];
+                    bool largeGap = (item.Timestamp - previous.Timestamp).TotalSeconds >= ParagraphBreakGapSeconds;
+                    bool pairChanged = item.SourceLang != sourceLang || item.TargetLang != targetLang;
+                    bool softBreak = translatedChars >= ParagraphSoftCharLimit
+                        && EndsWithTerminalPunctuation(spans[^1].TranslatedText);
+                    startNew = largeGap || pairChanged || softBreak;
+                }
+
+                if (startNew)
+                {
+                    if (spans.Count > 0)
+                    {
+                        paragraphs.Add(new TranscriptParagraph
+                        {
+                            ParagraphIndex = paragraphIndex++,
+                            StartedAt = startedAt,
+                            SourceLang = sourceLang,
+                            TargetLang = targetLang,
+                            Spans = spans,
+                        });
+                    }
+
+                    spans = [];
+                    startedAt = item.Timestamp;
+                    sourceLang = item.SourceLang;
+                    targetLang = item.TargetLang;
+                    translatedChars = 0;
+                }
+
+                spans.Add(new TranscriptSpan
+                {
+                    UtteranceId = item.UtteranceId,
+                    SourceText = item.SourceText,
+                    TranslatedText = item.TranslatedText,
+                    IsSourceFinal = item.IsSourceFinal,
+                    IsTranslationFinal = item.IsTranslationFinal,
+                    IsActive = index == lastItemIndex && !item.IsTranslationFinal,
+                });
+                translatedChars += item.TranslatedText.Length;
+            }
+
+            if (spans.Count > 0)
+            {
+                paragraphs.Add(new TranscriptParagraph
+                {
+                    ParagraphIndex = paragraphIndex,
+                    StartedAt = startedAt,
+                    SourceLang = sourceLang,
+                    TargetLang = targetLang,
+                    Spans = spans,
+                });
+            }
+
+            return paragraphs;
+        }
+    }
 
     /// <summary>Subtitle lines in arrival order: oldest first, the line being spoken/translated last.</summary>
     public IReadOnlyList<SubtitleUtteranceItem> Items => _items;
@@ -112,6 +211,32 @@ public sealed class LiveSubtitleFeedController
     {
         NewestFirst = !NewestFirst;
         RaiseStateChanged();
+    }
+
+    /// <summary>Switches between the default flowing document and the detailed card feed.</summary>
+    public void SetDocumentFlowMode(bool enabled)
+    {
+        IsDocumentFlowMode = enabled;
+        RaiseStateChanged();
+    }
+
+    /// <summary>Toggles the companion source-language paragraph and rerenders.</summary>
+    public void ToggleSourceParagraphs()
+    {
+        ShowSourceParagraphs = !ShowSourceParagraphs;
+        RaiseStateChanged();
+    }
+
+    private static bool EndsWithTerminalPunctuation(string text)
+    {
+        string trimmed = text.TrimEnd();
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        char last = trimmed[^1];
+        return last is '.' or '!' or '?' or '。' or '！' or '？';
     }
 
     /// <summary>Clears the visible feed, the TTFA window and the dedupe set while keeping telemetry.</summary>
@@ -319,4 +444,34 @@ public sealed class LiveSubtitleFeedController
             }
         }
     }
+}
+
+/// <summary>One utterance span inside a flowing transcript paragraph.</summary>
+public sealed record TranscriptSpan
+{
+    public required string UtteranceId { get; init; }
+
+    public required string SourceText { get; init; }
+
+    public required string TranslatedText { get; init; }
+
+    public required bool IsSourceFinal { get; init; }
+
+    public required bool IsTranslationFinal { get; init; }
+
+    public bool IsActive { get; init; }
+}
+
+/// <summary>One flowing paragraph grouping consecutive spans of the same language pair.</summary>
+public sealed record TranscriptParagraph
+{
+    public required int ParagraphIndex { get; init; }
+
+    public required DateTimeOffset StartedAt { get; init; }
+
+    public required LanguageCode? SourceLang { get; init; }
+
+    public required LanguageCode? TargetLang { get; init; }
+
+    public required IReadOnlyList<TranscriptSpan> Spans { get; init; }
 }

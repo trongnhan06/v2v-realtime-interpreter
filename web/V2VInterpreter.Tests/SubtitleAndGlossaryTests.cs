@@ -382,6 +382,131 @@ public sealed class SubtitleAndGlossaryTests
         Assert.Equal(610.25, feed.EstimatedAudioLagMs!.Value);
     }
 
+    // ---------------------------------------------------------------- v1.6 flowing paragraphs
+
+    [Fact]
+    public void DocumentFlow_DefaultsToParagraphModeWithSourceToggleAndNotifies()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        int notifications = 0;
+        feed.StateChanged += () => notifications++;
+
+        Assert.True(feed.IsDocumentFlowMode);
+        Assert.True(feed.ShowSourceParagraphs);
+        Assert.Equal(6.0, LiveSubtitleFeedController.ParagraphBreakGapSeconds);
+        Assert.Equal(420, LiveSubtitleFeedController.ParagraphSoftCharLimit);
+        Assert.Empty(feed.Paragraphs);
+
+        feed.SetDocumentFlowMode(false);
+        Assert.False(feed.IsDocumentFlowMode);
+        feed.ToggleSourceParagraphs();
+        Assert.False(feed.ShowSourceParagraphs);
+        feed.SetDocumentFlowMode(true);
+        Assert.True(feed.IsDocumentFlowMode);
+        Assert.Equal(3, notifications);
+    }
+
+    [Fact]
+    public void Paragraphs_KeepContinuationsTogether_AndBreakOnGapOrLanguagePairChange()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        DateTimeOffset start = FixedTimestamp;
+
+        feed.ApplyEvent(LineEvent("u1", 1, start, "One", "Một.", LanguageCode.En, LanguageCode.Vi));
+        feed.ApplyEvent(LineEvent("u2", 2, start.AddSeconds(5.9), "Two", "Hai.", LanguageCode.En, LanguageCode.Vi));
+        feed.ApplyEvent(LineEvent("u3", 3, start.AddSeconds(12.0), "Three", "Ba.", LanguageCode.En, LanguageCode.Vi));
+        feed.ApplyEvent(LineEvent("u4", 4, start.AddSeconds(13.0), "四", "Four.", LanguageCode.Zh, LanguageCode.En));
+
+        IReadOnlyList<TranscriptParagraph> paragraphs = feed.Paragraphs;
+
+        Assert.Equal(3, paragraphs.Count);
+        Assert.Equal([0, 1, 2], paragraphs.Select(paragraph => paragraph.ParagraphIndex));
+        Assert.Equal(["u1", "u2"], paragraphs[0].Spans.Select(span => span.UtteranceId));
+        Assert.Equal(["u3"], paragraphs[1].Spans.Select(span => span.UtteranceId));
+        Assert.Equal(["u4"], paragraphs[2].Spans.Select(span => span.UtteranceId));
+        Assert.Equal(start, paragraphs[0].StartedAt);
+        Assert.Equal(LanguageCode.En, paragraphs[0].SourceLang);
+        Assert.Equal(LanguageCode.Vi, paragraphs[0].TargetLang);
+        Assert.Equal(LanguageCode.Zh, paragraphs[2].SourceLang);
+        Assert.Equal(LanguageCode.En, paragraphs[2].TargetLang);
+        Assert.Equal("Một.", paragraphs[0].Spans[0].TranslatedText);
+        Assert.Equal("One", paragraphs[0].Spans[0].SourceText);
+    }
+
+    [Fact]
+    public void Paragraphs_BreakAtSoftCharLimitOnlyAfterTerminalPunctuation()
+    {
+        string completedSentence = new string('a', 419) + ".";
+        LiveSubtitleFeedController punctuated = NewFeed();
+        punctuated.ApplyEvent(LineEvent("u1", 1, FixedTimestamp, "s1", completedSentence, LanguageCode.En, LanguageCode.Vi));
+        punctuated.ApplyEvent(LineEvent("u2", 2, FixedTimestamp.AddSeconds(1), "s2", "Tiếp.", LanguageCode.En, LanguageCode.Vi));
+
+        Assert.Equal(2, punctuated.Paragraphs.Count);
+
+        string unfinishedClause = new string('b', 419) + ",";
+        LiveSubtitleFeedController continuing = NewFeed();
+        continuing.ApplyEvent(LineEvent("u1", 1, FixedTimestamp, "s1", unfinishedClause, LanguageCode.En, LanguageCode.Vi));
+        continuing.ApplyEvent(LineEvent("u2", 2, FixedTimestamp.AddSeconds(1), "s2", "Tiếp.", LanguageCode.En, LanguageCode.Vi));
+
+        Assert.Single(continuing.Paragraphs);
+        Assert.Equal(2, continuing.Paragraphs[0].Spans.Count);
+    }
+
+    [Fact]
+    public void Paragraphs_ActiveSpanTracksTheLatestStreamingUtterance()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        DateTimeOffset start = FixedTimestamp;
+
+        feed.ApplyEvent(LineEvent(
+            "u1", 1, start, "Nguồn 1", "Target 1.", LanguageCode.Vi, LanguageCode.En,
+            isFinal: false, eventType: SidecarEventType.PartialMt));
+        TranscriptSpan streamingFirst = Assert.Single(Assert.Single(feed.Paragraphs).Spans);
+        Assert.True(streamingFirst.IsActive);
+        Assert.False(streamingFirst.IsTranslationFinal);
+
+        feed.ApplyEvent(LineEvent("u1", 2, start, "Nguồn 1", "Target 1.", LanguageCode.Vi, LanguageCode.En));
+        feed.ApplyEvent(LineEvent(
+            "u2", 3, start.AddSeconds(1), "Nguồn 2", "Target 2", LanguageCode.Vi, LanguageCode.En,
+            isFinal: false, eventType: SidecarEventType.PartialMt));
+
+        IReadOnlyList<TranscriptParagraph> paragraphs = feed.Paragraphs;
+        Assert.Single(paragraphs);
+        Assert.Equal(2, paragraphs[0].Spans.Count);
+        Assert.False(paragraphs[0].Spans[0].IsActive);
+        Assert.True(paragraphs[0].Spans[1].IsActive);
+        Assert.True(paragraphs[0].Spans[0].IsTranslationFinal);
+    }
+
+    [Fact]
+    public void Paragraphs_SpansCarrySourceFinalAndTranslationFinalFlags()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(FinalAsr("u1", 1, "Nguồn"));
+        feed.ApplyEvent(FinalMt("u1", 2, "Target", 500));
+
+        TranscriptSpan span = Assert.Single(Assert.Single(feed.Paragraphs).Spans);
+        Assert.Equal("Nguồn", span.SourceText);
+        Assert.Equal("Target", span.TranslatedText);
+        Assert.True(span.IsSourceFinal);
+        Assert.True(span.IsTranslationFinal);
+        Assert.False(span.IsActive);
+    }
+
+    [Fact]
+    public void Clear_ResetsFlowingParagraphsAndActiveCaret()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(LineEvent(
+            "u1", 1, FixedTimestamp, "Nguồn", "Draft", LanguageCode.Vi, LanguageCode.En,
+            isFinal: false, eventType: SidecarEventType.PartialMt));
+        Assert.Single(feed.Paragraphs);
+
+        feed.Clear();
+
+        Assert.Empty(feed.Paragraphs);
+    }
+
     // ---------------------------------------------------------------- live glossary drawer
 
     [Fact]
@@ -673,6 +798,28 @@ public sealed class SubtitleAndGlossaryTests
     private static GlossaryDrawerController NewGlossary(ISidecarApiClient api)
         => new(api, NullLogger<GlossaryDrawerController>.Instance);
 
+    private static SidecarEventDto LineEvent(
+        string? id,
+        int sequence,
+        DateTimeOffset timestamp,
+        string source,
+        string translated,
+        LanguageCode sourceLang,
+        LanguageCode targetLang,
+        bool isFinal = true,
+        SidecarEventType? eventType = null) => new()
+    {
+        EventType = eventType ?? SidecarEventType.FinalMt,
+        Timestamp = timestamp,
+        UtteranceId = id,
+        Sequence = sequence,
+        SourceLang = sourceLang,
+        TargetLang = targetLang,
+        SourceText = source,
+        TranslatedText = translated,
+        IsFinal = isFinal,
+    };
+
     private static SidecarEventDto PartialAsr(string? id, int sequence, string text) => new()
     {
         EventType = SidecarEventType.PartialAsr,
@@ -878,6 +1025,9 @@ public sealed class SubtitleAndGlossaryTests
 
         public Task<SessionStatusResponse> CancelCurrentUtteranceAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(SessionStatus(SessionState.Running));
+
+        public Task<TtsVoicesResponse> GetTtsVoicesAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(new TtsVoicesResponse { Voices = [] });
 
         public Task<TranscriptExportFile> ExportTranscriptAsync(
             TranscriptExportFormat format,
