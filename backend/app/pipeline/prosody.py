@@ -574,9 +574,16 @@ QUESTION_PAUSE_FLOOR_MS: Final[float] = 220.0
 SENTENCE_PAUSE_FLOOR_MS: Final[float] = 180.0
 CLAUSE_PAUSE_FLOOR_MS: Final[float] = 80.0
 DEFAULT_FADE_OUT_MS: Final[float] = 12.0
+#: ``ADR-010`` Prosodic Suspension ("treo giọng"): an open mid-sentence chunk
+#: gets a short continuation breath instead of a terminal full stop.
+CONTINUATION_PAUSE_MS: Final[float] = 75.0
+CONTINUATION_PAUSE_FLOOR_MS: Final[float] = 50.0
+CONTINUATION_FADE_OUT_MS: Final[float] = 4.0
 _SPEED_COMPRESSION: Final[float] = 0.65
 _CLAUSE_PUNCTUATION: Final[frozenset[str]] = frozenset(",;:，；：—–-")
 _SENTENCE_PUNCTUATION: Final[frozenset[str]] = frozenset(".!。！")
+_CONTINUATION_SAFE_PUNCTUATION: Final[frozenset[str]] = frozenset(",;:?!，；：？！")
+_ELLIPSIS_CHARS: Final[str] = " .。…"
 
 
 def compute_boundary_pause_ms(
@@ -584,6 +591,7 @@ def compute_boundary_pause_ms(
     *,
     is_utterance_final: bool,
     speed: float = 1.0,
+    is_continuation_open: bool = False,
 ) -> float:
     """Return the controlled ToBI boundary pause for one spoken clause.
 
@@ -592,12 +600,19 @@ def compute_boundary_pause_ms(
     soft clause (ToBI Break Index 1 -- no stutter inside a phrase). Above ``1.0x``
     the pause shrinks gently but never below ``220 / 180 / 80 ms`` -- listeners
     must always hear the sentence boundary.
+
+    ``ADR-010``: when ``is_continuation_open`` is true the thought is *not*
+    finished, so a ``75 ms`` continuation breath (floor ``50 ms``) replaces the
+    ``260 ms`` terminal silence -- unless the clause ends in ``?``/``!``, which
+    is always a complete thought.
     """
     stripped = _strip_trailing_noise(str(text).rstrip())
     if not stripped:
         return 0.0
     last_char = stripped[-1]
-    if last_char in _QUESTION_MARKS:
+    if is_continuation_open and last_char not in _QUESTION_MARKS and last_char not in "!！":
+        base, floor = CONTINUATION_PAUSE_MS, CONTINUATION_PAUSE_FLOOR_MS
+    elif last_char in _QUESTION_MARKS:
         base, floor = QUESTION_PAUSE_MS, QUESTION_PAUSE_FLOOR_MS
     elif last_char in _SENTENCE_PUNCTUATION or is_utterance_final:
         base, floor = SENTENCE_PAUSE_MS, SENTENCE_PAUSE_FLOOR_MS
@@ -611,6 +626,103 @@ def compute_boundary_pause_ms(
         return base
     scaled = base / (1.0 + _SPEED_COMPRESSION * (speed_value - 1.0))
     return round(max(floor, scaled), 3)
+
+
+def prepare_tts_prosody_text(
+    text: str,
+    target_lang: LanguageCode | str,
+    *,
+    is_continuation_open: bool,
+) -> str:
+    """Condition Piper VITS with a continuation comma instead of a full stop.
+
+    ``ADR-010`` Layer A: a premature ``.`` makes VITS/eSpeak-ng predict terminal
+    falling intonation (``L-L%``), which tricks the listener into believing the
+    thought ended right before its continuation arrives. Replacing it with a
+    continuation comma lets VITS generate the ``H-`` non-final contour natively.
+    """
+    if not is_continuation_open:
+        return text
+    stripped = _strip_trailing_noise(str(text).rstrip())
+    if not stripped:
+        return text
+    language = _language_value(target_lang)
+    core = stripped.rstrip(_ELLIPSIS_CHARS).rstrip()
+    if not core:
+        return text
+    if core[-1] in _CONTINUATION_SAFE_PUNCTUATION:
+        return core
+    return core + ("，" if language == "zh" else ",")
+
+
+def _sustain_tail_energy(array: np.ndarray, sample_rate_hz: int) -> None:
+    """Gently lift the final ``120 ms`` voiced tail to mask terminal decay."""
+    tail_samples = max(1, round(sample_rate_hz * 0.120))
+    if array.size <= tail_samples * 2:
+        return
+    body = array[:-tail_samples]
+    tail = array[-tail_samples:]
+    body_rms = float(np.sqrt(np.mean(body.astype(np.float64) ** 2)))
+    tail_rms = float(np.sqrt(np.mean(tail.astype(np.float64) ** 2)))
+    if body_rms <= 1e-6 or tail_rms <= 1e-6:
+        return
+    target = 0.75 * body_rms
+    if tail_rms >= target:
+        return
+    gain = min(1.15, target / tail_rms)
+    if gain <= 1.0:
+        return
+    array[-tail_samples:] = tail * np.linspace(1.0, gain, tail_samples, dtype=np.float32)
+
+
+def _raise_tail_pitch(array: np.ndarray, sample_rate_hz: int) -> np.ndarray:
+    """Raise the final ``60 ms`` by ``~4%`` for non-tonal English only.
+
+    The tail is resampled with linear interpolation and reattached at the exact
+    same boundary sample, so the junction is seamless, the array stays finite and
+    the clip guard below keeps it inside ``[-0.98, 0.98]``. Vietnamese and
+    Mandarin are never pitch-shifted -- their lexical tones must stay pure.
+    """
+    tail_samples = max(1, round(sample_rate_hz * 0.060))
+    if array.size <= tail_samples * 2:
+        return array
+    tail = array[-tail_samples:].astype(np.float64)
+    new_length = max(2, round(tail_samples / 1.04))
+    if new_length >= tail_samples:
+        return array
+    resampled = np.interp(
+        np.linspace(0.0, float(tail_samples - 1), new_length),
+        np.arange(tail_samples, dtype=np.float64),
+        tail,
+    )
+    return np.concatenate([array[:-tail_samples], resampled.astype(np.float32)])
+
+
+def apply_continuation_prosody(
+    samples: np.ndarray,
+    sample_rate_hz: int,
+    target_lang: LanguageCode | str,
+    *,
+    is_continuation_open: bool,
+) -> np.ndarray:
+    """Apply tonal-safe continuation sustain to one synthesised clause.
+
+    ``ADR-010`` Layer B: the tail energy is gently sustained for every language
+    (amplitude only -- zero pitch change), and only non-tonal English gets the
+    subtle ``+4%`` pitch sustain. Pure NumPy, ``0 MB`` VRAM, ``< 1 ms``.
+    """
+    array = np.asarray(samples, dtype=np.float32)
+    if not is_continuation_open or array.size == 0:
+        return array
+    if array.ndim != 1:
+        raise ValueError(f"samples must be a 1-D array, got {array.ndim}-D")
+    if sample_rate_hz <= 0:
+        raise ValueError(f"sample_rate_hz must be positive, got {sample_rate_hz}")
+    processed = np.array(array, dtype=np.float32, copy=True)
+    _sustain_tail_energy(processed, sample_rate_hz)
+    if _language_value(target_lang) == "en":
+        processed = _raise_tail_pitch(processed, sample_rate_hz)
+    return np.ascontiguousarray(np.clip(processed, -0.98, 0.98), dtype=np.float32)
 
 
 def append_prosodic_pause(
@@ -863,6 +975,9 @@ __all__ = [
     "ANALYSIS_WINDOW_MS",
     "CLAUSE_PAUSE_FLOOR_MS",
     "CLAUSE_PAUSE_MS",
+    "CONTINUATION_FADE_OUT_MS",
+    "CONTINUATION_PAUSE_FLOOR_MS",
+    "CONTINUATION_PAUSE_MS",
     "DEFAULT_FADE_OUT_MS",
     "DEFAULT_MAX_HOLD_S",
     "F0_MAX_HZ",
@@ -877,8 +992,10 @@ __all__ = [
     "SemanticFragmentCoalescer",
     "analyze_fragment",
     "append_prosodic_pause",
+    "apply_continuation_prosody",
     "compute_boundary_pause_ms",
     "detect_rising_intonation",
     "ensure_question_punctuation",
     "normalize_question_punctuation",
+    "prepare_tts_prosody_text",
 ]

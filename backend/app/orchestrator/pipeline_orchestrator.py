@@ -36,7 +36,7 @@ import re
 import time
 from collections import deque
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from uuid import uuid4
@@ -69,6 +69,7 @@ from app.pipeline.context import (
     SlidingContextManager,
     StreamingClauseChunker,
 )
+from app.pipeline.discourse import DiscourseStateTracker, apply_discourse_bridge
 from app.pipeline.mt_client import LlamaMtClient
 from app.pipeline.prosody import SemanticFragmentCoalescer, compute_boundary_pause_ms
 from app.pipeline.tts import CpuTtsRouter
@@ -296,6 +297,7 @@ class _TtsClauseTask:
     commit_timestamp_s: float
     asr_ms: float
     mt_ttft_ms: float
+    is_continuation_open: bool = False
 
 
 class _AsrPriorityInbox:
@@ -436,8 +438,10 @@ class PipelineOrchestrator:
         self._glossary_formatter = glossary_formatter or MtGlossaryFormatter()
         self._proper_nouns = SessionProperNounTracker()
         self._coalescer = SemanticFragmentCoalescer()
+        self._discourse = DiscourseStateTracker()
         self._tts_boundary_supported: bool | None = None
         self._tts_max_speech_supported: bool | None = None
+        self._tts_continuation_supported: bool | None = None
         self._last_final_key: str | None = None
         self._last_final_at_s = 0.0
         self._dropped_echo_finals = 0
@@ -522,6 +526,7 @@ class PipelineOrchestrator:
             self._asr_worker.set_source_language(config.source_lang)
             self._asr_worker.reset_stream()
             self._coalescer.reset()
+            self._discourse.reset()
             self._set_asr_recent_context(None)
             self._proper_nouns.clear()
             self._sync_effective_glossary(config.target_lang)
@@ -608,6 +613,7 @@ class PipelineOrchestrator:
         self._asr_worker.set_source_language(config.source_lang)
         if config.source_lang is not current.source_lang:
             self._coalescer.reset()
+            self._discourse.reset()
             self._set_asr_recent_context(None)
         if config.target_lang != current.target_lang:
             self._sync_effective_glossary(config.target_lang)
@@ -734,6 +740,7 @@ class PipelineOrchestrator:
         tts_queue = self._tts_queue
         if tts_queue is not None:
             _discard_queue(tts_queue)
+        self._discourse.reset()
         playback = self._playback
         if playback is not None:
             playback.flush()
@@ -971,9 +978,16 @@ class PipelineOrchestrator:
         source_lang = self._resolve_source_language(asr_event.language)
         utterance_id = f"utt-{asr_event.segment_id}"
 
+        decision = self._discourse.observe_source(
+            asr_event.text,
+            source_lang,
+            commit_reason=asr_event.commit_reason,
+        )
+        source_text = decision.cleaned_source or asr_event.text
+
         # Layer 3: remember any name introduced in this sentence BEFORE building
         # the prompt, so even the very first "My name is Somchai" turn is anchored.
-        new_names = self._proper_nouns.extract_and_remember(asr_event.text, source_lang)
+        new_names = self._proper_nouns.extract_and_remember(source_text, source_lang)
         if new_names:
             self._sync_effective_glossary(target_lang)
 
@@ -982,15 +996,15 @@ class PipelineOrchestrator:
                 asr_event,
                 source_lang=source_lang,
                 target_lang=target_lang,
-                translated_text=asr_event.text,
+                translated_text=source_text,
             )
             self._emit(
                 SidecarEventType.FINAL_MT,
                 utterance_id=utterance_id,
                 source_lang=source_lang,
                 target_lang=target_lang,
-                source_text=asr_event.text,
-                translated_text=asr_event.text,
+                source_text=source_text,
+                translated_text=source_text,
                 is_final=True,
             )
             return
@@ -1000,20 +1014,44 @@ class PipelineOrchestrator:
             (turn.source_text, turn.translated_text)
             for turn in self._context_manager.recent_turns(target_lang=target_lang, limit=2)
         )
-        if _is_short_fragment(asr_event.text):
+        if _is_short_fragment(source_text) and not decision.preserve_context:
             # A ``"Công kỳ."``-style tail must be translated on its own; with
             # context HY-MT replays the full previous sentence (duplicate audio).
+            # ``ADR-010``: a genuine continuation keeps one turn so pronouns
+            # (``they``/``it``/``họ``) survive the Salami cut.
             context_turns = ()
         masked_text, replacements = self._masked_source_text(
-            asr_event.text, source_lang, target_lang
+            source_text, source_lang, target_lang
         )
         accumulated = ""
         mt_ttft_ms = 0.0
+        bridge_applied = False
         stream_kwargs: dict[str, Any] = {}
         if context_turns:
             stream_kwargs["context_turns"] = context_turns
         if replacements:
             stream_kwargs["replacements"] = replacements
+
+        async def _emit_clause(clause: ClauseChunk, *, is_last: bool = False) -> None:
+            """Queue one clause, applying the cohesive bridge exactly once."""
+            nonlocal bridge_applied
+            outgoing = clause
+            if not bridge_applied:
+                bridged_text = apply_discourse_bridge(clause.text, decision, target_lang)
+                if bridged_text != clause.text:
+                    bridge_applied = True
+                    outgoing = replace(clause, text=bridged_text)
+            await self._queue_tts_clause(
+                asr_event,
+                utterance_id,
+                outgoing,
+                target_lang,
+                mt_ttft_ms,
+                is_continuation_open=(
+                    (is_last or outgoing.is_final) and decision.is_continuation_open
+                ),
+            )
+
         try:
             async for token in self._mt_client.stream_translate(
                 masked_text,
@@ -1028,32 +1066,36 @@ class PipelineOrchestrator:
                         utterance_id=utterance_id,
                         source_lang=source_lang,
                         target_lang=target_lang,
-                        source_text=asr_event.text,
+                        source_text=source_text,
                         translated_text=accumulated,
                         is_final=False,
                     )
                     for clause in chunker.feed(token.delta):
-                        await self._queue_tts_clause(
-                            asr_event, utterance_id, clause, target_lang, mt_ttft_ms
-                        )
+                        await _emit_clause(clause)
                     continue
 
                 accumulated = token.accumulated_text or accumulated
                 mt_ttft_ms = token.ttft_ms or mt_ttft_ms
-                if token.delta:
-                    for clause in chunker.feed(token.delta):
-                        await self._queue_tts_clause(
-                            asr_event, utterance_id, clause, target_lang, mt_ttft_ms
-                        )
+                final_clauses = chunker.feed(token.delta) if token.delta else []
                 tail = chunker.flush()
                 if tail is not None:
-                    await self._queue_tts_clause(
-                        asr_event, utterance_id, tail, target_lang, mt_ttft_ms
-                    )
-                if accumulated.strip():
+                    for clause in final_clauses:
+                        await _emit_clause(clause)
+                    await _emit_clause(tail, is_last=True)
+                else:
+                    for position, clause in enumerate(final_clauses):
+                        await _emit_clause(
+                            clause, is_last=position == len(final_clauses) - 1
+                        )
+                final_text = (
+                    apply_discourse_bridge(accumulated, decision, target_lang)
+                    if bridge_applied
+                    else accumulated
+                )
+                if final_text.strip():
                     self._context_manager.add_turn(
-                        asr_event.text,
-                        accumulated,
+                        source_text,
+                        final_text,
                         source_lang=source_lang,
                         target_lang=target_lang,
                     )
@@ -1061,15 +1103,15 @@ class PipelineOrchestrator:
                     asr_event,
                     source_lang=source_lang,
                     target_lang=target_lang,
-                    translated_text=accumulated,
+                    translated_text=final_text,
                 )
                 self._emit(
                     SidecarEventType.FINAL_MT,
                     utterance_id=utterance_id,
                     source_lang=source_lang,
                     target_lang=target_lang,
-                    source_text=asr_event.text,
-                    translated_text=accumulated,
+                    source_text=source_text,
+                    translated_text=final_text,
                     is_final=True,
                 )
         except asyncio.CancelledError:
@@ -1080,7 +1122,7 @@ class PipelineOrchestrator:
                 utterance_id=utterance_id,
                 source_lang=source_lang,
                 target_lang=target_lang,
-                source_text=asr_event.text,
+                source_text=source_text,
             )
 
     async def _queue_tts_clause(
@@ -1090,6 +1132,8 @@ class PipelineOrchestrator:
         clause: ClauseChunk,
         target_lang: LanguageCode,
         mt_ttft_ms: float,
+        *,
+        is_continuation_open: bool = False,
     ) -> None:
         """Hand one clause to the concurrent TTS stage (bounded backpressure)."""
         queue = self._tts_queue
@@ -1103,6 +1147,7 @@ class PipelineOrchestrator:
                 commit_timestamp_s=asr_event.commit_timestamp_s,
                 asr_ms=asr_event.asr_latency_ms,
                 mt_ttft_ms=mt_ttft_ms,
+                is_continuation_open=is_continuation_open,
             )
         )
 
@@ -1144,6 +1189,7 @@ class PipelineOrchestrator:
                     item.clause.text,
                     is_utterance_final=item.clause.is_final,
                     speed=pause_speed,
+                    is_continuation_open=item.is_continuation_open,
                 )
                 max_speech_duration_s: float | None = None
                 if adaptive:
@@ -1163,6 +1209,7 @@ class PipelineOrchestrator:
                     speed,
                     boundary_pause_ms,
                     max_speech_duration_s,
+                    item.is_continuation_open,
                 )
                 first_audio_s = time.perf_counter()
                 playback.enqueue(
@@ -1260,27 +1307,36 @@ class PipelineOrchestrator:
         speed: float,
         boundary_pause_ms: float,
         max_speech_duration_s: float | None,
+        is_continuation_open: bool = False,
     ) -> Any:
         """Synthesize one clause, passing only the keywords the router supports.
 
         Unit-test and third-party routers may keep the old signature, so the
-        ``boundary_pause_ms`` / ``max_speech_duration_s`` capabilities are
-        detected once from the bound method and each keyword is only sent when
-        it exists.
+        ``boundary_pause_ms`` / ``max_speech_duration_s`` / ``is_continuation_open``
+        capabilities are detected once from the bound method and each keyword is
+        only sent when it exists.
         """
-        if self._tts_boundary_supported is None or self._tts_max_speech_supported is None:
+        if (
+            self._tts_boundary_supported is None
+            or self._tts_max_speech_supported is None
+            or self._tts_continuation_supported is None
+        ):
             try:
                 parameters = inspect.signature(self._tts_router.synthesize).parameters
                 self._tts_boundary_supported = "boundary_pause_ms" in parameters
                 self._tts_max_speech_supported = "max_speech_duration_s" in parameters
+                self._tts_continuation_supported = "is_continuation_open" in parameters
             except (TypeError, ValueError):
                 self._tts_boundary_supported = False
                 self._tts_max_speech_supported = False
+                self._tts_continuation_supported = False
         kwargs: dict[str, Any] = {"speed": speed}
         if self._tts_boundary_supported:
             kwargs["boundary_pause_ms"] = boundary_pause_ms
         if self._tts_max_speech_supported and max_speech_duration_s is not None:
             kwargs["max_speech_duration_s"] = max_speech_duration_s
+        if self._tts_continuation_supported and is_continuation_open:
+            kwargs["is_continuation_open"] = True
         return self._tts_router.synthesize(text, target_lang, **kwargs)
 
     def _is_stale_tts_clause(self, item: _TtsClauseTask, *, has_newer: bool) -> bool:
@@ -1527,6 +1583,7 @@ class PipelineOrchestrator:
 
         await self._join_tasks()
         self._coalescer.reset()
+        self._discourse.reset()
 
         playback, self._playback = self._playback, None
         ducker, self._ducker = self._ducker, None

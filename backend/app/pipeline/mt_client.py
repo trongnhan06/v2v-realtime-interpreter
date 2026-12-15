@@ -42,7 +42,9 @@ STATIC_SYSTEM_PROMPT: Final[str] = (
     "and brand names verbatim—including foreign or third-language names (e.g., Thai, "
     "Japanese, Korean, Vietnamese, Chinese, or European names); never translate proper "
     "names literally by meaning. Keep translations concise and natural for spoken "
-    "delivery. Strictly preserve sentence modality and polarity: keep questions as "
+    "delivery. Follow the speaker's linear order for spoken clarity, converting heavy "
+    "noun phrases into natural active clauses rather than stalling to invert syntax. "
+    "Strictly preserve sentence modality and polarity: keep questions as "
     "questions with '?', affirmations as affirmations, and negations as negations. "
     "Output only the translation: no explanations, no quotes, no markdown, no notes."
 )

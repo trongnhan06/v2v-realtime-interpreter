@@ -48,6 +48,13 @@ from app.pipeline.context import (
     SlidingContextManager,
     StreamingClauseChunker,
 )
+from app.pipeline.discourse import (
+    DEFAULT_MAX_CONTINUITY_GAP_S,
+    DiscourseDecision,
+    DiscourseStateTracker,
+    apply_discourse_bridge,
+    clean_spoken_disfluencies,
+)
 from app.pipeline.mt_client import (
     STATIC_SYSTEM_PROMPT,
     LlamaMtClient,
@@ -65,15 +72,20 @@ from app.pipeline.mt_server import (
     WindowsJobObject,
 )
 from app.pipeline.prosody import (
+    CONTINUATION_FADE_OUT_MS,
+    CONTINUATION_PAUSE_FLOOR_MS,
+    CONTINUATION_PAUSE_MS,
     DEFAULT_MAX_HOLD_S,
     FragmentAnalysis,
     SemanticFragmentCoalescer,
     analyze_fragment,
     append_prosodic_pause,
+    apply_continuation_prosody,
     compute_boundary_pause_ms,
     detect_rising_intonation,
     ensure_question_punctuation,
     normalize_question_punctuation,
+    prepare_tts_prosody_text,
 )
 from app.pipeline.tts import (
     DEFAULT_TTS_MODELS_DIR,
@@ -110,10 +122,14 @@ from app.pipeline.vad import (
 )
 
 __all__ = [
+    "CONTINUATION_FADE_OUT_MS",
+    "CONTINUATION_PAUSE_FLOOR_MS",
+    "CONTINUATION_PAUSE_MS",
     "DEFAULT_ASR_MODEL_DIR",
     "DEFAULT_ASR_MODEL_SUBPATH",
     "DEFAULT_MAX_CONTEXT_CHARS",
     "DEFAULT_MAX_CONTEXT_SENTENCES",
+    "DEFAULT_MAX_CONTINUITY_GAP_S",
     "DEFAULT_MAX_GLOSSARY_CHARS",
     "DEFAULT_MAX_GLOSSARY_ENTRIES",
     "DEFAULT_MAX_HOLD_S",
@@ -141,6 +157,8 @@ __all__ = [
     "CommitReason",
     "ContextTurn",
     "CpuTtsRouter",
+    "DiscourseDecision",
+    "DiscourseStateTracker",
     "DualModeVadEndpointing",
     "FasterWhisperBackend",
     "FragmentAnalysis",
@@ -182,9 +200,13 @@ __all__ = [
     "WindowsJobObject",
     "analyze_fragment",
     "append_prosodic_pause",
+    "apply_continuation_prosody",
+    "apply_discourse_bridge",
     "build_mt_messages",
+    "clean_spoken_disfluencies",
     "compute_boundary_pause_ms",
     "detect_rising_intonation",
     "ensure_question_punctuation",
     "normalize_question_punctuation",
+    "prepare_tts_prosody_text",
 ]

@@ -1,6 +1,6 @@
-# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.4`
+# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.5`
 
-> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.4-elastic-edge` (kế thừa `v1.3-semantic-prosody` và `v1.2-subsecond-complete`), chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
+> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.5-cabin-interpreter` (kế thừa `v1.4-elastic-edge`, `v1.3-semantic-prosody` và `v1.2-subsecond-complete`), chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
 
 ---
 
@@ -193,7 +193,13 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 
 ## 7. Hiệu năng thực đo trên RTX 3050 6GB
 
-**Mới trong `v1.4-elastic-edge` (`ADR-009`):**
+**Mới trong `v1.5-cabin-interpreter` (`ADR-010`):**
+
+- **Dịch như phiên dịch cabin:** câu dài bị cắt thành nhiều lát vẫn được nối mạch tự nhiên — bỏ từ đệm/nói lắp (`"um, uh, we we need..."` → `"we need..."`), nối keo liên kết khi mệnh đề trước còn mở (`"và trên cơ sở đó,"`), dự phóng cặp cấu trúc (`Not only … but also`, `Although … however`, `If … then`) và bẻ lái mượt (`however`, `actually`, `"is a complete myth"`) **không bao giờ nói "xin lỗi"**.
+- **Treo giọng an toàn thanh điệu:** mệnh đề còn dang dở chỉ nghỉ `75 ms` (sàn `50 ms`) với ngữ điệu lên nhẹ thay vì hạ giọng dứt khoát; câu trọn nghĩa vẫn nghỉ `260 ms`/`320 ms`. Tiếng Việt và tiếng Trung **không bị đổi cao độ** nên thanh điệu giữ nguyên 100%.
+- **Chạy pin mượt hơn:** TTS CPU tự tắt Windows EcoQoS khi nạp giọng, giữ luồng ONNX trên P-core nên mỗi mệnh đề vẫn ~`75 ms` khi đang dùng pin 30 W.
+
+**Đã có từ `v1.4-elastic-edge` (`ADR-009`):**
 
 - **Không cần sạc, không cần GPU rời:** hệ thống tự chọn 3 tầng `gpu_ac` / `gpu_battery` / `cpu_edge`. Trên laptop không có GPU rời (hoặc khi đặt `V2V_DEVICE_PREFERENCE=cpu`), toàn bộ AI chạy trên CPU P-core với **`0 MB` VRAM**.
 - **Rút sạc giữa cuộc họp không còn giật:** phát hiện trong `<= 2.0 s`, hoán đổi nóng ASR `large-v3-turbo → small:int8` giữa hai câu (giải phóng ~800 MB VRAM, không mất phiên); cắm lại được chống nhiễu `5.0 s`.
@@ -218,7 +224,9 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 | **Hot-swap nguồn điện (`v1.4`, `ADR-009`)** | **`<= 2.0 s`** phát hiện + ASR swap giữa câu | Không rớt phiên |
 | **KV cache Q8_0 (`v1.4`)** | `-fa on -ctk q8_0 -ctv q8_0` | ~47% KV RAM |
 | **CPU-Edge không GPU (`v1.4`)** | `faster-whisper-small:int8` + `llama-server -ngl 0` | **0 MB VRAM** |
-| Báo cáo kiểm chứng `v1.4` | `benchmarks/continuous_realtime_report.json` + `tests/test_elastic_edge.py` | Chạy `benchmarks/verify_continuous_realtime.py` |
+| **Bẻ lái & keo liên kết (`v1.5`, `ADR-010`)** | **`0` câu xin lỗi**, keo nối tự nhiên (`và trên cơ sở đó,` / `mà còn` / `tuy nhiên, thực tế thì`) | 0 apology |
+| **Treo giọng (`v1.5`, `ADR-010`)** | **`75 ms`** (sàn `50 ms`) + fade `4 ms` khi mệnh đề mở; câu trọn nghĩa `260/320 ms` | Thanh điệu VI/ZH nguyên vẹn |
+| Báo cáo kiểm chứng `v1.5` | `benchmarks/continuous_realtime_report.json` + `tests/test_cabin_discourse.py` | Chạy `benchmarks/verify_continuous_realtime.py` |
 | Tự chuyển loa khi đổi thiết bị Windows (`P7-T02`) | **72.75–85.27 ms** | < 85 ms (mục tiêu) |
 | Ảo giác trên clip im lặng/tạp âm | **0** | 0 |
 | Fault-injection sống (kill/restart, churn, khôi phục âm lượng) | **5/5 PASS** | 5/5 |
@@ -227,4 +235,4 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 
 ---
 
-*Phiên bản tài liệu: `v1.4-elastic-edge` (nền `v1.3-semantic-prosody` + `v1.2-subsecond-complete`) — cập nhật 2026-12-14. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*
+*Phiên bản tài liệu: `v1.5-cabin-interpreter` (nền `v1.4-elastic-edge` + `v1.3-semantic-prosody` + `v1.2-subsecond-complete`) — cập nhật 2026-12-15. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*

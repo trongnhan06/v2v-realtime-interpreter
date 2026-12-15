@@ -450,6 +450,7 @@ class ClauseMeta:
     text: str = ""
     applied_speed: float = 0.0
     source_text: str = ""
+    is_continuation_open: bool = False
 
 
 class SimulatedRealtimePlaybackSink:
@@ -711,6 +712,8 @@ class PipelineClauseProbe:
             clause: Any,
             target_lang: Any,
             mt_ttft_ms: float,
+            *,
+            is_continuation_open: bool = False,
         ) -> None:
             source_lang = orchestrator.session_status().config.source_lang
             self._pending.append(
@@ -722,9 +725,17 @@ class PipelineClauseProbe:
                     phase=self._phase,
                     text=str(clause.text),
                     source_text=str(getattr(asr_event, "text", "")),
+                    is_continuation_open=bool(is_continuation_open),
                 )
             )
-            await original_queue_clause(asr_event, utterance_id, clause, target_lang, mt_ttft_ms)
+            await original_queue_clause(
+                asr_event,
+                utterance_id,
+                clause,
+                target_lang,
+                mt_ttft_ms,
+                is_continuation_open=is_continuation_open,
+            )
 
         def synthesize(
             text: str,
@@ -734,6 +745,7 @@ class PipelineClauseProbe:
             on_chunk: Any = None,
             boundary_pause_ms: float = 0.0,
             max_speech_duration_s: float | None = None,
+            is_continuation_open: bool = False,
         ) -> Any:
             meta = self._pending.popleft() if self._pending else None
             result = original_synthesize(
@@ -743,6 +755,7 @@ class PipelineClauseProbe:
                 on_chunk=on_chunk,
                 boundary_pause_ms=boundary_pause_ms,
                 max_speech_duration_s=max_speech_duration_s,
+                is_continuation_open=is_continuation_open,
             )
             if meta is not None:
                 sink.register_clause(
@@ -1209,7 +1222,12 @@ async def _run_async(args: argparse.Namespace) -> dict[str, Any]:
             "boundary_pause_sentence_ms": 260.0,
             "boundary_pause_question_ms": 320.0,
             "tail_fade_out_ms": 12.0,
+            "discourse_mode": "cabin-v1.5",
+            "continuation_pause_ms": 75.0,
+            "continuation_pause_floor_ms": 50.0,
+            "continuation_fade_out_ms": 4.0,
         },
+        "discourse_mode": "cabin-v1.5",
         "cleanup": {},
         "continuous_gates": {},
     }

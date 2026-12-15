@@ -215,3 +215,15 @@
   - `backend/app/pipeline/mt_server.py`: `--flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --threads <p_cores>`; `build_environment()` sets `CUDA_VISIBLE_DEVICES=-1` ONLY when `n_gpu_layers == 0`, guaranteeing an exact **`0.00 MB` GPU VRAM delta** on `cpu_edge`.
   - `backend/app/pipeline/asr.py`, `orchestrator/pipeline_orchestrator.py`, `api/runtime.py`, `main.py`: Lock-safe `StreamingAsrWorker.switch_model()`, `orchestrator.set_skip_partial_asr()`, `runtime.set_asr_model_label()`, and lifespan `PowerProfileWatcher` hot-swapping ASR mid-session without dropping active meetings or leaking resources on shutdown.
   - **Verified Proof:** `304/304` pytest (12 suites incl. 32 new `test_elastic_edge.py` tests: live Q8_0 KV cache hit + live `cpu_edge` `0.00 MB` VRAM ASR+MT!), `ruff` 0 errors, `155/155` C# xUnit, **`12/12` STRICT continuous gates PASS** (`gpu_battery`: `34/34` complete, Processing TTFA **`512.82 / 918.76 ms`**, Perceived Lag **`534.16 / 1417.41 ms`**, Peak VRAM **`1916.05 MB`**, `shed_events=0`, `0` hallucinations, `0` zombies), and live 1-Click Launcher `v1.4` Smoke PASS!
+
+
+
+---
+
+## 17. Phase 11 `v1.5-cabin-interpreter` Summary (`ADR-010`, `P11-T01`)
+
+- **Neuro-Symbolic Simultaneous Cabin-Interpreting Discourse Engine & Prosodic Suspension (`34 / 34` tasks — `100%` DONE, Attempt 1 First-Shot PASS!):**
+  - `backend/app/pipeline/discourse.py` (`0 MB` VRAM, `< 0.5 ms` CPU): `clean_spoken_disfluencies()` (EN/VI/ZH fillers + stutter collapse with reduplication allowlist), `DiscourseStateTracker` (correlative anticipation, heavy-subject detection, `4.5 s` stale expiry, session/barge-in reset), `apply_discourse_bridge()` (Salami cohesive glue + zero-apology seamless pivoting, proper-noun-safe lowercasing, no double-glue).
+  - `backend/app/pipeline/prosody.py` + `tts.py` + `pipeline_orchestrator.py`: Decoupled `is_continuation_open` (open mid-sentence VAD cut: `,`/`，` Piper VITS conditioning + `75 ms` breath floor `50 ms` + `4 ms` energy-sustain fade + English-only `+4%` pitch sustain keeping VI/ZH lexical tones 100% pure!) from completed semantic sentences (`260 / 320 ms` ToBI Break Index 4 + `12 ms` terminal fade). Added `disable_process_eco_qos()` in `CpuTtsRouter.load()` (`~500 ms → ~75 ms` on 30 W battery).
+  - `backend/app/pipeline/mt_client.py`: Added crisp 1-sentence linear spoken-order directive to byte-stable `STATIC_SYSTEM_PROMPT` (`cache_n = 160` KV hits, `0` leaks).
+  - **Verified Proof:** `330/330` pytest (13 suites incl. 3 live RTX 3050 cabin scenarios + 6 live questions + live Q8_0 KV + live `0.00 MB` VRAM `cpu_edge`), `31/31` playback tests, `ruff` 0 errors, `155/155` C# xUnit, **`12/12` STRICT continuous gates PASS** (`gpu_battery`: `34/34` complete, Processing TTFA **`498.02 / 948.58 ms`**, Perceived Lag **`515.90 / 1386.63 ms`**, Fast EN `1.25x` **`516.16 / 1418.70 ms`**, Peak VRAM **`1918.05 MB`**, `0` hallucinations, `0` zombies), and live 1-Click Launcher `v1.5` Smoke PASS!

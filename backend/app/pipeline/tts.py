@@ -35,8 +35,15 @@ import numpy as np
 
 from app.audio.playback import MAX_SPEED_FACTOR, MIN_SPEED_FACTOR, time_scale_wsola
 from app.audio.ring_buffer import compute_rms_dbfs
+from app.core.power import disable_process_eco_qos
 from app.core.schemas import LanguageCode
-from app.pipeline.prosody import append_prosodic_pause
+from app.pipeline.prosody import (
+    CONTINUATION_FADE_OUT_MS,
+    DEFAULT_FADE_OUT_MS,
+    append_prosodic_pause,
+    apply_continuation_prosody,
+    prepare_tts_prosody_text,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -162,6 +169,7 @@ class TtsVoiceBackend(Protocol):
         on_chunk: Callable[[np.ndarray, int], None] | None = None,
         boundary_pause_ms: float = 0.0,
         max_speech_duration_s: float | None = None,
+        is_continuation_open: bool = False,
     ) -> TtsSynthesisResult: ...
 
 
@@ -466,11 +474,15 @@ class SherpaPiperBackend:
         on_chunk: Callable[[np.ndarray, int], None] | None = None,
         boundary_pause_ms: float = 0.0,
         max_speech_duration_s: float | None = None,
+        is_continuation_open: bool = False,
     ) -> TtsSynthesisResult:
         """Synthesize ``text`` and stream chunks to ``on_chunk`` as they appear."""
         cleaned = text.strip()
         if not cleaned:
             raise ValueError("TTS text must not be empty")
+        synth_text = prepare_tts_prosody_text(
+            cleaned, self._language, is_continuation_open=is_continuation_open
+        )
         applied_speed = _clamp_speed(speed)
         with self._lock:
             tts = self._tts
@@ -503,7 +515,7 @@ class SherpaPiperBackend:
 
             try:
                 generated = tts.generate(  # type: ignore[attr-defined]
-                    cleaned,
+                    synth_text,
                     sid=self._sid,
                     speed=1.0,
                     callback=_callback,
@@ -517,7 +529,7 @@ class SherpaPiperBackend:
         samples, clipped_fraction, _ = _prepare_samples(np.asarray(generated.samples))
         if samples.size == 0:
             raise TtsSynthesisError(
-                f"Piper voice {self._voice_name} produced no audio for {cleaned!r}"
+                f"Piper voice {self._voice_name} produced no audio for {synth_text!r}"
             )
         processed = trim_tts_dead_air(samples, sample_rate_hz)
         applied_speed = bound_speech_duration_speed(
@@ -525,7 +537,20 @@ class SherpaPiperBackend:
         )
         if applied_speed > _LINEAR_WSOLA_MIN_SPEED:
             processed = time_scale_wsola(processed, sample_rate_hz, applied_speed)
-        processed = append_prosodic_pause(processed, sample_rate_hz, boundary_pause_ms)
+        processed = apply_continuation_prosody(
+            processed,
+            sample_rate_hz,
+            self._language,
+            is_continuation_open=is_continuation_open,
+        )
+        processed = append_prosodic_pause(
+            processed,
+            sample_rate_hz,
+            boundary_pause_ms,
+            fade_out_ms=(
+                CONTINUATION_FADE_OUT_MS if is_continuation_open else DEFAULT_FADE_OUT_MS
+            ),
+        )
         total_ms = (time.perf_counter() - started) * 1000.0
         ttfa_ms = total_ms
         return _tts_result(
@@ -665,11 +690,15 @@ class VieNeuViBackend:
         on_chunk: Callable[[np.ndarray, int], None] | None = None,
         boundary_pause_ms: float = 0.0,
         max_speech_duration_s: float | None = None,
+        is_continuation_open: bool = False,
     ) -> TtsSynthesisResult:
         """Synthesize Vietnamese single-shot through ``VieNeu.infer``."""
         cleaned = text.strip()
         if not cleaned:
             raise ValueError("TTS text must not be empty")
+        synth_text = prepare_tts_prosody_text(
+            cleaned, "vi", is_continuation_open=is_continuation_open
+        )
         applied_speed = _clamp_speed(speed)
         with self._lock:
             engine = self._engine
@@ -679,7 +708,7 @@ class VieNeuViBackend:
             started = time.perf_counter()
             try:
                 raw = engine.infer(
-                    cleaned,
+                    synth_text,
                     voice=self._voice_name,
                     speed=applied_speed,
                     apply_watermark=False,
@@ -690,7 +719,7 @@ class VieNeuViBackend:
 
         samples, clipped_fraction, _ = _prepare_samples(np.asarray(raw))
         if samples.size == 0:
-            raise TtsSynthesisError(f"VieNeu produced no audio for {cleaned!r}")
+            raise TtsSynthesisError(f"VieNeu produced no audio for {synth_text!r}")
         samples = trim_tts_dead_air(samples, sample_rate_hz)
         capped_speed = bound_speech_duration_speed(
             samples.size / float(sample_rate_hz), applied_speed, max_speech_duration_s
@@ -698,7 +727,17 @@ class VieNeuViBackend:
         if capped_speed > applied_speed + 1e-6:
             samples = time_scale_wsola(samples, sample_rate_hz, capped_speed / applied_speed)
             applied_speed = capped_speed
-        samples = append_prosodic_pause(samples, sample_rate_hz, boundary_pause_ms)
+        samples = apply_continuation_prosody(
+            samples, sample_rate_hz, "vi", is_continuation_open=is_continuation_open
+        )
+        samples = append_prosodic_pause(
+            samples,
+            sample_rate_hz,
+            boundary_pause_ms,
+            fade_out_ms=(
+                CONTINUATION_FADE_OUT_MS if is_continuation_open else DEFAULT_FADE_OUT_MS
+            ),
+        )
         if on_chunk is not None:
             try:
                 on_chunk(samples, sample_rate_hz)
@@ -806,6 +845,12 @@ class CpuTtsRouter:
                 f"Unsupported TTS languages {invalid}; expected subset of "
                 f"{list(SUPPORTED_TTS_LANGS)}"
             )
+        # ``ADR-009``/``ADR-010``: on a 30 W battery the Windows scheduler moves
+        # normal-priority ONNX pools to E-cores, which measured ~500 ms instead of
+        # ~75 ms per Piper clause. Opting out of EcoQoS keeps the CPU TTS threads
+        # on P-cores, so the charger-free real-time SLA survives on battery.
+        if not disable_process_eco_qos():
+            _LOGGER.debug("EcoQoS opt-out not applied; CPU TTS runs with default scheduling")
         with self._lock:
             for language in requested:
                 backend = self._select_backend_locked(language)
@@ -878,6 +923,7 @@ class CpuTtsRouter:
         on_chunk: Callable[[np.ndarray, int], None] | None = None,
         boundary_pause_ms: float = 0.0,
         max_speech_duration_s: float | None = None,
+        is_continuation_open: bool = False,
     ) -> TtsSynthesisResult:
         """Synthesize ``text`` in ``target_lang`` at a clamped adaptive speed."""
         cleaned = text.strip()
@@ -895,27 +941,16 @@ class CpuTtsRouter:
                     backend.load()
                     self._loaded.add(language)
 
+        kwargs: dict[str, object] = {"speed": applied_speed, "on_chunk": on_chunk}
+        if boundary_pause_ms > 0.0:
+            kwargs["boundary_pause_ms"] = boundary_pause_ms
+        if max_speech_duration_s is not None:
+            kwargs["max_speech_duration_s"] = max_speech_duration_s
+        if is_continuation_open:
+            kwargs["is_continuation_open"] = True
         try:
             with self._language_locks[language]:
-                if max_speech_duration_s is not None:
-                    result = backend.synthesize(
-                        cleaned,
-                        speed=applied_speed,
-                        on_chunk=on_chunk,
-                        boundary_pause_ms=boundary_pause_ms,
-                        max_speech_duration_s=max_speech_duration_s,
-                    )
-                elif boundary_pause_ms > 0.0:
-                    result = backend.synthesize(
-                        cleaned,
-                        speed=applied_speed,
-                        on_chunk=on_chunk,
-                        boundary_pause_ms=boundary_pause_ms,
-                    )
-                else:
-                    result = backend.synthesize(
-                        cleaned, speed=applied_speed, on_chunk=on_chunk
-                    )
+                result = backend.synthesize(cleaned, **kwargs)  # type: ignore[arg-type]
         except Exception as exc:
             with self._lock:
                 self._failed += 1

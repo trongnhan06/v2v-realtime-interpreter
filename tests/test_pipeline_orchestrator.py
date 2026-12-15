@@ -282,6 +282,7 @@ class FakeMtClient:
         *,
         context_block: str | None = None,
         glossary_block: str | None = None,
+        **extra: Any,
     ) -> Any:
         self.calls.append(
             {
@@ -289,6 +290,7 @@ class FakeMtClient:
                 "target": target_lang,
                 "context": context_block,
                 "glossary": glossary_block,
+                "extra": extra,
             }
         )
         async for event in self._script(source_text, target_lang):
@@ -310,6 +312,7 @@ class FakeTtsRouter:
         self, *, order: list[str] | None = None, gate: asyncio.Event | None = None
     ) -> None:
         self.calls: list[tuple[str, LanguageCode, float]] = []
+        self.extra_calls: list[dict[str, Any]] = []
         self.order = order if order is not None else []
         self.gate = gate
         self.failure: Exception | None = None
@@ -321,10 +324,21 @@ class FakeTtsRouter:
         *,
         speed: float = 1.0,
         on_chunk: Any = None,
+        boundary_pause_ms: float = 0.0,
+        max_speech_duration_s: float | None = None,
+        is_continuation_open: bool = False,
     ) -> FakeTtsResult:
         if self.failure is not None:
             raise self.failure
         self.calls.append((text, target_lang, speed))
+        self.extra_calls.append(
+            {
+                "text": text,
+                "boundary_pause_ms": boundary_pause_ms,
+                "max_speech_duration_s": max_speech_duration_s,
+                "is_continuation_open": is_continuation_open,
+            }
+        )
         self.order.append("tts")
         if self.gate is not None:
             self.gate.set()
@@ -1701,5 +1715,125 @@ async def test_duplicate_asr_echo_is_suppressed_within_three_seconds() -> None:
             _asr_event(3, "Quarterly revenue increased.", is_final=True)
         )
         await _wait_until(lambda: len(mt.calls) == 2)
+    finally:
+        await orchestrator.stop_session()
+
+# --------------------------------------------------------------------------------------
+# ADR-010 cabin-interpreting discourse integration
+# --------------------------------------------------------------------------------------
+
+
+async def test_salami_continuation_glues_chunks_and_keeps_short_context() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        if text.startswith("The committee"):
+            line = "Ủy ban đã xem xét các báo cáo tác động môi trường."
+        else:
+            line = "quyết định hoãn dự án."
+        yield _mt_token(line, line, is_final=True)
+
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        orchestrator._handle_final_event(
+            _asr_event(
+                1,
+                "The committee, which has been reviewing the environmental impact "
+                "reports submitted by regional agencies over the past six months,",
+                is_final=True,
+                commit_reason="max_duration",
+            )
+        )
+        orchestrator._handle_final_event(
+            _asr_event(2, "decided to postpone.", is_final=True)
+        )
+        final_mt = await _next_event(
+            events,
+            event_type=SidecarEventType.FINAL_MT,
+            predicate=lambda event: event.utterance_id == "utt-2",
+        )
+        assert final_mt.translated_text == "và trên cơ sở đó, quyết định hoãn dự án."
+        # A 3-word continuation keeps one turn of native context (ADR-010 #7).
+        assert mt.calls[1]["extra"]["context_turns"]
+        expected = "và trên cơ sở đó, quyết định hoãn dự án."
+        await _wait_until(lambda: expected in [text for text, _l, _s in tts.calls])
+        assert expected in [text for text, _l, _s in tts.calls]
+        assert orchestrator.get_transcript_history()[-1].translated_text == (
+            "và trên cơ sở đó, quyết định hoãn dự án."
+        )
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_seamless_pivot_prepends_zero_apology_cue() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        if text.startswith("Many people"):
+            line = "Nhiều người tin chính sách này sẽ giảm chi phí ngay lập tức."
+        else:
+            line = "hoàn toàn là lầm tưởng."
+        yield _mt_token(line, line, is_final=True)
+
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        orchestrator._handle_final_event(
+            _asr_event(
+                1,
+                "Many people believe this policy will reduce costs immediately.",
+                is_final=True,
+            )
+        )
+        orchestrator._handle_final_event(
+            _asr_event(2, "is a complete myth.", is_final=True)
+        )
+        final_mt = await _next_event(
+            events,
+            event_type=SidecarEventType.FINAL_MT,
+            predicate=lambda event: event.utterance_id == "utt-2",
+        )
+        assert final_mt.translated_text == "tuy nhiên, thực tế thì hoàn toàn là lầm tưởng."
+        lowered = final_mt.translated_text.casefold()
+        for apology in ("xin lỗi", "sorry", "抱歉"):
+            assert apology not in lowered
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_prosodic_suspension_flag_reaches_tts_for_open_chunk() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        line = "Mặc dù kế hoạch tốt,"
+        yield _mt_token(line, line, is_final=True)
+
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(_config())
+    try:
+        orchestrator._handle_final_event(
+            _asr_event(
+                1,
+                "Although the plan looked good,",
+                is_final=True,
+                commit_reason="max_duration",
+            )
+        )
+        await _wait_until(lambda: len(tts.extra_calls) == 1)
+        call = tts.extra_calls[0]
+        assert call["is_continuation_open"] is True
+        assert 50.0 <= call["boundary_pause_ms"] <= 75.0
     finally:
         await orchestrator.stop_session()
