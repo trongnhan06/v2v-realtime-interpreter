@@ -27,9 +27,11 @@ from app.core.schemas import (
     HealthResponse,
     LoadedModelsDto,
     SessionState,
+    TtsVoicesResponse,
 )
 from app.core.telemetry import HardwareTelemetryCollector
 from app.orchestrator import PipelineOrchestrator
+from app.pipeline.tts import catalog_voices
 
 _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
 
@@ -67,6 +69,13 @@ class SidecarRuntime:
     def set_asr_model_label(self, label: str | None) -> None:
         """Point ``GET /api/health`` at the currently resident ASR model (hot-swap safe)."""
         self._asr_model_label = label
+
+    def list_tts_voices(self) -> TtsVoicesResponse:
+        """Return the curated local CPU TTS voice catalog for ``GET /api/tts/voices``."""
+        router = self.tts_router
+        lister = getattr(router, "list_voices", None)
+        voices = lister() if callable(lister) else catalog_voices()
+        return TtsVoicesResponse(voices=list(voices))
 
     async def build_health_response(self) -> HealthResponse:
         """Assemble ``GET /api/health`` from live hardware and model state."""

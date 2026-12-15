@@ -42,11 +42,13 @@ STATIC_SYSTEM_PROMPT: Final[str] = (
     "and brand names verbatim—including foreign or third-language names (e.g., Thai, "
     "Japanese, Korean, Vietnamese, Chinese, or European names); never translate proper "
     "names literally by meaning. Keep translations concise and natural for spoken "
-    "delivery. Follow the speaker's linear order for spoken clarity, converting heavy "
-    "noun phrases into natural active clauses rather than stalling to invert syntax. "
-    "Strictly preserve sentence modality and polarity: keep questions as "
-    "questions with '?', affirmations as affirmations, and negations as negations. "
-    "Output only the translation: no explanations, no quotes, no markdown, no notes."
+    "delivery. Prefer short everyday spoken words over wordy formal phrasing while "
+    "preserving 100% of the original meaning. Follow the speaker's linear order for "
+    "spoken clarity, converting heavy noun phrases into natural active clauses rather "
+    "than stalling to invert syntax. Strictly preserve sentence modality and polarity: "
+    "keep questions as questions with '?', affirmations as affirmations, and negations "
+    "as negations. Output only the translation: no explanations, no quotes, no "
+    "markdown, no notes."
 )
 
 _SUPPORTED_TARGETS: Final[frozenset[str]] = frozenset({"vi", "en", "zh"})
@@ -502,6 +504,7 @@ class LlamaMtClient:
         context_turns: Sequence[tuple[str, str]] | None = None,
         glossary_block: str | None = None,
         replacements: Mapping[str, str] | None = None,
+        is_continuation_from_previous: bool = False,
     ) -> AsyncIterator[MtTokenEvent]:
         """Stream one translation turn as :class:`MtTokenEvent` objects.
 
@@ -511,6 +514,8 @@ class LlamaMtClient:
         back to their verbatim values. The client unmaskes and de-leaks each
         streamed delta, so neither a partial ``ZXQTERM...`` token nor a leaked
         instruction prefix ever reaches the subtitle/TTS stages.
+        ``is_continuation_from_previous`` tells the prosody shield that a copula
+        predicate chunk is a continuation, never a Yes/No question (``ADR-011``).
         """
         messages = build_mt_messages(
             source_text,
@@ -528,7 +533,13 @@ class LlamaMtClient:
         try:
             try:
                 async for event in self._turn_events(
-                    payload, started, state, replacement_map, source_text, target
+                    payload,
+                    started,
+                    state,
+                    replacement_map,
+                    source_text,
+                    target,
+                    is_continuation_from_previous=is_continuation_from_previous,
                 ):
                     yield event
             except httpx.ConnectError:
@@ -539,7 +550,13 @@ class LlamaMtClient:
                 state.stable_text = ""
                 state.leak_text = ""
                 async for event in self._turn_events(
-                    payload, started, state, replacement_map, source_text, target
+                    payload,
+                    started,
+                    state,
+                    replacement_map,
+                    source_text,
+                    target,
+                    is_continuation_from_previous=is_continuation_from_previous,
                 ):
                     yield event
         except asyncio.CancelledError:
@@ -566,6 +583,8 @@ class LlamaMtClient:
         replacement_map: Mapping[str, str],
         source_text: str,
         target_lang: str,
+        *,
+        is_continuation_from_previous: bool = False,
     ) -> AsyncIterator[MtTokenEvent]:
         """Yield unmasked, de-leaked deltas followed by the aggregated final event."""
         async for event in _strip_leakage_events(
@@ -579,6 +598,7 @@ class LlamaMtClient:
             source_text,
             strip_prompt_leakage(unmask_complete("".join(state.parts).strip(), replacement_map)),
             target_lang,
+            is_continuation_from_previous=is_continuation_from_previous,
         )
         previous = state.leak_text.rstrip()
         final_delta = _tail_delta(previous, final_text)
@@ -658,6 +678,7 @@ class LlamaMtClient:
         context_turns: Sequence[tuple[str, str]] | None = None,
         glossary_block: str | None = None,
         replacements: Mapping[str, str] | None = None,
+        is_continuation_from_previous: bool = False,
     ) -> MtStreamResult:
         """Consume :meth:`stream_translate` and return the aggregated result."""
         target = _resolve_target(target_lang)
@@ -669,6 +690,7 @@ class LlamaMtClient:
             context_turns=context_turns,
             glossary_block=glossary_block,
             replacements=replacements,
+            is_continuation_from_previous=is_continuation_from_previous,
         ):
             if event.is_final:
                 final = event

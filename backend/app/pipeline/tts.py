@@ -36,7 +36,7 @@ import numpy as np
 from app.audio.playback import MAX_SPEED_FACTOR, MIN_SPEED_FACTOR, time_scale_wsola
 from app.audio.ring_buffer import compute_rms_dbfs
 from app.core.power import disable_process_eco_qos
-from app.core.schemas import LanguageCode
+from app.core.schemas import LanguageCode, TtsVoiceDto
 from app.pipeline.prosody import (
     CONTINUATION_FADE_OUT_MS,
     DEFAULT_FADE_OUT_MS,
@@ -71,10 +71,237 @@ ViVoiceEngine = Literal["piper", "vieneu"]
 
 ENGINE_SHERPA_PIPER: Final[str] = "sherpa_piper"
 ENGINE_VIENEU: Final[str] = "vieneu_v3nano"
+ENGINE_SHERPA_KOKORO: Final[str] = "sherpa_kokoro"
+CATALOG_ENGINE_VIENEU: Final[str] = "vieneu_tts"
 
 PIPER_VI_DIRNAME: Final[str] = "vits-piper-vi_VN-vais1000-medium"
 PIPER_EN_DIRNAME: Final[str] = "vits-piper-en_US-lessac-medium"
 PIPER_ZH_DIRNAME: Final[str] = "vits-piper-zh_CN-huayan-medium"
+KOKORO_FP32_DIRNAME: Final[str] = "kokoro-multi-lang-v1_0"
+KOKORO_INT8_DIRNAME: Final[str] = "kokoro-int8-multi-lang-v1_0"
+KOKORO_EN_LEXICON: Final[str] = "lexicon-us-en.txt"
+KOKORO_ZH_LEXICON: Final[str] = "lexicon-zh.txt"
+
+
+@dataclass(frozen=True, slots=True)
+class _VoiceSpec:
+    """Static description of one selectable local CPU studio/fast voice."""
+
+    id: str
+    language: str
+    display_name: str
+    engine: str
+    style: str
+    is_default: bool
+    kind: Literal["piper", "vieneu", "kokoro"]
+    preset_name: str | None = None
+    sid: int | None = None
+    lexicon_file: str | None = None
+
+
+_VOICE_SPECS: Final[tuple[_VoiceSpec, ...]] = (
+    _VoiceSpec(
+        id="vi_piper_fast",
+        language="vi",
+        display_name="Vais1000 · Nữ chuẩn (Siêu nhanh)",
+        engine=ENGINE_SHERPA_PIPER,
+        style="fast",
+        is_default=True,
+        kind="piper",
+    ),
+    _VoiceSpec(
+        id="vi_vieneu_minhquan",
+        language="vi",
+        display_name="Minh Quân · Nam Bắc tự nhiên (Studio 24kHz)",
+        engine=CATALOG_ENGINE_VIENEU,
+        style="studio",
+        is_default=False,
+        kind="vieneu",
+        preset_name="Minh Quân",
+    ),
+    _VoiceSpec(
+        id="vi_vieneu_xuantien",
+        language="vi",
+        display_name="Xuân Tiên · Nữ Bắc tin tức (Studio 24kHz)",
+        engine=CATALOG_ENGINE_VIENEU,
+        style="studio",
+        is_default=False,
+        kind="vieneu",
+        preset_name="Xuân Tiên",
+    ),
+    _VoiceSpec(
+        id="vi_vieneu_aihan",
+        language="vi",
+        display_name="Ái Hân · Nữ Nam tin tức (Studio 24kHz)",
+        engine=CATALOG_ENGINE_VIENEU,
+        style="studio",
+        is_default=False,
+        kind="vieneu",
+        preset_name="Ái Hân",
+    ),
+    _VoiceSpec(
+        id="vi_vieneu_adam",
+        language="vi",
+        display_name="Adam · Nam Nam tự nhiên (Studio 24kHz)",
+        engine=CATALOG_ENGINE_VIENEU,
+        style="studio",
+        is_default=False,
+        kind="vieneu",
+        preset_name="Adam",
+    ),
+    _VoiceSpec(
+        id="vi_vieneu_trucly",
+        language="vi",
+        display_name="Trúc Ly · Nữ Bắc tự nhiên (Studio 24kHz)",
+        engine=CATALOG_ENGINE_VIENEU,
+        style="studio",
+        is_default=False,
+        kind="vieneu",
+        preset_name="Trúc Ly",
+    ),
+    _VoiceSpec(
+        id="vi_vieneu_huuquan",
+        language="vi",
+        display_name="Hữu Quân · Nam Bắc tin tức (Studio 24kHz)",
+        engine=CATALOG_ENGINE_VIENEU,
+        style="studio",
+        is_default=False,
+        kind="vieneu",
+        preset_name="Hữu Quân",
+    ),
+    _VoiceSpec(
+        id="en_piper_lessac",
+        language="en",
+        display_name="Lessac · Nữ Mỹ rõ nét (Siêu nhanh)",
+        engine=ENGINE_SHERPA_PIPER,
+        style="fast",
+        is_default=True,
+        kind="piper",
+    ),
+    _VoiceSpec(
+        id="en_kokoro_heart",
+        language="en",
+        display_name="Heart · Nữ Mỹ ấm áp (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="af_heart",
+        sid=3,
+        lexicon_file=KOKORO_EN_LEXICON,
+    ),
+    _VoiceSpec(
+        id="en_kokoro_michael",
+        language="en",
+        display_name="Michael · Nam Mỹ trầm ấm (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="am_michael",
+        sid=15,
+        lexicon_file=KOKORO_EN_LEXICON,
+    ),
+    _VoiceSpec(
+        id="zh_piper_huayan",
+        language="zh",
+        display_name="Huayan · Nữ chuẩn (Siêu nhanh)",
+        engine=ENGINE_SHERPA_PIPER,
+        style="fast",
+        is_default=True,
+        kind="piper",
+    ),
+    _VoiceSpec(
+        id="zh_kokoro_xiaobei",
+        language="zh",
+        display_name="Xiaobei · Nữ tự nhiên (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="zf_xiaobei",
+        sid=46,
+        lexicon_file=KOKORO_ZH_LEXICON,
+    ),
+    _VoiceSpec(
+        id="zh_kokoro_yunxi",
+        language="zh",
+        display_name="Yunxi · Nam trầm ấm (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="zm_yunxi",
+        sid=50,
+        lexicon_file=KOKORO_ZH_LEXICON,
+    ),
+)
+_VOICE_SPECS_BY_ID: Final[dict[str, _VoiceSpec]] = {spec.id: spec for spec in _VOICE_SPECS}
+_DEFAULT_VOICE_IDS: Final[dict[str, str]] = {
+    "vi": "vi_piper_fast",
+    "en": "en_piper_lessac",
+    "zh": "zh_piper_huayan",
+}
+
+
+def _resolve_kokoro_asset_dir(models_dir: Path) -> tuple[Path, str]:
+    """Prefer the fp32 Kokoro dir, falling back to the int8 archive on disk."""
+    fp32_dir = models_dir / KOKORO_FP32_DIRNAME
+    if (fp32_dir / "model.onnx").is_file():
+        return fp32_dir, "model.onnx"
+    int8_dir = models_dir / KOKORO_INT8_DIRNAME
+    if (int8_dir / "model.int8.onnx").is_file():
+        return int8_dir, "model.int8.onnx"
+    return fp32_dir, "model.onnx"
+
+
+def _spec_is_available(spec: _VoiceSpec, models_dir: Path) -> bool:
+    if spec.kind == "piper":
+        voice = _PIPER_VOICES[spec.language]
+        directory = models_dir / voice.dirname
+        return all(
+            path.exists()
+            for path in (
+                directory / voice.model_file,
+                directory / "tokens.txt",
+                directory / "espeak-ng-data",
+            )
+        )
+    if spec.kind == "vieneu":
+        runtime = models_dir / "vieneu" / "runtime"
+        return (
+            (runtime / "vieneu" / "__init__.py").is_file()
+            and (runtime / "vieneu" / "assets" / "voices_v3_nano.json").is_file()
+        )
+    directory, model_file = _resolve_kokoro_asset_dir(models_dir)
+    lexicon = spec.lexicon_file or KOKORO_EN_LEXICON
+    return all(
+        path.exists()
+        for path in (
+            directory / model_file,
+            directory / "voices.bin",
+            directory / "tokens.txt",
+            directory / lexicon,
+            directory / "espeak-ng-data",
+        )
+    )
+
+
+def catalog_voices(models_dir: Path | None = None) -> list[TtsVoiceDto]:
+    """Return the curated 13-voice local CPU catalog with live availability flags."""
+    base = DEFAULT_TTS_MODELS_DIR if models_dir is None else Path(models_dir)
+    return [
+        TtsVoiceDto(
+            id=spec.id,
+            language=LanguageCode(spec.language),
+            display_name=spec.display_name,
+            engine=spec.engine,
+            style=spec.style,
+            is_default=spec.is_default,
+            available=_spec_is_available(spec, base),
+        )
+        for spec in _VOICE_SPECS
+    ]
 
 _PREWARM_PHRASES: Final[dict[str, str]] = {
     "vi": "Xin chào.",
@@ -568,6 +795,94 @@ class SherpaPiperBackend:
 
 
 
+class SherpaKokoroBackend(SherpaPiperBackend):
+    """One ``sherpa-onnx`` Kokoro studio voice running on the CPU provider."""
+
+    def __init__(
+        self,
+        *,
+        model_dir: Path,
+        model_file: str,
+        language: str,
+        voice_name: str,
+        lexicon_file: str,
+        sid: int = 0,
+        num_threads: int = DEFAULT_TTS_NUM_THREADS,
+    ) -> None:
+        if not lexicon_file.strip():
+            raise ValueError("Kokoro lexicon_file must not be empty")
+        super().__init__(
+            model_dir=model_dir,
+            model_file=model_file,
+            language=language,
+            voice_name=voice_name,
+            num_threads=num_threads,
+            sid=sid,
+        )
+        self._lexicon_file = lexicon_file
+
+    @property
+    def engine_name(self) -> str:
+        return ENGINE_SHERPA_KOKORO
+
+    def load(self) -> None:
+        """Validate the Kokoro assets and build ``OfflineTts`` once (idempotent)."""
+        with self._lock:
+            if self._tts is not None:
+                return
+            model_path = self._model_dir / self._model_file
+            voices_path = self._model_dir / "voices.bin"
+            tokens_path = self._model_dir / "tokens.txt"
+            lexicon_path = self._model_dir / self._lexicon_file
+            data_dir = self._model_dir / "espeak-ng-data"
+            missing = [
+                str(path)
+                for path in (
+                    model_path,
+                    voices_path,
+                    tokens_path,
+                    lexicon_path,
+                    data_dir,
+                )
+                if not path.exists()
+            ]
+            if missing:
+                raise TtsSynthesisError(
+                    f"Kokoro voice {self._voice_name} is missing model assets: {missing}"
+                )
+            try:
+                import sherpa_onnx
+            except ImportError as exc:  # pragma: no cover - dependency is pinned in requirements
+                raise TtsSynthesisError(
+                    "sherpa-onnx is not installed; install sherpa-onnx==1.13.4"
+                ) from exc
+
+            kokoro = sherpa_onnx.OfflineTtsKokoroModelConfig(
+                model=str(model_path),
+                voices=str(voices_path),
+                tokens=str(tokens_path),
+                lexicon=str(lexicon_path),
+                data_dir=str(data_dir),
+            )
+            model_config = sherpa_onnx.OfflineTtsModelConfig(
+                kokoro=kokoro,
+                num_threads=self._num_threads,
+                provider="cpu",
+            )
+            config = sherpa_onnx.OfflineTtsConfig(model=model_config, max_num_sentences=1)
+            if not config.validate():
+                raise TtsSynthesisError(
+                    f"Invalid sherpa-onnx configuration for voice {self._voice_name}"
+                )
+            self._tts = sherpa_onnx.OfflineTts(config)
+            _LOGGER.info(
+                "Loaded CPU Kokoro voice %s (%s, %d threads)",
+                self._voice_name,
+                self._language,
+                self._num_threads,
+            )
+
+
 class VieNeuViBackend:
     """Lazy Vietnamese voice backed by the isolated ``VieNeu-TTS v3 Nano`` runtime."""
 
@@ -673,6 +988,24 @@ class VieNeuViBackend:
                 f"{gpu_providers}; reinstall the CPU-only onnxruntime build"
             )
 
+    def set_voice(self, voice_name: str) -> None:
+        """Hot-switch the active VieNeu preset without reloading the ONNX engine."""
+        cleaned = str(voice_name).strip()
+        if not cleaned:
+            raise ValueError("VieNeu voice name must not be empty")
+        with self._lock:
+            engine = self._engine
+            if engine is not None:
+                getter = getattr(engine, "get_preset_voice", None)
+                if callable(getter):
+                    try:
+                        getter(cleaned)
+                    except Exception as exc:
+                        raise ValueError(
+                            f"Unknown VieNeu voice preset {cleaned!r}: {exc}"
+                        ) from exc
+            self._voice_name = cleaned
+
     def unload(self) -> None:
         """Release the engine reference and collect garbage (idempotent)."""
         with self._lock:
@@ -768,6 +1101,7 @@ class CpuTtsRouter:
         num_threads: int = DEFAULT_TTS_NUM_THREADS,
         backends: Mapping[str, TtsVoiceBackend] | None = None,
         vieneu_backend: TtsVoiceBackend | None = None,
+        extra_backends: Mapping[str, TtsVoiceBackend] | None = None,
     ) -> None:
         if num_threads < 1:
             raise ValueError(f"num_threads must be positive, got {num_threads}")
@@ -791,6 +1125,8 @@ class CpuTtsRouter:
                 num_threads=self._num_threads,
             )
         )
+        self._studio_backends: dict[str, TtsVoiceBackend] = dict(extra_backends or {})
+        self._selected_voices: dict[str, str] = {}
         self._lock = threading.Lock()
         self._language_locks: dict[str, threading.Lock] = {
             lang: threading.Lock() for lang in SUPPORTED_TTS_LANGS
@@ -827,10 +1163,93 @@ class CpuTtsRouter:
             num_threads=self._num_threads,
         )
 
-    def _select_backend_locked(self, language: str) -> TtsVoiceBackend:
+    def _default_voice_id_locked(self, language: str) -> str:
         if language == "vi" and self._vi_voice_engine == VI_VOICE_VIENEU:
+            return "vi_vieneu_minhquan"
+        return _DEFAULT_VOICE_IDS[language]
+
+    def _active_spec_locked(self, language: str) -> _VoiceSpec:
+        selected = self._selected_voices.get(language)
+        if selected is not None:
+            spec = _VOICE_SPECS_BY_ID.get(selected)
+            if spec is not None and spec.language == language:
+                return spec
+        return _VOICE_SPECS_BY_ID[self._default_voice_id_locked(language)]
+
+    def _build_kokoro_backend(self, spec: _VoiceSpec) -> TtsVoiceBackend:
+        directory, model_file = _resolve_kokoro_asset_dir(self._models_dir)
+        return SherpaKokoroBackend(
+            model_dir=directory,
+            model_file=model_file,
+            language=spec.language,
+            voice_name=spec.preset_name or spec.display_name,
+            lexicon_file=spec.lexicon_file or KOKORO_EN_LEXICON,
+            sid=spec.sid or 0,
+            num_threads=self._num_threads,
+        )
+
+    def _backend_for_spec_locked(self, spec: _VoiceSpec) -> TtsVoiceBackend:
+        if spec.kind == "piper":
+            return self._backends[spec.language]
+        if spec.kind == "vieneu":
             return self._vieneu
-        return self._backends[language]
+        backend = self._studio_backends.get(spec.id)
+        if backend is None:
+            backend = self._build_kokoro_backend(spec)
+            self._studio_backends[spec.id] = backend
+        return backend
+
+    def _select_backend_locked(self, language: str) -> TtsVoiceBackend:
+        return self._backend_for_spec_locked(self._active_spec_locked(language))
+
+    def active_voice_id(self, target_lang: LanguageCode | str) -> str:
+        """Return the selected voice ID (or the Ultra-Fast Piper default) for a language."""
+        language = _require_target_lang(target_lang)
+        with self._lock:
+            return self._active_spec_locked(language).id
+
+    def list_voices(self) -> list[TtsVoiceDto]:
+        """Return the curated 13-voice local CPU catalog with live availability."""
+        return catalog_voices(self._models_dir)
+
+    def set_voice(
+        self,
+        voice_id: str | None,
+        target_lang: LanguageCode | str | None = None,
+    ) -> None:
+        """Select a studio/fast voice; ``None`` resets to the Piper Ultra-Fast default.
+
+        Unknown non-null IDs raise :class:`ValueError` (mapped to ``422`` in
+        REST). Switching among the six VieNeu studio presets reuses the single
+        lazily loaded engine and only changes ``voice=`` per synthesis.
+        """
+        language: str | None = None
+        if target_lang is not None:
+            language = _require_target_lang(target_lang)
+        if voice_id is None:
+            with self._lock:
+                if language is None:
+                    self._selected_voices.clear()
+                    self._vi_voice_engine = VI_VOICE_PIPER
+                else:
+                    self._selected_voices.pop(language, None)
+                    if language == "vi":
+                        self._vi_voice_engine = VI_VOICE_PIPER
+            return
+        cleaned = str(voice_id).strip()
+        spec = _VOICE_SPECS_BY_ID.get(cleaned)
+        if spec is None:
+            raise ValueError(f"Unknown TTS voice id {voice_id!r}")
+        if language is not None and spec.language != language:
+            raise ValueError(
+                f"TTS voice {cleaned!r} does not match target language {language!r}"
+            )
+        with self._lock:
+            self._selected_voices[spec.language] = spec.id
+            if spec.language == "vi":
+                self._vi_voice_engine = (
+                    VI_VOICE_VIENEU if spec.kind == "vieneu" else VI_VOICE_PIPER
+                )
 
     # ----------------------------------------------------------- lifecycle
 
@@ -867,7 +1286,11 @@ class CpuTtsRouter:
     def unload(self) -> None:
         """Unload every backend (idempotent) and reset readiness flags."""
         with self._lock:
-            backends = list(self._backends.values()) + [self._vieneu]
+            backends = (
+                list(self._backends.values())
+                + [self._vieneu]
+                + list(self._studio_backends.values())
+            )
             self._loaded.clear()
             self._prewarmed = False
         seen: set[int] = set()
@@ -881,17 +1304,30 @@ class CpuTtsRouter:
         """Synthesize one tiny phrase per loaded voice to remove ONNX cold start."""
         with self._lock:
             languages = tuple(sorted(self._loaded))
-            voices: list[tuple[str, TtsVoiceBackend, str]] = []
+            voices: list[tuple[str, TtsVoiceBackend, str, _VoiceSpec]] = []
+            seen_ids: set[str] = set()
             for language in languages:
-                voices.append((language, self._select_backend_locked(language), language))
-            if (
-                "vi" in languages
-                and self._vi_voice_engine == VI_VOICE_VIENEU
-                and self._vieneu.is_loaded
-            ):
-                voices.append(("vi", self._vieneu, "vi"))
-        for label, backend, language in voices:
+                spec = self._active_spec_locked(language)
+                if spec.id in seen_ids:
+                    continue
+                seen_ids.add(spec.id)
+                voices.append(
+                    (
+                        f"{language}:{spec.id}",
+                        self._backend_for_spec_locked(spec),
+                        language,
+                        spec,
+                    )
+                )
+        for label, backend, language, spec in voices:
             try:
+                setter = (
+                    getattr(backend, "set_voice", None)
+                    if spec.kind == "vieneu"
+                    else None
+                )
+                if callable(setter) and spec.preset_name:
+                    setter(spec.preset_name)
                 backend.synthesize(_PREWARM_PHRASES[language], speed=1.0)
             except (TtsSynthesisError, ValueError) as exc:
                 raise TtsSynthesisError(
@@ -932,15 +1368,6 @@ class CpuTtsRouter:
         language = _require_target_lang(target_lang)
         applied_speed = _clamp_speed(speed)
 
-        with self._lock:
-            backend = self._select_backend_locked(language)
-        if not backend.is_loaded:
-            with self._lock:
-                backend = self._select_backend_locked(language)
-                if not backend.is_loaded:
-                    backend.load()
-                    self._loaded.add(language)
-
         kwargs: dict[str, object] = {"speed": applied_speed, "on_chunk": on_chunk}
         if boundary_pause_ms > 0.0:
             kwargs["boundary_pause_ms"] = boundary_pause_ms
@@ -950,6 +1377,20 @@ class CpuTtsRouter:
             kwargs["is_continuation_open"] = True
         try:
             with self._language_locks[language]:
+                with self._lock:
+                    spec = self._active_spec_locked(language)
+                    backend = self._backend_for_spec_locked(spec)
+                    if not backend.is_loaded:
+                        backend.load()
+                        self._loaded.add(language)
+                    voice_setter = (
+                        getattr(backend, "set_voice", None)
+                        if spec.kind == "vieneu"
+                        else None
+                    )
+                    preset_name = spec.preset_name
+                if callable(voice_setter) and preset_name:
+                    voice_setter(preset_name)
                 result = backend.synthesize(cleaned, **kwargs)  # type: ignore[arg-type]
         except Exception as exc:
             with self._lock:
@@ -972,24 +1413,32 @@ class CpuTtsRouter:
         """Return ``(ttsVi, ttsEnZh)`` labels for ``LoadedModelsDto``."""
         with self._lock:
             loaded = set(self._loaded)
-            engine = self._vi_voice_engine
             vieneu_loaded = self._vieneu.is_loaded
             piper_vi = self._backends["vi"].voice_name
             piper_en = self._backends["en"].voice_name
             piper_zh = self._backends["zh"].voice_name
+            specs = {
+                language: self._active_spec_locked(language)
+                for language in SUPPORTED_TTS_LANGS
+            }
 
         if "vi" not in loaded:
             tts_vi: str | None = None
-        elif engine == VI_VOICE_VIENEU and vieneu_loaded:
-            tts_vi = f"{ENGINE_VIENEU}:{DEFAULT_VIENEU_VOICE}"
+        elif specs["vi"].kind == "vieneu" and vieneu_loaded:
+            preset = specs["vi"].preset_name or DEFAULT_VIENEU_VOICE
+            tts_vi = f"{ENGINE_VIENEU}:{preset}"
         else:
             tts_vi = f"{ENGINE_SHERPA_PIPER}:{piper_vi}"
 
         en_zh_parts: list[str] = []
-        if "en" in loaded:
-            en_zh_parts.append(piper_en)
-        if "zh" in loaded:
-            en_zh_parts.append(piper_zh)
+        for language, piper_name in (("en", piper_en), ("zh", piper_zh)):
+            if language not in loaded:
+                continue
+            if specs[language].kind == "kokoro":
+                preset = specs[language].preset_name or specs[language].display_name
+                en_zh_parts.append(f"{ENGINE_SHERPA_KOKORO}:{preset}")
+            else:
+                en_zh_parts.append(piper_name)
         tts_en_zh = (
             f"{ENGINE_SHERPA_PIPER}:" + "+".join(en_zh_parts) if en_zh_parts else None
         )
@@ -1019,15 +1468,18 @@ class CpuTtsRouter:
 
 
 __all__ = [
+    "CATALOG_ENGINE_VIENEU",
     "DEFAULT_TTS_MODELS_DIR",
     "DEFAULT_TTS_NUM_THREADS",
     "DEFAULT_VIENEU_RUNTIME_DIR",
     "DEFAULT_VIENEU_STEPS",
     "DEFAULT_VIENEU_VOICE",
+    "ENGINE_SHERPA_KOKORO",
     "ENGINE_SHERPA_PIPER",
     "ENGINE_VIENEU",
     "SUPPORTED_TTS_LANGS",
     "CpuTtsRouter",
+    "SherpaKokoroBackend",
     "SherpaPiperBackend",
     "TtsStats",
     "TtsSynthesisError",
@@ -1036,5 +1488,6 @@ __all__ = [
     "ViVoiceEngine",
     "VieNeuViBackend",
     "bound_speech_duration_speed",
+    "catalog_voices",
     "trim_tts_dead_air",
 ]

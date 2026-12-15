@@ -1,8 +1,8 @@
-# MASTER TASK BOARD — 12 Phases / 34 Micro-Tasks (`D:\BTL`)
+# MASTER TASK BOARD — 13 Phases / 36 Micro-Tasks (`D:\BTL`)
 
-> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002`, `ADR-003`, `ADR-004`, `ADR-005` (`v1.1`), `ADR-006`+`ADR-007` (`v1.2`), `ADR-008` (`v1.3`), `ADR-009` (`v1.4`), and **`ADR-010` (`v1.5` Simultaneous Cabin-Interpreting Discourse Engine & Prosodic Suspension)**.
+> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002`..`ADR-010`, and **`ADR-011` (`v1.6` Compact Spoken Diction, Anti-Replay Continuation, Continuous Typewriter Transcript & Multi-Voice Studio)**.
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `34 / 34` tasks completed (`100.0%`) — **ALL 12 PHASES COMPLETE** (`milestone/v1.5-cabin-interpreter` — Simultaneous Cabin-Interpreting Discourse Engine & Prosodic Suspension DONE!)
+> **Progress:** `35 / 36` tasks completed (`97.2%`) — `P12-T01` DONE (`35/36`), ready for **`P12-T02` C# `.NET 8.0` Blazor Continuous Typewriter Transcript & Studio Voice Selector**
 
 ---
 
@@ -121,3 +121,12 @@
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P11-T01` | Neuro-Symbolic Cabin Interpreter: Salami Cohesive Glue, Structural Anticipation, Seamless Pivoting, Disfluency Compression & Tonal-Safe Prosodic Suspension (`ADR-010`) | `Deep-Focus` | `DONE` | 1 | `savepoint/P11-T01` | Approved (`milestone/v1.5-cabin-interpreter`); `3/3` live RTX 3050 cabin scenarios (`cache_n=160`, `0` leaks, `0` apologies), tonal-safe `,`+`75ms`+`4ms` suspension, EcoQoS TTS fix (`500→75ms`), `12/12` strict battery gates (`498/949ms` TTFA, `516/1387ms` perceived, `1918MB` VRAM), `330` pytest + `155` xUnit + Smoke PASS |
+
+---
+
+## Phase 12 — `v1.6` Compact Spoken Diction, Multi-Voice Studio & Continuous Typewriter Transcript (`ADR-011`) (2 Tasks)
+
+| Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
+|---|---|---|---|---|---|---|
+| `P12-T01` | Zero Over-Gluing, Anti-Replay Continuation, Embedded-WH Guard, Spoken Lexical Condensation & Multi-Voice Studio CPU TTS (`GET /api/tts/voices`, `ttsVoiceId`) | `Deep-Focus` | `DONE` | 1 | `savepoint/P12-T01` | Approved; fixes screenshot bugs (`"và"` spam, replay `"Vẫn là bí ẩn."`, embedded `"how"`), VI/EN/ZH spoken condenser (`28–49%` shorter), 13 local `0.00 MB` VRAM studio voices (`7 VI + 3 EN + 3 ZH`), `12/12` battery gates (`474/990ms`, `534/1409ms`, `1918MB`), `439` pytest + `155` xUnit PASS |
+| `P12-T02` | C# `.NET 8.0` Blazor Continuous Typewriter Paragraph Transcript UI, Studio Voice Selector Dropdown & `v1.6-studio-flow` Release | `Standard` | `TODO` | 0 | — | Flowing document view with live typing caret (default) + Card View toggle + live voice hot-switch dropdown → `milestone/v1.6-studio-flow` |

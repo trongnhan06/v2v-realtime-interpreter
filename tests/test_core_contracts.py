@@ -61,6 +61,8 @@ from app.core.schemas import (  # noqa: E402
     SpeedMode,
     TelemetrySnapshotDto,
     TranscriptExportFormat,
+    TtsVoiceDto,
+    TtsVoicesResponse,
     dump_camel_json,
 )
 from app.core.telemetry import HardwareTelemetryCollector, is_within_vram_budget  # noqa: E402
@@ -178,6 +180,17 @@ SESSION_CONFIG_KEYS: Final[tuple[str, ...]] = (
     "autoDuckingEnabled",
     "duckingLevel",
     "adaptiveSpeedEnabled",
+)
+#: ``ADR-011`` v1.1 additive extension keeps the canonical v1.0 fixture intact.
+SESSION_CONFIG_V11_KEYS: Final[tuple[str, ...]] = (*SESSION_CONFIG_KEYS, "ttsVoiceId")
+TTS_VOICE_KEYS: Final[tuple[str, ...]] = (
+    "id",
+    "language",
+    "displayName",
+    "engine",
+    "style",
+    "isDefault",
+    "available",
 )
 SIDECAR_EVENT_KEYS: Final[tuple[str, ...]] = (
     "eventType",
@@ -516,6 +529,7 @@ def test_session_config_parses_the_canonical_contract_fixture() -> None:
     assert config.auto_ducking_enabled is True
     assert config.ducking_level == pytest.approx(0.30)
     assert config.adaptive_speed_enabled is True
+    assert config.tts_voice_id is None
 
 
 def test_session_config_serializes_back_to_the_exact_camel_case_keys() -> None:
@@ -523,8 +537,52 @@ def test_session_config_serializes_back_to_the_exact_camel_case_keys() -> None:
 
     payload: dict[str, Any] = json.loads(dump_camel_json(config))
 
-    assert list(payload) == list(SESSION_CONFIG_KEYS)
-    assert payload == CANONICAL_SESSION_CONFIG_PAYLOAD
+    assert list(payload) == list(SESSION_CONFIG_V11_KEYS)
+    assert payload == {**CANONICAL_SESSION_CONFIG_PAYLOAD, "ttsVoiceId": None}
+
+
+def test_session_config_accepts_and_round_trips_the_optional_tts_voice_id() -> None:
+    config = SessionConfigDto.model_validate(
+        _session_config(ttsVoiceId="vi_vieneu_xuantien")
+    )
+    assert config.tts_voice_id == "vi_vieneu_xuantien"
+    payload = json.loads(dump_camel_json(config))
+    assert payload["ttsVoiceId"] == "vi_vieneu_xuantien"
+
+    legacy = SessionConfigDto.model_validate(_session_config())
+    assert legacy.tts_voice_id is None
+
+
+def test_tts_voice_catalog_dtos_round_trip_the_v1_1_contract() -> None:
+    payload = {
+        "voices": [
+            {
+                "id": "vi_piper_fast",
+                "language": "vi",
+                "displayName": "Vais1000 · Nữ chuẩn (Siêu nhanh)",
+                "engine": "sherpa_piper",
+                "style": "fast",
+                "isDefault": True,
+                "available": True,
+            },
+            {
+                "id": "vi_vieneu_minhquan",
+                "language": "vi",
+                "displayName": "Minh Quân · Nam Bắc tự nhiên (Studio 24kHz)",
+                "engine": "vieneu_tts",
+                "style": "studio",
+                "isDefault": False,
+                "available": True,
+            },
+        ]
+    }
+    response = TtsVoicesResponse.model_validate(payload)
+    assert isinstance(response.voices[0], TtsVoiceDto)
+    assert response.voices[0].language is LanguageCode.VI
+    assert response.voices[1].is_default is False
+    wire = json.loads(dump_camel_json(response))
+    assert wire == payload
+    assert [list(voice) for voice in wire["voices"]] == [list(TTS_VOICE_KEYS)] * 2
 
 
 def test_sidecar_event_parses_the_canonical_contract_fixture() -> None:
@@ -637,6 +695,7 @@ def test_camel_models_also_accept_the_python_field_names() -> None:
         autoDuckingEnabled=False,
         duckingLevel=1.0,
         adaptiveSpeedEnabled=False,
+        ttsVoiceId=None,
     )
 
 
@@ -723,10 +782,13 @@ def test_session_status_and_glossary_round_trip_with_nested_camel_case() -> None
     assert status.state is SessionState.RUNNING
     assert status.config.target_lang is LanguageCode.VI
     assert isinstance(glossary.entries[0], GlossaryEntryDto)
-    assert status_wire == status_payload
+    assert status_wire == {
+        **status_payload,
+        "config": {**CANONICAL_SESSION_CONFIG_PAYLOAD, "ttsVoiceId": None},
+    }
     assert glossary_wire == glossary_payload
     assert list(status_wire) == list(SESSION_STATUS_KEYS)
-    assert list(status_wire["config"]) == list(SESSION_CONFIG_KEYS)
+    assert list(status_wire["config"]) == list(SESSION_CONFIG_V11_KEYS)
     assert [list(entry) for entry in glossary_wire["entries"]] == [list(GLOSSARY_ENTRY_KEYS)]
 
 

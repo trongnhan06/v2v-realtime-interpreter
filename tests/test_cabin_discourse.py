@@ -119,7 +119,7 @@ def test_salami_heavy_subject_then_predicate_glues_naturally() -> None:
     assert second.is_continuation_open is False
     assert (
         apply_discourse_bridge("quyết định hoãn dự án.", second, "vi")
-        == "và trên cơ sở đó, quyết định hoãn dự án."
+        == "nên quyết định hoãn dự án."
     )
 
 
@@ -132,21 +132,18 @@ def test_discourse_bridge_never_double_glues_or_lowercases_proper_nouns() -> Non
         bridge_kind="salami_relative",
         preserve_context=True,
     )
+    assert apply_discourse_bridge("nên đã hoàn tất.", decision, "vi") == "nên đã hoàn tất."
     assert (
-        apply_discourse_bridge("và đã hoàn tất.", decision, "vi") == "và đã hoàn tất."
+        apply_discourse_bridge("so it closed.", decision, "en") == "so it closed."
     )
-    assert (
-        apply_discourse_bridge("and accordingly, it closed.", decision, "en")
-        == "and accordingly, it closed."
-    )
-    assert apply_discourse_bridge("而且项目很好。", decision, "zh") == "而且项目很好。"
+    assert apply_discourse_bridge("因此项目很好。", decision, "zh") == "因此项目很好。"
     assert (
         apply_discourse_bridge("The report is ready.", decision, "en")
-        == "and accordingly, the report is ready."
+        == "so the report is ready."
     )
     assert (
         apply_discourse_bridge("Acme Corp will review it.", decision, "en")
-        == "and accordingly, Acme Corp will review it."
+        == "so Acme Corp will review it."
     )
 
 
@@ -258,9 +255,9 @@ def test_seamless_pivot_negation_is_zero_apology_and_natural() -> None:
     vi_text = apply_discourse_bridge("đây chỉ là lầm tưởng.", decision, "vi")
     en_text = apply_discourse_bridge("that is simply false.", decision, "en")
     zh_text = apply_discourse_bridge("这只是误解。", decision, "zh")
-    assert vi_text == "tuy nhiên, thực tế thì đây chỉ là lầm tưởng."
-    assert en_text == "however, in reality, that is simply false."
-    assert zh_text == "不过实际上，这只是误解。"
+    assert vi_text == "nhưng thực tế đây chỉ là lầm tưởng."
+    assert en_text == "actually, that is simply false."
+    assert zh_text == "其实，这只是误解。"
     for text in (vi_text, en_text, zh_text):
         assert not any(apology in text.casefold() for apology in _APOLOGIES)
 

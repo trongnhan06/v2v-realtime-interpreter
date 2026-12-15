@@ -69,7 +69,13 @@ from app.pipeline.context import (
     SlidingContextManager,
     StreamingClauseChunker,
 )
-from app.pipeline.discourse import DiscourseStateTracker, apply_discourse_bridge
+from app.pipeline.discourse import (
+    DiscourseStateTracker,
+    apply_discourse_bridge,
+    condense_spoken_translation,
+    strip_context_replay,
+    strip_context_replay_detail,
+)
 from app.pipeline.mt_client import LlamaMtClient
 from app.pipeline.prosody import SemanticFragmentCoalescer, compute_boundary_pause_ms
 from app.pipeline.tts import CpuTtsRouter
@@ -119,9 +125,11 @@ _CONGESTED_QUEUE_S: Final[float] = 0.0
 _CONGESTED_PAUSE_SPEED: Final[float] = 1.35
 #: Consecutive identical ASR finals inside this window are treated as an echo.
 _ECHO_SUPPRESSION_WINDOW_S: Final[float] = 3.0
-#: Very short finals are continuation fragments: translating them with two turns of
-#: context makes HY-MT replay the previous sentence verbatim (duplicate speech).
-_SHORT_FRAGMENT_MAX_WORDS: Final[int] = 3
+#: ``ADR-011``: short continuation fragments (``<= 5`` Latin words or ``<= 16``
+#: CJK chars) are ALWAYS translated without context turns so HY-MT1.5-1.8B cannot
+#: replay earlier sentences; longer continuations still strip any leading replay.
+_SHORT_FRAGMENT_MAX_WORDS: Final[int] = 5
+_SHORT_FRAGMENT_MAX_CJK_CHARS: Final[int] = 16
 _CJK_CHAR_RE: Final[re.Pattern[str]] = re.compile(
     r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]"
 )
@@ -216,7 +224,10 @@ def _idle_config() -> SessionConfigDto:
 
 
 def _is_short_fragment(text: str) -> bool:
-    """Whether a final is a tiny continuation fragment (``<= 3`` real words)."""
+    """Whether a final is a short fragment (``<= 5`` Latin words / ``<= 16`` CJK chars)."""
+    cjk_chars = len(_CJK_CHAR_RE.findall(text))
+    if cjk_chars * 2 >= max(len(text), 1):
+        return cjk_chars <= _SHORT_FRAGMENT_MAX_CJK_CHARS
     words = [word for word in text.split() if any(char.isalnum() for char in word)]
     return len(words) <= _SHORT_FRAGMENT_MAX_WORDS
 
@@ -527,6 +538,7 @@ class PipelineOrchestrator:
             self._asr_worker.reset_stream()
             self._coalescer.reset()
             self._discourse.reset()
+            self._apply_tts_voice_config(config.tts_voice_id, config.target_lang)
             self._set_asr_recent_context(None)
             self._proper_nouns.clear()
             self._sync_effective_glossary(config.target_lang)
@@ -608,6 +620,11 @@ class PipelineOrchestrator:
                 "stop and start again"
             )
 
+        if (
+            config.tts_voice_id != current.tts_voice_id
+            or config.target_lang != current.target_lang
+        ):
+            self._apply_tts_voice_config(config.tts_voice_id, config.target_lang)
         self._config = config
         self._vad.set_speed_mode(config.speed_mode)
         self._asr_worker.set_source_language(config.source_lang)
@@ -1010,15 +1027,14 @@ class PipelineOrchestrator:
             return
 
         chunker = StreamingClauseChunker(target_lang, speed_mode=config.speed_mode)
+        recent_turns = self._context_manager.recent_turns(target_lang=target_lang, limit=2)
         context_turns = tuple(
-            (turn.source_text, turn.translated_text)
-            for turn in self._context_manager.recent_turns(target_lang=target_lang, limit=2)
+            (turn.source_text, turn.translated_text) for turn in recent_turns
         )
-        if _is_short_fragment(source_text) and not decision.preserve_context:
-            # A ``"Công kỳ."``-style tail must be translated on its own; with
-            # context HY-MT replays the full previous sentence (duplicate audio).
-            # ``ADR-010``: a genuine continuation keeps one turn so pronouns
-            # (``they``/``it``/``họ``) survive the Salami cut.
+        previous_translated = recent_turns[-1].translated_text if recent_turns else None
+        if _is_short_fragment(source_text):
+            # ``ADR-011``: NEVER pass prior context on short fragments (<= 5 Latin
+            # words / <= 16 CJK chars) -- HY-MT1.5-1.8B replays whole prior turns.
             context_turns = ()
         masked_text, replacements = self._masked_source_text(
             source_text, source_lang, target_lang
@@ -1026,21 +1042,63 @@ class PipelineOrchestrator:
         accumulated = ""
         mt_ttft_ms = 0.0
         bridge_applied = False
+        replay_decided = previous_translated is None
+        raw_stream_prefix = ""
         stream_kwargs: dict[str, Any] = {}
         if context_turns:
             stream_kwargs["context_turns"] = context_turns
         if replacements:
             stream_kwargs["replacements"] = replacements
+        if decision.is_continuation_from_previous:
+            stream_kwargs["is_continuation_from_previous"] = True
+
+        def _prepare_spoken_text(
+            text: str, *, apply_bridge: bool, strip_replay: bool = True
+        ) -> str:
+            prepared = (
+                strip_context_replay(text, previous_translated, target_lang)
+                if strip_replay and previous_translated
+                else text
+            )
+            if apply_bridge:
+                prepared = apply_discourse_bridge(prepared, decision, target_lang)
+            return condense_spoken_translation(prepared, target_lang)
 
         async def _emit_clause(clause: ClauseChunk, *, is_last: bool = False) -> None:
-            """Queue one clause, applying the cohesive bridge exactly once."""
-            nonlocal bridge_applied
+            """Queue one clause, applying anti-replay, bridge and spoken economy."""
+            nonlocal bridge_applied, replay_decided, raw_stream_prefix
+            clause_text = clause.text
+            if previous_translated is not None and not replay_decided:
+                separator = "" if _language_value(target_lang) == "zh" else " "
+                raw_stream_prefix = (
+                    clause_text
+                    if not raw_stream_prefix
+                    else f"{raw_stream_prefix}{separator}{clause_text}"
+                )
+                remainder, matched = strip_context_replay_detail(
+                    raw_stream_prefix, previous_translated, target_lang
+                )
+                if matched:
+                    if not any(char.isalnum() for char in remainder):
+                        return
+                    clause_text = remainder
+                replay_decided = True
             outgoing = clause
+            prepared_plain = _prepare_spoken_text(
+                clause_text, apply_bridge=False, strip_replay=False
+            )
             if not bridge_applied:
-                bridged_text = apply_discourse_bridge(clause.text, decision, target_lang)
-                if bridged_text != clause.text:
+                bridged_text = apply_discourse_bridge(prepared_plain, decision, target_lang)
+                if bridged_text != prepared_plain:
                     bridge_applied = True
-                    outgoing = replace(clause, text=bridged_text)
+                    outgoing = replace(
+                        clause,
+                        text=condense_spoken_translation(bridged_text, target_lang),
+                    )
+                elif prepared_plain != clause.text:
+                    outgoing = replace(clause, text=prepared_plain)
+            elif prepared_plain != clause.text:
+                outgoing = replace(clause, text=prepared_plain)
             await self._queue_tts_clause(
                 asr_event,
                 utterance_id,
@@ -1087,10 +1145,8 @@ class PipelineOrchestrator:
                         await _emit_clause(
                             clause, is_last=position == len(final_clauses) - 1
                         )
-                final_text = (
-                    apply_discourse_bridge(accumulated, decision, target_lang)
-                    if bridge_applied
-                    else accumulated
+                final_text = _prepare_spoken_text(
+                    accumulated, apply_bridge=bridge_applied
                 )
                 if final_text.strip():
                     self._context_manager.add_turn(
@@ -1376,6 +1432,14 @@ class PipelineOrchestrator:
             else _PLAYBACK_QUEUE_BALANCED_S
         )
         setter(limit)
+
+    def _apply_tts_voice_config(
+        self, voice_id: str | None, target_lang: LanguageCode
+    ) -> None:
+        """Hot-switch the CPU TTS voice for the next clause (compatible with fakes)."""
+        setter = getattr(self._tts_router, "set_voice", None)
+        if callable(setter):
+            setter(voice_id, target_lang)
 
     def _resolve_source_language(self, detected: str) -> LanguageCode:
         config = self._config

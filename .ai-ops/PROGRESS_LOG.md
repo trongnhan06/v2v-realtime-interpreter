@@ -1386,3 +1386,28 @@ eports/P10_T01_REPORT.md (Attempt 1) với raw evidence: ruff 0, 303/303 pytest 
 - **Tình trạng so với Plan:** ⚠️ BLOCKER phần cứng pin — chạy lại benchmark khi có AC (ADR-009 cho phép) sẽ khôi phục 12/12 + 2 test hợp đồng.
 - **Chỉ số nhanh:** 328/330 pytest (2 fail do report artifact) | 9/12 gates | 0 zombie
 - [2026-12-15 09:15] [NEON-AUDIT] `P11-T01` (Attempt 1) -> **APPROVED (`milestone/v1.5-cabin-interpreter` — `34/34` ALL 12 PHASES COMPLETE!)**: Independently verified `ruff` 0 errors, `0` placeholders, `330/330` pytest (13 suites incl. 3 live RTX 3050 cabin scenarios `cache_n=160` `0` leaks `0` apologies + 6 live questions + Q8_0 KV + `0.00 MB` VRAM `cpu_edge`), `31/31` playback tests, `155/155` C# xUnit, `12/12` STRICT continuous battery gates PASS (`gpu_battery`: `34/34` complete, TTFA `498.02/948.58 ms`, Perceived `515.90/1386.63 ms`, Fast EN `1.25x` `516.16/1418.70 ms`, Peak VRAM `1918.05 MB`, `0` hallucinations, `0` zombies), plus EcoQoS TTS fix (`500->75 ms` on battery) and live `v1.5` 1-Click Smoke PASS. Saving `savepoint/P11-T01` + `milestone/v1.5-cabin-interpreter` and pushing to GitHub.
+- [2026-12-15 09:17] [NEON-SAVEPOINT] Saved `savepoint/P11-T01` + `milestone/v1.5-cabin-interpreter` at commit `49c21f9` and pushed to GitHub (`origin/main` + tags).
+- [2026-12-15 09:52] [NEON-REPLAN] Dynamic Re-Planning (Level 2) per User Field Screenshot & Request — **`ADR-011: Compact Spoken Diction, Anti-Replay Continuation, Continuous Typewriter Transcript & Multi-Voice Studio (`v1.6-studio-flow`)`**:
+  - Diagnosed 3 live `v1.5` screenshot bugs (`"However, exactly how salt performs" / "These transformations" / "is still a mystery?"`): (1) `"và "` over-gluing on direct complements; (2) `HY-MT1.5-1.8B` replaying prior 2 turns on 4-word continuations (`preserve_context=True` bypassing short-fragment guard); (3) embedded indirect WH-clause & continuation predicate misclassified as `?`.
+  - Extended `contracts/sidecar_contract.md` to v1.1 (backward-compatible optional `ttsVoiceId` + `GET /api/tts/voices` exposing 13 already-downloaded local `0 MB` VRAM voices: 7 VI incl. 6 VieNeu 24 kHz studio presets + 3 EN + 3 ZH incl. Kokoro-82M studio voices).
+  - Split Phase 12 into 2 crisp micro-tasks: `P12-T01` (Python Sidecar precision, spoken lexical economy, multi-voice studio engine) and `P12-T02` (C# `.NET 8.0` Blazor Continuous Typewriter Flowing Paragraph Transcript UI + Voice Selector dropdown).
+- [2026-12-15 09:52] [NEON-ASSIGN] Assigned **Phase 12 — `P12-T01`** (`Deep-Focus`, `tasks/P12_T01.md`) to `DEEPSEEK` (fresh `/new` OpenCode session; Charger-Free `ADR-009` policy enforced).
+
+### [2026-12-15 10:01] [DEEPSEEK-V4.1-FLASH] [P12-T01] [START]
+- **Việc vừa làm / Kế hoạch:** Bắt đầu P12-T01 (ADR-011): sửa discourse bridges/prosody câu hỏi/anti-replay, thêm condense_spoken_translation, mở rộng CpuTtsRouter 13 giọng local + GET /api/tts/voices + ttsVoiceId hot-switch, viết test và chạy regression/benchmark pin.
+- **Files đã chạm:** Chưa chạm
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: pending | Peak VRAM: pending | Latency: pending
+
+### [2026-12-15 10:34] [DEEPSEEK-V4.1-FLASH] [P12-T01] [CHECKPOINT]
+- **Việc vừa làm / Kế hoạch:** Hoàn tất code P12-T01 (zero over-gluing, embedded-WH/continuation predicate, anti-replay streaming + final, condense VI/EN/ZH, 13 giọng Studio CPU TTS + `GET /api/tts/voices` + `ttsVoiceId` hot-switch), viết `tests/test_cabin_precision_and_voices.py` (12 tests gồm live RTX 3050 screenshot, live VieNeu 24kHz multi-voice, live Kokoro heart) và chạy benchmark pin `V2V_POWER_PROFILE=battery` đạt 12/12 gates.
+- **Files đã chạm:** `backend/app/{core/schemas.py,api/routes.py,api/runtime.py,pipeline/{discourse,prosody,mt_client,tts,__init__}.py,orchestrator/pipeline_orchestrator.py}`, `tests/{test_cabin_precision_and_voices.py,test_cabin_discourse.py,test_core_contracts.py,test_sidecar_rest.py,test_pipeline_orchestrator.py}`, `benchmarks/continuous_realtime_report.json`
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests: 12/12 new + 439/439 full + 155/155 xUnit | Peak VRAM: 1918.05 MB | Latency: Processing p50 474.24 / p95 990.24 ms; Perceived p50 534.46 / p95 1408.74 ms | CPU Studio TTS delta 0.00 MB
+
+### [2026-12-15 10:34] [DEEPSEEK-V4.1-FLASH] [P12-T01] [SUBMIT]
+- **Việc vừa làm / Kế hoạch:** Nộp `.ai-ops/reports/P12_T01_REPORT.md` (Attempt 1, READY_FOR_REVIEW) với raw evidence: ruff 0 lỗi, 12/12 new tests (live RTX 3050 screenshot + live VieNeu 24kHz + Kokoro heart), 439/439 pytest 15 suites, 155/155 xUnit, 12/12 STRICT continuous gates trên `gpu_battery` (Processing 474.24/990.24 ms, Perceived 534.46/1408.74 ms, Peak VRAM 1918.05 MB, 0 drop/hallucination/zombie), CPU Studio TTS 0.00 MB VRAM delta.
+- **Files đã chạm:** `.ai-ops/reports/P12_T01_REPORT.md`, `.ai-ops/PROGRESS_LOG.md`, `.ai-ops/STATE.json`.
+- **Tình trạng so với Plan:** ĐÚNG PLAN
+- **Chỉ số nhanh:** Tests 439/439 + 155/155 | Peak VRAM 1918.05 MB | Latency Processing 474.24/990.24 ms | 12/12 gates
+- [2026-12-15 10:48] [NEON-AUDIT] `P12-T01` (Attempt 1) -> **APPROVED (`savepoint/P12-T01`)**: Independently verified `ruff` 0 errors, `0` placeholders, `439/439` pytest (15 suites incl. live RTX 3050 screenshot sequence `"Vẫn là bí ẩn."` + live 24 kHz VieNeu multi-voice & Kokoro `af_heart` at `0.00 MB` GPU VRAM delta), `155/155` C# xUnit, and `12/12` STRICT continuous battery gates PASS (`474.24/990.24 ms` TTFA, `534.46/1408.74 ms` perceived, `511.32/1293.07 ms` Fast EN, `1918.05 MB` VRAM, `0` zombies). Saving `savepoint/P12-T01` and assigning `P12-T02`.

@@ -13,6 +13,7 @@ lifespan concerns (``P4-T03`` owns startup/shutdown, CORS and the WebSockets):
   ``POST /api/session/cancel``
 * ``GET  /api/glossary``, ``PUT /api/glossary``
 * ``GET  /api/transcript/export``
+* ``GET  /api/tts/voices`` (``ADR-011`` v1.1 additive extension)
 
 Blocking Windows probes (``sounddevice``, ``pycaw``) always run through
 ``asyncio.to_thread`` so audio enumeration can never stall the event loop.
@@ -85,7 +86,8 @@ def create_rest_router(runtime: SidecarRuntime) -> APIRouter:
         try:
             status = await runtime.orchestrator.start_session(config)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            status_code = 422 if "TTS voice" in str(exc) else 400
+            raise HTTPException(status_code=status_code, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise _conflict_or_server_error(exc, marker=_ALREADY_ACTIVE_MARKER) from exc
         except Exception as exc:
@@ -101,7 +103,8 @@ def create_rest_router(runtime: SidecarRuntime) -> APIRouter:
         try:
             status = await runtime.orchestrator.update_config(config)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            status_code = 422 if "TTS voice" in str(exc) else 400
+            raise HTTPException(status_code=status_code, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise _conflict_or_server_error(exc, marker=_NO_ACTIVE_SESSION_MARKER) from exc
         except Exception as exc:
@@ -121,6 +124,10 @@ def create_rest_router(runtime: SidecarRuntime) -> APIRouter:
     async def put_glossary(payload: GlossaryPayload) -> Response:
         applied = runtime.orchestrator.set_glossary(payload.entries)
         return _camel_response(GlossaryPayload(entries=list(applied)))
+
+    @router.get("/tts/voices")
+    async def get_tts_voices() -> Response:
+        return _camel_response(await asyncio.to_thread(runtime.list_tts_voices))
 
     @router.get("/transcript/export")
     async def export_transcript_endpoint(

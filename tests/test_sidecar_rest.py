@@ -48,6 +48,7 @@ from app.core.schemas import (  # noqa: E402
     SpeedMode,
     TelemetrySnapshotDto,
     TranscriptExportFormat,
+    TtsVoiceDto,
 )
 from app.orchestrator import TranscriptRecord  # noqa: E402
 
@@ -95,6 +96,7 @@ class FakeOrchestrator:
         self.started_at = ANCHOR
         self.error_message: str | None = None
         self.fail_start: Exception | None = None
+        self.fail_update: Exception | None = None
         self.cancel_calls = 0
         self.glossary: list[GlossaryEntryDto] = []
         self.history: list[TranscriptRecord] = []
@@ -126,6 +128,8 @@ class FakeOrchestrator:
     async def update_config(self, config: SessionConfigDto) -> SessionStatusResponse:
         if self.state is not SessionState.RUNNING:
             raise RuntimeError("No active session to update")
+        if self.fail_update is not None:
+            raise self.fail_update
         if config.source_mode != self.config.source_mode:
             raise ValueError(
                 "source_mode cannot change while a session is running; stop and start again"
@@ -226,6 +230,28 @@ class FakeTtsRouter:
             "sherpa-onnx:vits-piper-en_US-lessac-medium+vits-piper-zh_CN-huayan-medium",
         )
 
+    def list_voices(self) -> list[TtsVoiceDto]:
+        return [
+            TtsVoiceDto(
+                id="vi_piper_fast",
+                language=VI,
+                display_name="Vais1000 · Nữ chuẩn (Siêu nhanh)",
+                engine="sherpa_piper",
+                style="fast",
+                is_default=True,
+                available=True,
+            ),
+            TtsVoiceDto(
+                id="vi_vieneu_xuantien",
+                language=VI,
+                display_name="Xuân Tiên · Nữ Bắc tin tức (Studio 24kHz)",
+                engine="vieneu_tts",
+                style="studio",
+                is_default=False,
+                available=True,
+            ),
+        ]
+
 
 def _make_runtime(
     *,
@@ -299,7 +325,7 @@ async def test_route_inventory_matches_frozen_contract() -> None:
     routes = {
         (route.path, tuple(sorted(route.methods - {"HEAD"}))) for route in router.routes
     }
-    assert len(routes) == 11
+    assert len(routes) == 12
     assert routes == {
         ("/api/health", ("GET",)),
         ("/api/audio/devices", ("GET",)),
@@ -312,6 +338,7 @@ async def test_route_inventory_matches_frozen_contract() -> None:
         ("/api/glossary", ("GET",)),
         ("/api/glossary", ("PUT",)),
         ("/api/transcript/export", ("GET",)),
+        ("/api/tts/voices", ("GET",)),
     }
 
 
@@ -494,6 +521,49 @@ async def test_session_config_rejects_source_mode_change() -> None:
         )
     assert response.status_code == 400
     assert "source_mode" in response.json()["detail"]
+
+
+async def test_tts_voices_catalog_endpoint_is_camel_case() -> None:
+    runtime, _ = _make_runtime()
+    async with _client(runtime) as client:
+        response = await client.get("/api/tts/voices")
+
+    assert response.status_code == 200
+    payload = response.json()
+    _assert_camel_case_keys(payload)
+    assert [voice["id"] for voice in payload["voices"]] == [
+        "vi_piper_fast",
+        "vi_vieneu_xuantien",
+    ]
+    assert payload["voices"][0] == {
+        "id": "vi_piper_fast",
+        "language": "vi",
+        "displayName": "Vais1000 · Nữ chuẩn (Siêu nhanh)",
+        "engine": "sherpa_piper",
+        "style": "fast",
+        "isDefault": True,
+        "available": True,
+    }
+
+
+async def test_session_config_hot_switches_tts_voice_and_maps_unknown_voice_422() -> None:
+    runtime, orchestrator = _make_runtime()
+    async with _client(runtime) as client:
+        await client.post("/api/session/start", json=_config().model_dump(by_alias=True))
+        switched = await client.patch(
+            "/api/session/config",
+            json=_config().model_dump(by_alias=True) | {"ttsVoiceId": "vi_vieneu_xuantien"},
+        )
+        orchestrator.fail_update = ValueError("Unknown TTS voice id 'ghost_voice'")
+        rejected = await client.patch(
+            "/api/session/config",
+            json=_config().model_dump(by_alias=True) | {"ttsVoiceId": "ghost_voice"},
+        )
+
+    assert switched.status_code == 200
+    assert switched.json()["config"]["ttsVoiceId"] == "vi_vieneu_xuantien"
+    assert rejected.status_code == 422
+    assert "Unknown TTS voice" in rejected.json()["detail"]
 
 
 async def test_session_config_conflicts_when_idle() -> None:

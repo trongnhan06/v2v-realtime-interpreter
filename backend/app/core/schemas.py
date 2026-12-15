@@ -166,6 +166,9 @@ class SessionConfigDto(CamelModel):
     auto_ducking_enabled: bool
     ducking_level: float = Field(ge=_DUCKING_LEVEL_MIN, le=_DUCKING_LEVEL_MAX)
     adaptive_speed_enabled: bool
+    # ``ADR-011`` v1.1 additive extension: ``None`` selects the Ultra-Fast Piper
+    # default for ``target_lang``; otherwise a voice ID from ``GET /api/tts/voices``.
+    tts_voice_id: str | None = None
 
     @model_validator(mode="after")
     def _validate_language_pair(self) -> Self:
@@ -204,6 +207,24 @@ class GlossaryPayload(CamelModel):
     """Body of ``PUT /api/glossary`` and response of ``GET /api/glossary``."""
 
     entries: list[GlossaryEntryDto]
+
+
+class TtsVoiceDto(CamelModel):
+    """One selectable local CPU TTS voice (``0 MB`` VRAM) from ``GET /api/tts/voices``."""
+
+    id: str
+    language: LanguageCode
+    display_name: str
+    engine: str
+    style: str
+    is_default: bool
+    available: bool
+
+
+class TtsVoicesResponse(CamelModel):
+    """Response of ``GET /api/tts/voices``."""
+
+    voices: list[TtsVoiceDto]
 
 
 class LatencyBreakdownDto(CamelModel):

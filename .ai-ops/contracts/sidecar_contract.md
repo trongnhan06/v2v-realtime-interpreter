@@ -147,3 +147,43 @@ Every message on `/ws/events` uses a single uniform envelope `SidecarEventDto`:
 }
 ```
 *(Fields not applicable to a given `eventType` serialize as `null`, e.g., `telemetry` events populate `telemetry` and leave `sourceText`/`translatedText` as `null`.)*
+
+
+---
+
+## 5. Contract v1.1 Additive Extension (`ADR-011`, Backward-Compatible)
+
+All v1.0 endpoints and payloads remain 100% valid. Two additive capabilities are introduced:
+
+### 5.1 Optional `ttsVoiceId` on `SessionConfigDto`
+- `ttsVoiceId`: `string | null` (optional, defaults to `null`).
+  - When `null` or omitted, the Sidecar uses the Ultra-Fast Piper default voice for `targetLang`.
+  - When set to a voice ID returned by `GET /api/tts/voices` (e.g., `"vi_vieneu_xuantien"`, `"en_kokoro_heart"`), both `POST /api/session/start` and live `PATCH /api/session/config` hot-switch the CPU TTS voice without restarting the session.
+
+### 5.2 New REST Endpoint: `GET /api/tts/voices`
+Returns the catalog of selectable local CPU TTS voices (`0 MB` VRAM) across `vi`, `en`, and `zh`.
+
+```json
+{
+  "voices": [
+    {
+      "id": "vi_piper_fast",
+      "language": "vi",
+      "displayName": "Vais1000 · Nữ chuẩn (Siêu nhanh)",
+      "engine": "sherpa_piper",
+      "style": "fast",
+      "isDefault": true,
+      "available": true
+    },
+    {
+      "id": "vi_vieneu_minhquan",
+      "language": "vi",
+      "displayName": "Minh Quân · Nam Bắc tự nhiên (Studio 24kHz)",
+      "engine": "vieneu_tts",
+      "style": "studio",
+      "isDefault": false,
+      "available": true
+    }
+  ]
+}
+```

@@ -175,35 +175,30 @@ _TRAILING_NOISE: Final[str] = "\"'”’»)]} \t\r\n"
 MAX_HOLD_FRAGMENT_WORDS: Final[int] = 14
 MAX_HOLD_FRAGMENT_CJK_CHARS: Final[int] = 32
 
-_EN_QUESTION_OPENERS: Final[tuple[str, ...]] = (
-    "do",
-    "does",
-    "did",
-    "can",
-    "could",
-    "will",
-    "would",
-    "shall",
-    "should",
-    "may",
-    "might",
-    "is",
-    "are",
-    "was",
-    "were",
-    "have",
-    "has",
-    "had",
-    "am",
-    "what",
-    "why",
-    "how",
-    "when",
-    "where",
-    "who",
-    "whom",
-    "whose",
-    "which",
+_EN_AUX_OPENERS: Final[frozenset[str]] = frozenset(
+    {
+        "do", "does", "did", "can", "could", "will", "would", "shall", "should",
+        "may", "might", "is", "are", "was", "were", "have", "has", "had", "am",
+    }
+)
+_EN_WH_OPENERS: Final[frozenset[str]] = frozenset(
+    {"what", "why", "how", "when", "where", "who", "whom", "whose", "which"}
+)
+_EN_AUXILIARY_WORDS: Final[frozenset[str]] = _EN_AUX_OPENERS
+_EN_QUESTION_OPENERS: Final[tuple[str, ...]] = tuple(
+    sorted(_EN_AUX_OPENERS | _EN_WH_OPENERS)
+)
+#: ``ADR-011``: continuation predicate openers that start with a copula are
+#: statements, never Yes/No questions when continuing a previous open chunk.
+_EN_CONTINUATION_ADVERBS: Final[frozenset[str]] = frozenset(
+    {
+        "still", "not", "also", "already", "always", "never", "really", "very",
+        "quite", "too", "so", "just", "only", "simply", "clearly", "definitely",
+        "probably", "likely", "now", "here",
+    }
+)
+_EN_QUESTION_SUBJECTS: Final[frozenset[str]] = frozenset(
+    {"i", "you", "he", "she", "it", "we", "they", "there", "this", "that", "these", "those"}
 )
 _VI_QUESTION_OPENERS: Final[tuple[str, ...]] = (
     "có phải",
@@ -412,6 +407,42 @@ def _last_word(text: str) -> str:
     return words[-1].strip(".,;:!?。，；：！？\"'”’»)]}").casefold() if words else ""
 
 
+def _english_wh_has_inversion(words: list[str]) -> bool:
+    """A WH-word opens a question only with subject-auxiliary inversion.
+
+    ``"how salt performs"`` / ``"what he said"`` are declarative embedded
+    clauses (no auxiliary after the WH-word) and must stay statements.
+    """
+    if len(words) < 2:
+        return False
+    return any(token in _EN_AUXILIARY_WORDS for token in words[1:5])
+
+
+def _is_continuation_predicate(text: str, *, continuation_hint: bool = False) -> bool:
+    """Whether an English fragment is a copula predicate continuing a prior chunk."""
+    raw_words = [word.strip(".,;:!?\"'”’»)]}(").casefold() for word in text.split()]
+    words = [word for word in raw_words if word]
+    if len(words) < 2 or words[0] not in {"is", "was", "are", "were"}:
+        return False
+    first, second = words[0], words[1]
+    if second in _EN_QUESTION_SUBJECTS:
+        return False
+    if second in _EN_CONTINUATION_ADVERBS:
+        return True
+    if second in {"a", "an", "the"}:
+        return continuation_hint or len(words) <= 3
+    if second in {
+        "my", "our", "your", "his", "her", "its", "their", "some", "many",
+        "most", "all", "no",
+    }:
+        return continuation_hint
+    if first in {"was", "were"} and second.endswith("ed"):
+        return True
+    if continuation_hint:
+        return second not in _EN_AUXILIARY_WORDS
+    return False
+
+
 def _has_question_opener(text: str, language: str) -> bool:
     lowered = text.casefold()
     if any(lowered.startswith(prefix) for prefix in _STATEMENT_FORM_PREFIXES):
@@ -420,8 +451,17 @@ def _has_question_opener(text: str, language: str) -> bool:
         return any(lowered.startswith(opener) for opener in _ZH_QUESTION_OPENERS)
     if language == "vi":
         return any(lowered.startswith(opener) for opener in _VI_QUESTION_OPENERS)
-    first = lowered.split()[0] if lowered.split() else ""
-    return first in _EN_QUESTION_OPENERS or first == "how"
+    words = [
+        word.strip(".,;:!?\"'”’»)]}(")
+        for word in lowered.split()
+        if word.strip(".,;:!?\"'”’»)]}(")
+    ]
+    if not words:
+        return False
+    first = words[0]
+    if first in _EN_WH_OPENERS:
+        return _english_wh_has_inversion(words)
+    return first in _EN_AUX_OPENERS
 
 
 def _has_question_ending(text: str, language: str) -> bool:
@@ -464,6 +504,7 @@ def analyze_fragment(
     *,
     commit_reason: str = "silence",
     rising_intonation: bool = False,
+    is_continuation_from_previous: bool = False,
 ) -> FragmentAnalysis:
     """Classify a fragment as complete / interrogative / unfinished.
 
@@ -485,17 +526,23 @@ def analyze_fragment(
     ends_question = last_char in _QUESTION_MARKS
     ends_strong = last_char in _TERMINAL_STRONG
     cjk_text = _is_cjk_language(language, stripped)
-    opener_hit = _has_question_opener(stripped, language)
+    continuation_predicate = language == "en" and _is_continuation_predicate(
+        stripped, continuation_hint=is_continuation_from_previous
+    )
+    opener_hit = _has_question_opener(stripped, language) and not continuation_predicate
     ending_hit = _has_question_ending(stripped, language)
 
     # ``ADR-008`` Attempt 3: a raw terminal pitch rise is only trustworthy for
     # non-tonal English. Vietnamese/Chinese tones (``Sáu``, ``Á``, ...) raise F0
     # inside perfectly declarative statements, so those languages may only become
     # questions through ``?``, an opener or a final particle.
+    # ``ADR-011``: an embedded indirect WH-clause and a continuation predicate
+    # (``is still a mystery``) are statements, never questions.
     rising_question = (
         bool(rising_intonation)
         and language == "en"
         and not ends_strong
+        and not continuation_predicate
         and str(commit_reason).strip().lower() != "max_duration"
     )
     is_question = bool(ends_question or ending_hit or opener_hit or rising_question)
@@ -544,9 +591,16 @@ def ensure_question_punctuation(
     source_text: str,
     translated_text: str,
     target_lang: LanguageCode | str,
+    *,
+    is_continuation_from_previous: bool = False,
 ) -> str:
     """Restore the terminal question mark lost by the MT model or the TTS pipeline."""
-    if not analyze_fragment(source_text, _infer_language(source_text)).is_question:
+    analysis = analyze_fragment(
+        source_text,
+        _infer_language(source_text),
+        is_continuation_from_previous=is_continuation_from_previous,
+    )
+    if not analysis.is_question:
         return translated_text
     stripped = translated_text.rstrip()
     if not stripped:

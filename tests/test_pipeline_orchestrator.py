@@ -77,6 +77,7 @@ def _config(
     auto_ducking_enabled: bool = True,
     ducking_level: float = 0.3,
     adaptive_speed_enabled: bool = True,
+    tts_voice_id: str | None = None,
 ) -> SessionConfigDto:
     return SessionConfigDto(
         source_mode=source_mode,
@@ -89,6 +90,7 @@ def _config(
         auto_ducking_enabled=auto_ducking_enabled,
         ducking_level=ducking_level,
         adaptive_speed_enabled=adaptive_speed_enabled,
+        tts_voice_id=tts_voice_id,
     )
 
 
@@ -316,6 +318,12 @@ class FakeTtsRouter:
         self.order = order if order is not None else []
         self.gate = gate
         self.failure: Exception | None = None
+        self.voice_calls: list[tuple[str | None, LanguageCode | None]] = []
+
+    def set_voice(
+        self, voice_id: str | None, target_lang: LanguageCode | None = None
+    ) -> None:
+        self.voice_calls.append((voice_id, target_lang))
 
     def synthesize(
         self,
@@ -1757,14 +1765,15 @@ async def test_salami_continuation_glues_chunks_and_keeps_short_context() -> Non
             event_type=SidecarEventType.FINAL_MT,
             predicate=lambda event: event.utterance_id == "utt-2",
         )
-        assert final_mt.translated_text == "và trên cơ sở đó, quyết định hoãn dự án."
-        # A 3-word continuation keeps one turn of native context (ADR-010 #7).
-        assert mt.calls[1]["extra"]["context_turns"]
-        expected = "và trên cơ sở đó, quyết định hoãn dự án."
+        assert final_mt.translated_text == "nên quyết định hoãn dự án."
+        # ADR-011: a short continuation (<= 5 words) NEVER passes prior context.
+        assert "context_turns" not in mt.calls[1]["extra"]
+        assert mt.calls[1]["extra"]["is_continuation_from_previous"] is True
+        expected = "nên quyết định hoãn dự án."
         await _wait_until(lambda: expected in [text for text, _l, _s in tts.calls])
         assert expected in [text for text, _l, _s in tts.calls]
         assert orchestrator.get_transcript_history()[-1].translated_text == (
-            "và trên cơ sở đó, quyết định hoãn dự án."
+            "nên quyết định hoãn dự án."
         )
     finally:
         await orchestrator.stop_session()
@@ -1802,7 +1811,7 @@ async def test_seamless_pivot_prepends_zero_apology_cue() -> None:
             event_type=SidecarEventType.FINAL_MT,
             predicate=lambda event: event.utterance_id == "utt-2",
         )
-        assert final_mt.translated_text == "tuy nhiên, thực tế thì hoàn toàn là lầm tưởng."
+        assert final_mt.translated_text == "nhưng thực tế hoàn toàn là lầm tưởng."
         lowered = final_mt.translated_text.casefold()
         for apology in ("xin lỗi", "sorry", "抱歉"):
             assert apology not in lowered
@@ -1835,5 +1844,111 @@ async def test_prosodic_suspension_flag_reaches_tts_for_open_chunk() -> None:
         call = tts.extra_calls[0]
         assert call["is_continuation_open"] is True
         assert 50.0 <= call["boundary_pause_ms"] <= 75.0
+    finally:
+        await orchestrator.stop_session()
+
+
+# --------------------------------------------------------------------------------------
+# ADR-011 anti-replay, spoken economy & voice hot switch
+# --------------------------------------------------------------------------------------
+
+
+async def test_medium_continuation_strips_replayed_prefix_and_condenses_tts() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        if text.startswith("These"):
+            line = "Những biến đổi này vẫn còn là một bí ẩn."
+        else:
+            line = "Những biến đổi này vẫn là bí ẩn ở nhiều khía cạnh."
+        yield _mt_token(line, line, is_final=True)
+
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        orchestrator._handle_final_event(
+            _asr_event(1, "These transformations are still a mystery.", is_final=True)
+        )
+        await _next_event(
+            events,
+            event_type=SidecarEventType.FINAL_MT,
+            predicate=lambda event: event.utterance_id == "utt-1",
+        )
+        orchestrator._handle_final_event(
+            _asr_event(
+                2,
+                "and these transformations still remain unclear in many ways.",
+                is_final=True,
+            )
+        )
+        final_mt = await _next_event(
+            events,
+            event_type=SidecarEventType.FINAL_MT,
+            predicate=lambda event: event.utterance_id == "utt-2",
+        )
+        assert "context_turns" in mt.calls[1]["extra"]
+        assert final_mt.translated_text == "ở nhiều khía cạnh."
+        await _wait_until(lambda: "ở nhiều khía cạnh." in [text for text, _l, _s in tts.calls])
+        second_utterance_spoken = [text for text, _l, _s in tts.calls][-1:]
+        assert second_utterance_spoken == ["ở nhiều khía cạnh."]
+        assert all("Những biến đổi này" not in text for text in second_utterance_spoken)
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_spoken_lexical_economy_reaches_tts_and_final_mt() -> None:
+    line = "Tiến hành xem xét tài liệu ngay."
+
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        yield _mt_token(line, line, is_final=True)
+
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+    events = orchestrator.subscribe_events()
+
+    await orchestrator.start_session(_config())
+    try:
+        orchestrator._handle_final_event(
+            _asr_event(1, "Review the documents right away.", is_final=True)
+        )
+        final_mt = await _next_event(events, event_type=SidecarEventType.FINAL_MT)
+        expected = "Xem xét tài liệu ngay."
+        assert final_mt.translated_text == expected
+        await _wait_until(
+            lambda: " ".join(text for text, _l, _s in tts.calls) == expected
+        )
+        spoken_text = " ".join(text for text, _l, _s in tts.calls)
+        assert spoken_text == expected
+        assert "tiến hành" not in spoken_text
+        assert orchestrator.get_transcript_history()[-1].translated_text == expected
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_update_config_hot_switches_tts_voice_without_restart() -> None:
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(lambda text, target: None)
+    tts = FakeTtsRouter()
+    orchestrator, _ = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+
+    await orchestrator.start_session(_config(tts_voice_id="vi_vieneu_xuantien"))
+    try:
+        started = orchestrator.session_status()
+        assert tts.voice_calls[-1] == ("vi_vieneu_xuantien", VI)
+        status = await orchestrator.update_config(
+            _config(tts_voice_id="vi_vieneu_adam")
+        )
+        assert status.state is SessionState.RUNNING
+        assert status.session_id == started.session_id
+        assert status.config.tts_voice_id == "vi_vieneu_adam"
+        assert tts.voice_calls[-1] == ("vi_vieneu_adam", VI)
     finally:
         await orchestrator.stop_session()
