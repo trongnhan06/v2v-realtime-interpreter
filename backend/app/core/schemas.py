@@ -39,7 +39,22 @@ class LanguageCode(str, Enum):  # noqa: UP042
     VI = "vi"
     EN = "en"
     ZH = "zh"
+    JA = "ja"
+    KO = "ko"
+    FR = "fr"
+    DE = "de"
+    ES = "es"
+    IT = "it"
+    RU = "ru"
     AUTO = "auto"
+
+
+class SpeakerSeparationMode(str, Enum):  # noqa: UP042
+    """Multi-speaker separation policy of one session (``ADR-012`` v1.5)."""
+
+    OFF = "off"
+    DIARIZE = "diarize"
+    FOCUS_DOMINANT = "focusDominant"
 
 
 class AudioSourceMode(str, Enum):  # noqa: UP042
@@ -180,6 +195,12 @@ class SessionConfigDto(CamelModel):
     # ``v1.4`` additive extension: optional CPU active noise suppression for physical
     # microphones before Silero VAD v5 (``None`` defaults to ``False`` for legacy callers).
     noise_suppression_enabled: bool | None = None
+    # ``ADR-012`` v1.5 additive extension: optional multi-speaker separation policy
+    # (``None`` defaults to ``"off"`` for legacy callers).
+    speaker_separation_mode: SpeakerSeparationMode | None = None
+    # ``v1.5`` optional speaker id (e.g. ``"spk-1"``) pinning the voice to keep during
+    # overlapped speech when ``speaker_separation_mode`` is ``"focusDominant"``.
+    focused_speaker_id: str | None = None
 
     @model_validator(mode="after")
     def _validate_language_pair(self) -> Self:
@@ -302,6 +323,10 @@ class SidecarEventDto(CamelModel):
     ducking_active: bool | None = None
     telemetry: TelemetrySnapshotDto | None = None
     error_message: str | None = None
+    # ``ADR-012`` v1.5 additive multi-speaker attribution fields (all optional).
+    speaker_id: str | None = None
+    speaker_label: str | None = None
+    is_overlapping_speech: bool | None = None
 
 
 def dump_camel_json(model: CamelModel) -> str:

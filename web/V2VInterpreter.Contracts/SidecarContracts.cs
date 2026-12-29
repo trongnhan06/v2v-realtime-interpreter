@@ -32,7 +32,22 @@ public enum LanguageCode
     Vi,
     En,
     Zh,
+    Ja,
+    Ko,
+    Fr,
+    De,
+    Es,
+    It,
+    Ru,
     Auto,
+}
+
+/// <summary>Multi-speaker separation policy of one session (ADR-012 v1.5).</summary>
+public enum SpeakerSeparationMode
+{
+    Off,
+    Diarize,
+    FocusDominant,
 }
 
 /// <summary>Where the meeting audio is captured from.</summary>
@@ -227,6 +242,19 @@ public sealed record SessionConfigDto
     public bool? NoiseSuppressionEnabled { get; init; }
 
     /// <summary>
+    /// Optional v1.5 multi-speaker separation policy; <see langword="null"/> defaults to
+    /// <see cref="SpeakerSeparationMode.Off"/> for legacy callers.
+    /// </summary>
+    public SpeakerSeparationMode? SpeakerSeparationMode { get; init; }
+
+    /// <summary>
+    /// Optional v1.5 speaker id (e.g. <c>"spk-1"</c>) pinning the voice to keep during
+    /// overlapped speech when <see cref="SpeakerSeparationMode"/> is
+    /// <see cref="SpeakerSeparationMode.FocusDominant"/>.
+    /// </summary>
+    public string? FocusedSpeakerId { get; init; }
+
+    /// <summary>
     /// Applies the same rules as the Pydantic model validator in
     /// <c>backend/app/core/schemas.py</c>. Returns every violated rule; an empty
     /// list means the configuration is valid.
@@ -410,4 +438,13 @@ public sealed record SidecarEventDto
     public TelemetrySnapshotDto? Telemetry { get; init; }
 
     public string? ErrorMessage { get; init; }
+
+    /// <summary>Optional v1.5 multi-speaker id (e.g. <c>"spk-1"</c>).</summary>
+    public string? SpeakerId { get; init; }
+
+    /// <summary>Optional v1.5 human-readable speaker label (e.g. <c>"Người nói 1"</c>).</summary>
+    public string? SpeakerLabel { get; init; }
+
+    /// <summary>Optional v1.5 flag: <see langword="true"/> when simultaneous crosstalk was detected.</summary>
+    public bool? IsOverlappingSpeech { get; init; }
 }

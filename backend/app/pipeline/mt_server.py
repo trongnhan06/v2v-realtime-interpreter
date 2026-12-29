@@ -228,6 +228,9 @@ class LlamaServerConfig:
     n_gpu_layers: int = 99
     parallel: int = 1
     cache_reuse: int = 256
+    #: ``ADR-012`` Pillar 1: larger prompt batches cut prefill latency on long clauses.
+    batch_size: int = 512
+    ubatch_size: int = 256
     flash_attn: str = "on"
     cache_type_k: str = "q8_0"
     cache_type_v: str = "q8_0"
@@ -259,6 +262,10 @@ class LlamaServerConfig:
             raise ValueError(f"parallel must be at least 1, got {self.parallel!r}")
         if self.cache_reuse < 0:
             raise ValueError(f"cache_reuse must not be negative, got {self.cache_reuse!r}")
+        if self.batch_size < 1:
+            raise ValueError(f"batch_size must be at least 1, got {self.batch_size!r}")
+        if self.ubatch_size < 1:
+            raise ValueError(f"ubatch_size must be at least 1, got {self.ubatch_size!r}")
         if not self.cache_type_k.strip():
             raise ValueError("cache_type_k must not be empty")
         if not self.cache_type_v.strip():
@@ -354,6 +361,10 @@ class LlamaServerManager:
             str(config.parallel),
             "--cache-reuse",
             str(config.cache_reuse),
+            "--batch-size",
+            str(config.batch_size),
+            "--ubatch-size",
+            str(config.ubatch_size),
             "--flash-attn",
             config.flash_attn,
         ]

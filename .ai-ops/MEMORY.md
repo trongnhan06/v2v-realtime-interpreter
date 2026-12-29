@@ -236,3 +236,19 @@
   - `P12-T01` (Backend AI Precision & Multi-Voice Studio): Eliminated `"và "` over-gluing on `salami_additive`, shortened discourse bridges to 1–3 syllables (`"nên "`, `"nhưng "`, `"mà còn "`, `"nhưng thực tế "`), prevented context replay on short fragments (`<= 5` words / `<= 16` CJK) + `strip_context_replay()`, fixed embedded indirect WH-clauses & continuation predicates not turning into `?`, added VI/EN/ZH meaning-preserving spoken lexical condensation (`condense_spoken_translation()`, `28–49%` syllable reduction), and unlocked **13 pre-installed `0.00 MB` VRAM CPU Studio voices** (`7 VI`: Piper + 6 VieNeu 24 kHz presets sharing 1 lazy engine; `3 EN`: Piper + Kokoro `af_heart`/`am_michael`; `3 ZH`: Piper + Kokoro `zf_xiaobei`/`zm_yunxi`) exposed via `GET /api/tts/voices` and hot-switchable `SessionConfigDto.ttsVoiceId`.
   - `P12-T02` (C# `.NET 8.0` Blazor Cockpit & Release): Synced C# v1.1 contracts (`TtsVoiceId`, `TtsVoiceDto`, `TtsVoicesResponse`, `GetTtsVoicesAsync()`), upgraded `LiveSubtitlePanel.razor` + `LiveSubtitleFeedController.cs` + `transcriptScroll.js` (31-line vanilla ES module, `IAsyncDisposable`) to default **Continuous Typewriter Flowing Paragraphs (`Văn bản liền mạch`)** with blinking `▍` caret, smart `>= 6 s` / language-pair / `>= 420`-char paragraph breaks, `Hiện bản gốc`, `↓ Về cuối văn bản`, and 1-click toggle to `Dạng thẻ chi tiết`; added dynamic `Giọng đọc bản dịch` 13-voice dropdown in `SessionControlPanel.razor` with automatic live `PATCH /api/session/config` hot-switch; updated launcher & docs to `v1.6-studio-flow`.
   - **Verified Proof:** `439/439` Python pytest (15 suites) + `67/67` release-gate pytest, `ruff` 0 errors, `dotnet build --configuration Release -warnaserror` (`0` warnings / `0` errors), **`169/169` C# xUnit**, **`12/12` STRICT battery gates PASS** (`474.24/990.24 ms` TTFA, `534.46/1408.74 ms` perceived, `511.32/1293.07 ms` Fast EN, `1918.05 MB` VRAM, `0.00 MB` CPU studio TTS delta), and live `v1.6` 1-Click Smoke + clean Stop PASS (`0` zombies, ports `8001/5000/8081` free).
+
+---
+
+## 19. Phase 13 `P13-T01` Verified World Models & Speed Baseline (`ADR-012`)
+
+- **Verified On-Disk CPU ONNX Assets (`0.00 MB` VRAM, downloaded by `scripts/setup_world_models.ps1`):**
+  - Diarization Segmentation: `models/diarization/sherpa-onnx-pyannote-segmentation-3-0/model.onnx`
+  - Speaker Embedding: `models/diarization/3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx`
+  - French Piper: `models/tts/vits-piper-fr_FR-siwis-medium/fr_FR-siwis-medium.onnx`
+  - German Piper: `models/tts/vits-piper-de_DE-thorsten-medium/de_DE-thorsten-medium.onnx`
+  - Spanish Piper: `models/tts/vits-piper-es_ES-davefx-medium/es_ES-davefx-medium.onnx`
+  - Italian Piper: `models/tts/vits-piper-it_IT-paola-medium/it_IT-paola-medium.onnx`
+  - Russian Piper: `models/tts/vits-piper-ru_RU-irina-medium/ru_RU-irina-medium.onnx`
+  - Korean Mimic3 VITS: `models/tts/vits-mimic3-ko_KO-kss_low/ko_KO-kss_low.onnx` (verified `sherpa_onnx.OfflineTts`, 1 speaker, 22050 Hz, `espeak-ng-data`)
+  - Japanese / Multi-Lang Kokoro (existing): `models/tts/kokoro-multi-lang-v1_0/model.onnx` (54 speakers: `af_heart=3`, `am_michael=16`, `ef_dora=28`, `em_alex=29`, `ff_siwis=30`, `if_sara=35`, `im_nicola=36`, `jf_alpha=37`, `jm_kumo=41`, `zf_xiaobei=45`, `zm_yunxi=50` — note `am_michael` is `16` and `zf_xiaobei` is `45`!).
+- **P13-T01 Speed Baseline (Charger-Free `gpu_battery`):** Processing TTFA `422.51 / 963.70 ms` (`-10.9%` p50 vs `v1.6`), Perceived Lag `459.77 / 1358.94 ms` (`-14.0%` p50), Peak VRAM `2017.94 MB`, `12/12` STRICT gates PASS, `1069` pytest + `201` xUnit PASS.

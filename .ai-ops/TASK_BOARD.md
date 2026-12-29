@@ -1,8 +1,8 @@
-# MASTER TASK BOARD — 13 Phases / 36 Micro-Tasks (`D:\BTL`)
+# MASTER TASK BOARD — 14 Phases / 40 Micro-Tasks (`D:\BTL`)
 
-> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002`..`ADR-010`, and **`ADR-011` (`v1.6` Compact Spoken Diction, Anti-Replay Continuation, Continuous Typewriter Transcript & Multi-Voice Studio)**.
+> **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002`..`ADR-011`, and **`ADR-012` (`v1.7` Turbo Translation Speed, High-Precision Sentence Segmentation, CPU Multi-Speaker Diarization/Overlap Separation & 10 World Languages)**.
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `36 / 36` tasks completed (`100.0%`) — **ALL 13 PHASES DONE!** **`milestone/v1.6-studio-flow`** (`ADR-011`) shipped!
+> **Progress:** `37 / 40` tasks completed (`92.5%`) — **Phase 13 ACTIVE (`P13-T02` ASSIGNED on `feat/teacher-feedback`)**!
 
 ---
 
@@ -130,3 +130,14 @@
 |---|---|---|---|---|---|---|
 | `P12-T01` | Zero Over-Gluing, Anti-Replay Continuation, Embedded-WH Guard, Spoken Lexical Condensation & Multi-Voice Studio CPU TTS (`GET /api/tts/voices`, `ttsVoiceId`) | `Deep-Focus` | `DONE` | 1 | `savepoint/P12-T01` | Approved; fixes screenshot bugs (`"và"` spam, replay `"Vẫn là bí ẩn."`, embedded `"how"`), VI/EN/ZH spoken condenser (`28–49%` shorter), 13 local `0.00 MB` VRAM studio voices (`7 VI + 3 EN + 3 ZH`), `12/12` battery gates (`474/990ms`, `534/1409ms`, `1918MB`), `439` pytest + `155` xUnit PASS |
 | `P12-T02` | C# `.NET 8.0` Blazor Continuous Typewriter Paragraph Transcript UI, Studio Voice Selector Dropdown & `v1.6-studio-flow` Release | `Standard` | `DONE` | 1 | `savepoint/P12-T02` | Approved (`milestone/v1.6-studio-flow`); C# v1.1 contract sync, default `Văn bản liền mạch` flowing paragraphs + blinking `▍` caret + smart auto-scroll + `Dạng thẻ chi tiết` toggle, 13-voice live hot-switch dropdown, `dotnet build -warnaserror` 0W/0E, `169/169` xUnit, `67/67` pytest, live `v1.6` Smoke PASS (`0` zombies) |
+
+---
+
+## Phase 13 — `v1.7` Turbo Speed, Smart Sentence Segmentation, CPU Multi-Speaker Separation & 10 World Languages (`ADR-012`) (4 Tasks — IN PROGRESS)
+
+| Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
+|---|---|---|---|---|---|---|
+| `P13-T01` | Contract v1.5 (10 Languages + Speaker Fields), `setup_world_models.ps1` & Turbo Translation Speed Acceleration (ASR/MT/TTS/Preload) | `Standard` | `DONE` | 1 | `savepoint/P13-T01` | Approved; Contract v1.5 parity (201 xUnit + 1069 pytest PASS), 9/9 world+diarization ONNX models verified, TTFA `474→422.5 ms` p50 / `963.7 ms` p95, Perceived `534→459.8 ms`, VRAM `2017.9 MB`, `12/12` gates PASS |
+| `P13-T02` | High-Precision Acoustic+Semantic Sentence Segmentation & 10-Language Pipeline Engine (`vad`, `asr`, `prosody`, `context`, `discourse`, `mt_client`, `tts`) | `Deep-Focus` | `ASSIGNED` | 1 | — | Active Work Order: `tasks/P13_T02.md` (Energy-valley smart cut + 96 ms seam overlap + 10-lang MT/TTS/prosody/shield) |
+| `P13-T03` | 100% CPU Multi-Speaker Diarization (`pyannote` + `3D-Speaker`) & Overlapped Speech Separation (`focusDominant`) + Orchestrator/Exporter Wiring | `Deep-Focus` | `TODO` | 0 | — | `0.00 MB` VRAM CPU; parallel diarization (`0 ms` TTFA) + overlap isolation |
+| `P13-T04` | C# `.NET 8.0` Blazor Cockpit (10 Languages, Speaker Badges, Overlap Isolation & Focus Speaker) + Full E2E Regression & `milestone/v1.7-turbo-diarization-world` | `Standard` | `TODO` | 0 | — | 10-language UI, speaker pills & auto paragraph break, 1-Click Smoke + docs |

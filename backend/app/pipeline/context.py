@@ -44,16 +44,33 @@ _CJK_RANGES: Final[tuple[tuple[int, int], ...]] = (
     (0x4E00, 0x9FFF),
     (0xF900, 0xFAFF),
 )
+#: ``ADR-012`` Pillar 1: ``ULTRA_FAST`` releases Clause 0 at 4 words / 7 CJK chars.
 _LATIN_LIMITS: Final[dict[SpeedMode, tuple[int, int]]] = {
-    SpeedMode.ULTRA_FAST: (3, 6),
+    SpeedMode.ULTRA_FAST: (3, 4),
     SpeedMode.BALANCED: (5, 10),
     SpeedMode.STABLE_2_3S: (8, 14),
 }
 _CJK_LIMITS: Final[dict[SpeedMode, tuple[int, int]]] = {
-    SpeedMode.ULTRA_FAST: (5, 10),
+    SpeedMode.ULTRA_FAST: (4, 7),
     SpeedMode.BALANCED: (9, 18),
     SpeedMode.STABLE_2_3S: (14, 24),
 }
+#: Function words that must never dangle alone at the end of Clause 0 (``ADR-012``).
+_DANGLING_FUNCTION_WORDS: Final[frozenset[str]] = frozenset(
+    {
+        "the",
+        "a",
+        "an",
+        "of",
+        "to",
+        "for",
+        "with",
+        "của",
+        "và",
+        "các",
+        "những",
+    }
+)
 
 ClauseReason = Literal["punctuation", "soft_limit", "flush"]
 
@@ -120,6 +137,13 @@ def _is_cjk_char(char: str) -> bool:
 def _has_speakable_text(text: str) -> bool:
     """Whether ``text`` carries at least one letter/digit (not just punctuation)."""
     return any(char.isalnum() for char in text)
+
+
+def _unit_count(text: str, language: str) -> int:
+    """Speakable units: CJK characters for ``zh``, whitespace words otherwise."""
+    if language == "zh":
+        return sum(1 for char in text if _is_cjk_char(char))
+    return len(text.split())
 
 
 def _is_bare_question_tail(text: str, language: str) -> bool:
@@ -490,21 +514,59 @@ class StreamingClauseChunker:
         )
         return [*chunks[:-2], merged]
 
+    def _drop_dangling_function_word(self, cut: int) -> int:
+        """Back Clause 0's cut up so it never ends on a bare function word."""
+        if self._clause_index != 0 or self._target_lang == "zh":
+            return cut
+        if not self._buffer[cut:].strip():
+            return cut
+        candidate = cut
+        for _ in range(4):
+            end = candidate
+            while end > 0 and self._buffer[end - 1].isspace():
+                end -= 1
+            start = end
+            while start > 0 and not self._buffer[start - 1].isspace():
+                start -= 1
+            word = self._buffer[start:end].strip(_TAIL_STRIP_CHARS).casefold()
+            if word not in _DANGLING_FUNCTION_WORDS:
+                break
+            trimmed = start
+            while trimmed > 0 and self._buffer[trimmed - 1].isspace():
+                trimmed -= 1
+            if trimmed <= 0 or not _has_speakable_text(self._buffer[:trimmed]):
+                break
+            candidate = trimmed
+        return candidate
+
     def _protect_soft_cut(self, cut: int, *, minimum_units: int) -> int:
-        """Back a soft boundary up so a trailing question particle stays buffered."""
+        """Back a soft boundary up so no dangling function word / question tail leaks."""
         if cut <= 0 or cut >= len(self._buffer):
             return cut
+        cut = self._drop_dangling_function_word(cut)
+        if cut <= 0:
+            return cut
+        # A buffer that ends with a trailing question particle must release the
+        # clause just BEFORE that particle, so the particle stays buffered to be
+        # merged with its clause (``ADR-008`` / ``ADR-012`` 4-word chunks).
+        stripped_buffer = self._buffer.rstrip(_TAIL_STRIP_CHARS)
+        buffer_tail_start = (
+            _question_tail_start(stripped_buffer, self._target_lang)
+            if stripped_buffer
+            else None
+        )
+        if (
+            buffer_tail_start is not None
+            and buffer_tail_start >= cut
+            and _unit_count(self._buffer[:buffer_tail_start], self._target_lang)
+            >= minimum_units
+        ):
+            return buffer_tail_start
         chunk = self._buffer[:cut]
         tail_start = _question_tail_start(chunk, self._target_lang)
         if tail_start is None or tail_start == 0:
             return cut
-        prefix = chunk[:tail_start]
-        units = (
-            sum(1 for char in prefix if _is_cjk_char(char))
-            if self._target_lang == "zh"
-            else len(prefix.split())
-        )
-        if units < minimum_units:
+        if _unit_count(chunk[:tail_start], self._target_lang) < minimum_units:
             return cut
         return tail_start
 

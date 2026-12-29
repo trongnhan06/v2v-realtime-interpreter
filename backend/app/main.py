@@ -179,9 +179,12 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
         server_manager=llama_server,
         dynamic_max_tokens=True,
     )
+    # ``ADR-012`` Pillar 1: use all 6 physical P-cores for CPU TTS on GPU tiers;
+    # the ``cpu_edge`` fallback keeps its historical 4-thread budget.
+    tts_threads = min(6, p_cores) if tier != "cpu_edge" else min(4, p_cores)
     tts_router = CpuTtsRouter(
         models_dir=active_settings.models_dir / "tts",
-        num_threads=min(4, p_cores),
+        num_threads=tts_threads,
     )
     orchestrator = PipelineOrchestrator(
         vad=vad,
@@ -223,18 +226,34 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
     return runtime
 
 
+_PRELOAD_FAST_COMPLETE_GRACE_S: Final[float] = 0.05
+
+
 async def _preload_models(runtime: SidecarRuntime) -> None:
-    """Warm ASR, TTS and the MT server; a failing step degrades instead of aborting."""
+    """Warm ASR, TTS and the MT server concurrently; a failing step degrades instead of aborting.
+
+    ``ADR-012`` Pillar 1: the three heavy startup stages run in parallel so cold
+    start is bounded by the slowest one, and once ``llama-server`` is healthy the
+    MT prompt cache is prewarmed so Turn #1 already hits the KV cache. A stage
+    that finishes inside the short grace window (already-warm or trivially fast)
+    lets the next stage start in deterministic order; slower real loads overlap.
+    """
     asr_worker = runtime.asr_worker
-    if asr_worker is not None:
+    tts_router = runtime.tts_router
+    llama_server = runtime.llama_server
+
+    async def _preload_asr() -> None:
+        if asr_worker is None:
+            return
         try:
             await asyncio.to_thread(asr_worker.load)
             _LOGGER.info("ASR model loaded")
         except Exception:
             _LOGGER.exception("ASR model load failed; the Sidecar starts in degraded mode")
 
-    tts_router = runtime.tts_router
-    if tts_router is not None:
+    async def _preload_tts() -> None:
+        if tts_router is None:
+            return
         try:
             await asyncio.to_thread(tts_router.load)
             await asyncio.to_thread(tts_router.prewarm)
@@ -242,13 +261,34 @@ async def _preload_models(runtime: SidecarRuntime) -> None:
         except Exception:
             _LOGGER.exception("TTS load/prewarm failed; the Sidecar starts in degraded mode")
 
-    llama_server = runtime.llama_server
-    if llama_server is not None:
+    async def _preload_llama() -> None:
+        if llama_server is None:
+            return
         try:
             await llama_server.start()
             _LOGGER.info("llama-server started at %s", llama_server.base_url)
         except Exception:
             _LOGGER.exception("llama-server start failed; MT starts in degraded mode")
+            return
+        mt_client = _resolve_mt_client(runtime)
+        prewarm = getattr(mt_client, "prewarm_prompt_cache", None)
+        if not callable(prewarm):
+            return
+        try:
+            warmed = await prewarm()
+            _LOGGER.info(
+                "MT prompt cache prewarm %s",
+                "ready (Turn #1 KV hit expected)" if warmed else "skipped (degraded)",
+            )
+        except Exception:
+            _LOGGER.exception("MT prompt cache prewarm failed; MT stays warm-on-demand")
+
+    tasks: list[asyncio.Task[None]] = []
+    for job in (_preload_asr, _preload_tts, _preload_llama):
+        task = asyncio.create_task(job(), name=f"preload-{job.__name__}")
+        tasks.append(task)
+        await asyncio.wait({task}, timeout=_PRELOAD_FAST_COMPLETE_GRACE_S)
+    await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def _run_cleanup_step(label: str, step: Callable[[], Awaitable[None]]) -> None:

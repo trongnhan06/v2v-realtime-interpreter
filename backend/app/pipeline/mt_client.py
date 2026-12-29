@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import time
 from collections.abc import AsyncIterator, Mapping, Sequence
@@ -35,6 +36,14 @@ import httpx
 from app.core.schemas import LanguageCode
 from app.pipeline.mt_server import LlamaServerManager
 from app.pipeline.prosody import ensure_question_punctuation
+
+_LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
+#: ``ADR-012`` Pillar 1: keep-alive pool so streamed turns reuse the warm TCP socket.
+_CLIENT_LIMITS: Final[httpx.Limits] = httpx.Limits(
+    max_keepalive_connections=4,
+    max_connections=8,
+    keepalive_expiry=60.0,
+)
 
 STATIC_SYSTEM_PROMPT: Final[str] = (
     "You are a professional simultaneous meeting interpreter. Translate faithfully in a "
@@ -484,15 +493,24 @@ class LlamaMtClient:
         return self._base_url
 
     def _build_payload(
-        self, messages: list[dict[str, str]], *, source_text: str | None = None
+        self,
+        messages: list[dict[str, str]],
+        *,
+        source_text: str | None = None,
+        temperature: float | None = None,
     ) -> dict[str, Any]:
         max_tokens = self._max_tokens
         if self._dynamic_max_tokens and source_text is not None:
             max_tokens = resolve_max_tokens(source_text)
+        resolved_temperature = self._temperature if temperature is None else float(temperature)
+        if not 0.0 <= resolved_temperature <= 2.0:
+            raise ValueError(
+                f"temperature must be within 0.0..2.0, got {resolved_temperature!r}"
+            )
         return {
             "messages": messages,
             "stream": True,
-            "temperature": self._temperature,
+            "temperature": resolved_temperature,
             "max_tokens": max_tokens,
             "cache_prompt": True,
         }
@@ -500,10 +518,43 @@ class LlamaMtClient:
     def _client(self) -> httpx.AsyncClient:
         client = self._http_client
         if client is None:
-            client = httpx.AsyncClient(timeout=self._timeout_s)
+            client = httpx.AsyncClient(timeout=self._timeout_s, limits=_CLIENT_LIMITS)
             self._http_client = client
             self._owns_http_client = True
         return client
+
+    async def prewarm_prompt_cache(
+        self, target_lang: LanguageCode | str = LanguageCode.VI
+    ) -> bool:
+        """Warm ``llama-server``'s KV cache with the frozen system prompt at startup.
+
+        Sends one minimal non-streaming ``max_tokens=1`` greedy request so Turn #1
+        already reports ``cache_prompt`` hits (``ADR-012``). Degraded startup is
+        never fatal: any HTTP/transport/validation failure is logged and yields
+        ``False`` so the Sidecar keeps serving.
+        """
+        try:
+            messages = build_mt_messages("Hello.", target_lang)
+            payload: dict[str, Any] = {
+                "messages": messages,
+                "stream": False,
+                "temperature": 0.0,
+                "max_tokens": 1,
+                "cache_prompt": True,
+            }
+            response = await self._client().post(
+                f"{self._base_url}/v1/chat/completions", json=payload
+            )
+            if response.status_code != 200:
+                _LOGGER.warning(
+                    "MT prompt-cache prewarm got HTTP %s; MT stays warm-on-demand",
+                    response.status_code,
+                )
+                return False
+            return True
+        except (httpx.HTTPError, ValueError) as exc:
+            _LOGGER.warning("MT prompt-cache prewarm skipped: %s", exc)
+            return False
 
     async def stream_translate(
         self,
@@ -517,6 +568,7 @@ class LlamaMtClient:
         is_continuation_from_previous: bool = False,
         max_context_turns: int = _MAX_CONTEXT_TURNS,
         max_context_chars: int = _MAX_CONTEXT_CHARS,
+        temperature: float | None = None,
     ) -> AsyncIterator[MtTokenEvent]:
         """Stream one translation turn as :class:`MtTokenEvent` objects.
 
@@ -539,7 +591,9 @@ class LlamaMtClient:
             max_context_turns=max_context_turns,
             max_context_chars=max_context_chars,
         )
-        payload = self._build_payload(messages, source_text=source_text)
+        payload = self._build_payload(
+            messages, source_text=source_text, temperature=temperature
+        )
         started = time.perf_counter()
         self._requests_started += 1
         state = _StreamState()

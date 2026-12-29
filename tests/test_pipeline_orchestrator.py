@@ -1772,8 +1772,12 @@ async def test_salami_continuation_glues_chunks_and_keeps_short_context() -> Non
         assert "context_turns" not in mt.calls[1]["extra"]
         assert mt.calls[1]["extra"]["is_continuation_from_previous"] is True
         expected = "nên quyết định hoãn dự án."
-        await _wait_until(lambda: expected in [text for text, _l, _s in tts.calls])
-        assert expected in [text for text, _l, _s in tts.calls]
+        # ADR-012 ULTRA_FAST chunks the 5-word reply into 4 + 1 spoken clauses.
+        await _wait_until(
+            lambda: len(tts.calls) == 4
+            and " ".join(text for text, _l, _s in tts.calls[-2:]) == expected
+        )
+        assert " ".join(text for text, _l, _s in tts.calls[-2:]) == expected
         assert orchestrator.get_transcript_history()[-1].translated_text == (
             "nên quyết định hoãn dự án."
         )
@@ -1842,8 +1846,11 @@ async def test_prosodic_suspension_flag_reaches_tts_for_open_chunk() -> None:
                 commit_reason="max_duration",
             )
         )
-        await _wait_until(lambda: len(tts.extra_calls) == 1)
-        call = tts.extra_calls[0]
+        # ADR-012 ULTRA_FAST chunks the 5-word open clause into 4 + 1; only the
+        # final continuation chunk carries the open-continuation suspension flag.
+        await _wait_until(lambda: len(tts.extra_calls) == 2)
+        assert tts.extra_calls[0]["is_continuation_open"] is False
+        call = tts.extra_calls[-1]
         assert call["is_continuation_open"] is True
         assert 50.0 <= call["boundary_pause_ms"] <= 75.0
     finally:

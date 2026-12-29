@@ -306,7 +306,7 @@ def test_chunker_ultra_fast_punctuation_and_soft_limit_en() -> None:
     chunker.reset()
     soft_chunks = chunker.feed("alpha beta gamma delta epsilon zeta eta theta")
     assert len(soft_chunks) == 1
-    assert soft_chunks[0].text == "alpha beta gamma delta epsilon zeta"
+    assert soft_chunks[0].text == "alpha beta gamma delta"
     assert soft_chunks[0].reason == "soft_limit"
 
 
@@ -328,14 +328,16 @@ def test_chunker_balanced_thresholds_en() -> None:
 
 def test_chunker_doubles_soft_limit_after_first_clause() -> None:
     chunker = StreamingClauseChunker("en")
-    first = chunker.feed("alpha beta gamma delta epsilon zeta ")
+    first = chunker.feed("alpha beta gamma delta, ")
     assert len(first) == 1
-    assert first[0].text == "alpha beta gamma delta epsilon zeta"
-    eleven = " ".join(f"word{index}" for index in range(11)) + " "
-    assert chunker.feed(eleven) == []
-    second = chunker.feed("word11 ")
+    assert first[0].text == "alpha beta gamma delta,"
+    # ULTRA_FAST soft limit is 4 words -> doubled to 8 words after Clause 0.
+    seven = " ".join(f"word{index}" for index in range(7)) + " "
+    assert chunker.feed(seven) == []
+    second = chunker.feed("word7 ")
     assert len(second) == 1
     assert second[0].reason == "soft_limit"
+    assert second[0].text == seven + "word7"
     assert second[0].is_first is False
 
 
@@ -362,7 +364,7 @@ def test_chunker_chinese_cjk_thresholds() -> None:
     chunker = StreamingClauseChunker("zh")
     soft = chunker.feed("我们今天讨论新的服务架构")
     assert len(soft) == 1
-    assert soft[0].text == "我们今天讨论新的服务"
+    assert soft[0].text == "我们今天讨论新"
     assert soft[0].reason == "soft_limit"
 
     punct_chunker = StreamingClauseChunker("zh")

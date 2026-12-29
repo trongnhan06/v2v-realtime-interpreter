@@ -110,7 +110,7 @@ public sealed class SidecarContractsTests
     [
         "sourceMode", "targetProcessPid", "inputDeviceId", "outputDeviceId", "sourceLang", "targetLang",
         "speedMode", "autoDuckingEnabled", "duckingLevel", "adaptiveSpeedEnabled", "ttsVoiceId", "ttsSpeed",
-        "noiseSuppressionEnabled",
+        "noiseSuppressionEnabled", "speakerSeparationMode", "focusedSpeakerId",
     ];
 
     private static readonly string[] TtsVoicesKeys = ["voices"];
@@ -141,7 +141,7 @@ public sealed class SidecarContractsTests
     [
         "eventType", "timestamp", "utteranceId", "sequence", "sourceLang", "targetLang", "sourceText",
         "translatedText", "isFinal", "latency", "ttsSpeedMultiplier", "ttsQueueSeconds", "duckingActive",
-        "telemetry", "errorMessage",
+        "telemetry", "errorMessage", "speakerId", "speakerLabel", "isOverlappingSpeech",
     ];
 
     private const string TargetLangAutoViolation = "targetLang must not be \"auto\": the target language has to be explicit.";
@@ -156,7 +156,17 @@ public sealed class SidecarContractsTests
     [InlineData(LanguageCode.Vi, "vi")]
     [InlineData(LanguageCode.En, "en")]
     [InlineData(LanguageCode.Zh, "zh")]
+    [InlineData(LanguageCode.Ja, "ja")]
+    [InlineData(LanguageCode.Ko, "ko")]
+    [InlineData(LanguageCode.Fr, "fr")]
+    [InlineData(LanguageCode.De, "de")]
+    [InlineData(LanguageCode.Es, "es")]
+    [InlineData(LanguageCode.It, "it")]
+    [InlineData(LanguageCode.Ru, "ru")]
     [InlineData(LanguageCode.Auto, "auto")]
+    [InlineData(SpeakerSeparationMode.Off, "off")]
+    [InlineData(SpeakerSeparationMode.Diarize, "diarize")]
+    [InlineData(SpeakerSeparationMode.FocusDominant, "focusDominant")]
     [InlineData(AudioSourceMode.ProcessLoopback, "processLoopback")]
     [InlineData(AudioSourceMode.BrowserTab, "browserTab")]
     [InlineData(AudioSourceMode.Microphone, "microphone")]
@@ -290,11 +300,13 @@ public sealed class SidecarContractsTests
         SessionConfigDto dto = Read<SessionConfigDto>(CanonicalSessionConfigJson);
 
         Assert.Equal(SampleSessionConfig(), dto);
-        string expectedV14 = CanonicalSessionConfigJson.Replace(
+        string expectedV15 = CanonicalSessionConfigJson.Replace(
             "\"adaptiveSpeedEnabled\": true",
-            "\"adaptiveSpeedEnabled\": true,\n  \"ttsVoiceId\": null,\n  \"ttsSpeed\": null,\n  \"noiseSuppressionEnabled\": null",
+            "\"adaptiveSpeedEnabled\": true,\n  \"ttsVoiceId\": null,\n  \"ttsSpeed\": null,"
+                + "\n  \"noiseSuppressionEnabled\": null,\n  \"speakerSeparationMode\": null,"
+                + "\n  \"focusedSpeakerId\": null",
             StringComparison.Ordinal);
-        AssertJsonEquivalent(expectedV14, JsonSerializer.Serialize(dto, SidecarJson.Options));
+        AssertJsonEquivalent(expectedV15, JsonSerializer.Serialize(dto, SidecarJson.Options));
     }
 
     [Fact]
@@ -540,7 +552,12 @@ public sealed class SidecarContractsTests
         Assert.Equal(SampleFinalMtEvent(), dto);
         Assert.Equal("Hãy cùng xem lại lịch trình triển khai.", dto.TranslatedText);
         Assert.Equal(IndochinaOffset, dto.Timestamp.Offset);
-        AssertJsonEquivalent(CanonicalSidecarEventJson, JsonSerializer.Serialize(dto, SidecarJson.Options));
+        string expectedV15 = CanonicalSidecarEventJson.Replace(
+            "\"errorMessage\": null",
+            "\"errorMessage\": null,\n  \"speakerId\": null,\n  \"speakerLabel\": null,"
+                + "\n  \"isOverlappingSpeech\": null",
+            StringComparison.Ordinal);
+        AssertJsonEquivalent(expectedV15, JsonSerializer.Serialize(dto, SidecarJson.Options));
     }
 
     [Fact]
@@ -563,7 +580,8 @@ public sealed class SidecarContractsTests
         string[] inapplicable =
         [
             "utteranceId", "sourceLang", "targetLang", "sourceText", "translatedText", "isFinal", "latency",
-            "ttsSpeedMultiplier", "ttsQueueSeconds", "duckingActive", "errorMessage",
+            "ttsSpeedMultiplier", "ttsQueueSeconds", "duckingActive", "errorMessage", "speakerId",
+            "speakerLabel", "isOverlappingSpeech",
         ];
         foreach (string key in inapplicable)
         {
@@ -738,6 +756,8 @@ public sealed class SidecarContractsTests
         Assert.Null(dto.TtsVoiceId);
         Assert.Null(dto.TtsSpeed);
         Assert.Null(dto.NoiseSuppressionEnabled);
+        Assert.Null(dto.SpeakerSeparationMode);
+        Assert.Null(dto.FocusedSpeakerId);
         Assert.Equal(AudioSourceMode.Microphone, dto.SourceMode);
         Assert.Equal(SpeedMode.Balanced, dto.SpeedMode);
         Assert.Empty(dto.Validate());
@@ -762,6 +782,57 @@ public sealed class SidecarContractsTests
             .Replace("\"targetLang\"", "\"TARGETLANG\"", StringComparison.Ordinal);
 
         Assert.Equal(SampleSessionConfig(), Read<SessionConfigDto>(pascalCase));
+    }
+
+    [Fact]
+    public void SessionConfigDto_round_trips_v1_5_speaker_separation_fields()
+    {
+        SessionConfigDto original = SampleSessionConfig() with
+        {
+            SourceLang = LanguageCode.Fr,
+            TargetLang = LanguageCode.Ko,
+            SpeakerSeparationMode = SpeakerSeparationMode.FocusDominant,
+            FocusedSpeakerId = "spk-2",
+        };
+
+        string json = JsonSerializer.Serialize(original, SidecarJson.Options);
+
+        Assert.Equal(SessionConfigKeys, Keys(ElementAt(json)));
+        Assert.Equal("focusDominant", StringValue(json, "speakerSeparationMode"));
+        Assert.Equal("spk-2", StringValue(json, "focusedSpeakerId"));
+        Assert.Equal("fr", StringValue(json, "sourceLang"));
+        Assert.Equal("ko", StringValue(json, "targetLang"));
+        Assert.Equal(original, Read<SessionConfigDto>(json));
+        Assert.Empty(original.Validate());
+    }
+
+    [Fact]
+    public void SidecarEventDto_round_trips_v1_5_speaker_attribution_fields()
+    {
+        SidecarEventDto original = SampleFinalMtEvent() with
+        {
+            SpeakerId = "spk-1",
+            SpeakerLabel = "Nguoi noi 1",
+            IsOverlappingSpeech = true,
+        };
+
+        string json = JsonSerializer.Serialize(original, SidecarJson.Options);
+
+        Assert.Equal(SidecarEventKeys, Keys(ElementAt(json)));
+        Assert.Equal("spk-1", StringValue(json, "speakerId"));
+        Assert.Equal("Nguoi noi 1", StringValue(json, "speakerLabel"));
+        Assert.True(ElementAt(json, "isOverlappingSpeech").GetBoolean());
+        Assert.Equal(original, Read<SidecarEventDto>(json));
+    }
+
+    [Fact]
+    public void Legacy_sidecar_event_without_v1_5_speaker_fields_defaults_to_null()
+    {
+        SidecarEventDto dto = Read<SidecarEventDto>(CanonicalSidecarEventJson);
+
+        Assert.Null(dto.SpeakerId);
+        Assert.Null(dto.SpeakerLabel);
+        Assert.Null(dto.IsOverlappingSpeech);
     }
 
     [Fact]

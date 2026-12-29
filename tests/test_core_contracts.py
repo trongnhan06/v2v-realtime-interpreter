@@ -62,6 +62,7 @@ from app.core.schemas import (  # noqa: E402
     SessionStatusResponse,
     SidecarEventDto,
     SidecarEventType,
+    SpeakerSeparationMode,
     SpeedMode,
     TelemetrySnapshotDto,
     TranscriptExportFormat,
@@ -186,11 +187,14 @@ SESSION_CONFIG_KEYS: Final[tuple[str, ...]] = (
     "adaptiveSpeedEnabled",
 )
 #: ``ADR-011`` v1.1/v1.2/v1.4 additive extensions keep the canonical v1.0 fixture intact.
-SESSION_CONFIG_V14_KEYS: Final[tuple[str, ...]] = (
+#: ``ADR-012`` v1.5 adds the optional speaker-separation config fields at the end.
+SESSION_CONFIG_V15_KEYS: Final[tuple[str, ...]] = (
     *SESSION_CONFIG_KEYS,
     "ttsVoiceId",
     "ttsSpeed",
     "noiseSuppressionEnabled",
+    "speakerSeparationMode",
+    "focusedSpeakerId",
 )
 TTS_VOICE_KEYS: Final[tuple[str, ...]] = (
     "id",
@@ -217,6 +221,9 @@ SIDECAR_EVENT_KEYS: Final[tuple[str, ...]] = (
     "duckingActive",
     "telemetry",
     "errorMessage",
+    "speakerId",
+    "speakerLabel",
+    "isOverlappingSpeech",
 )
 LATENCY_KEYS: Final[tuple[str, ...]] = (
     "captureMs",
@@ -466,7 +473,11 @@ def test_app_settings_reject_audio_formats_other_than_16khz_and_512_samples(
 @pytest.mark.parametrize(
     ("enum_class", "wire_values"),
     [
-        (LanguageCode, ["vi", "en", "zh", "auto"]),
+        (
+            LanguageCode,
+            ["vi", "en", "zh", "ja", "ko", "fr", "de", "es", "it", "ru", "auto"],
+        ),
+        (SpeakerSeparationMode, ["off", "diarize", "focusDominant"]),
         (AudioSourceMode, ["processLoopback", "browserTab", "microphone"]),
         (SpeedMode, ["ultraFast", "balanced", "stable2_3s"]),
         (SessionState, ["idle", "starting", "running", "stopping", "error"]),
@@ -541,6 +552,8 @@ def test_session_config_parses_the_canonical_contract_fixture() -> None:
     assert config.tts_voice_id is None
     assert config.tts_speed is None
     assert config.noise_suppression_enabled is None
+    assert config.speaker_separation_mode is None
+    assert config.focused_speaker_id is None
 
 
 def test_session_config_serializes_back_to_the_exact_camel_case_keys() -> None:
@@ -548,12 +561,14 @@ def test_session_config_serializes_back_to_the_exact_camel_case_keys() -> None:
 
     payload: dict[str, Any] = json.loads(dump_camel_json(config))
 
-    assert list(payload) == list(SESSION_CONFIG_V14_KEYS)
+    assert list(payload) == list(SESSION_CONFIG_V15_KEYS)
     assert payload == {
         **CANONICAL_SESSION_CONFIG_PAYLOAD,
         "ttsVoiceId": None,
         "ttsSpeed": None,
         "noiseSuppressionEnabled": None,
+        "speakerSeparationMode": None,
+        "focusedSpeakerId": None,
     }
 
 
@@ -696,6 +711,9 @@ def test_sidecar_event_parses_the_canonical_contract_fixture() -> None:
     assert event.ducking_active is True
     assert event.telemetry is None
     assert event.error_message is None
+    assert event.speaker_id is None
+    assert event.speaker_label is None
+    assert event.is_overlapping_speech is None
 
 
 def test_sidecar_event_serializes_back_to_the_exact_camel_case_keys() -> None:
@@ -705,7 +723,12 @@ def test_sidecar_event_serializes_back_to_the_exact_camel_case_keys() -> None:
 
     assert list(payload) == list(SIDECAR_EVENT_KEYS)
     assert list(payload["latency"]) == list(LATENCY_KEYS)
-    assert payload == json.loads(CANONICAL_SIDECAR_EVENT_JSON)
+    assert payload == {
+        **json.loads(CANONICAL_SIDECAR_EVENT_JSON),
+        "speakerId": None,
+        "speakerLabel": None,
+        "isOverlappingSpeech": None,
+    }
 
 
 @pytest.mark.parametrize(
@@ -790,6 +813,8 @@ def test_camel_models_also_accept_the_python_field_names() -> None:
         ttsVoiceId=None,
         ttsSpeed=None,
         noiseSuppressionEnabled=None,
+        speakerSeparationMode=None,
+        focusedSpeakerId=None,
     )
 
 
@@ -883,11 +908,13 @@ def test_session_status_and_glossary_round_trip_with_nested_camel_case() -> None
             "ttsVoiceId": None,
             "ttsSpeed": None,
             "noiseSuppressionEnabled": None,
+            "speakerSeparationMode": None,
+            "focusedSpeakerId": None,
         },
     }
     assert glossary_wire == glossary_payload
     assert list(status_wire) == list(SESSION_STATUS_KEYS)
-    assert list(status_wire["config"]) == list(SESSION_CONFIG_V14_KEYS)
+    assert list(status_wire["config"]) == list(SESSION_CONFIG_V15_KEYS)
     assert [list(entry) for entry in glossary_wire["entries"]] == [list(GLOSSARY_ENTRY_KEYS)]
 
 

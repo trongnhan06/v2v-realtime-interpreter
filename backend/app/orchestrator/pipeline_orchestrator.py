@@ -370,6 +370,11 @@ class _AsrPriorityInbox:
     def closed(self) -> bool:
         return self._closed
 
+    @property
+    def has_pending_finals(self) -> bool:
+        """Whether at least one ``final`` segment is waiting in the inbox."""
+        return bool(self._finals)
+
     def put_nowait(self, segment: VadSpeechSegment) -> None:
         """Enqueue one VAD segment without ever blocking the capture loop."""
         if self._closed:
@@ -481,6 +486,9 @@ class PipelineOrchestrator:
         self._tts_max_speech_supported: bool | None = None
         self._tts_continuation_supported: bool | None = None
         self._mt_context_limits_supported: bool | None = None
+        self._mt_temperature_supported: bool | None = None
+        #: ``ADR-012`` zero-stall partial throttling: latency of the latest ASR decode.
+        self._last_asr_ms = 0.0
         self._last_final_key: str | None = None
         self._last_final_at_s = 0.0
         self._dropped_echo_finals = 0
@@ -909,10 +917,26 @@ class PipelineOrchestrator:
         )
 
     def _enqueue_asr(self, segment: VadSpeechSegment) -> None:
-        """Feed the priority inbox: finals always win, partials coalesce to one slot."""
-        if self._skip_partial_asr and not segment.is_final:
-            self._dropped_partials += 1
-            return
+        """Feed the priority inbox: finals always win, partials coalesce to one slot.
+
+        ``ADR-012`` zero-stall throttle: a ``partial`` snapshot is dropped when
+        partial ASR is disabled, when a ``final`` is already waiting (never delay
+        the real transcript behind stale audio), or in ``ULTRA_FAST`` when the
+        latest ASR decode exceeded ``220 ms``.
+        """
+        if not segment.is_final:
+            if self._skip_partial_asr:
+                self._dropped_partials += 1
+                return
+            inbox = self._asr_queue
+            if inbox is None:
+                return
+            if inbox.has_pending_finals or (
+                self._config.speed_mode is SpeedMode.ULTRA_FAST
+                and self._last_asr_ms > 220.0
+            ):
+                self._dropped_partials += 1
+                return
         inbox = self._asr_queue
         if inbox is None:
             return
@@ -946,6 +970,7 @@ class PipelineOrchestrator:
                 if pending is not None:
                     self._emit_final_asr(pending)
                 return
+            started_at = time.perf_counter()
             try:
                 event = await asyncio.to_thread(self._asr_worker.transcribe_segment, segment)
             except asyncio.CancelledError:
@@ -953,8 +978,12 @@ class PipelineOrchestrator:
             except Exception as exc:
                 self._record_error(f"ASR failed: {exc}")
                 continue
+            elapsed_ms = (time.perf_counter() - started_at) * 1000.0
             if event is None:
+                self._last_asr_ms = elapsed_ms
                 continue
+            reported_ms = float(getattr(event, "asr_latency_ms", 0.0) or 0.0)
+            self._last_asr_ms = reported_ms if reported_ms > 0.0 else elapsed_ms
             if event.is_final:
                 self._update_source_speaking_rate(event, segment)
                 source_lang = self._resolve_source_language(event.language)
@@ -1117,6 +1146,11 @@ class PipelineOrchestrator:
             stream_kwargs["replacements"] = replacements
         if decision.is_continuation_from_previous:
             stream_kwargs["is_continuation_from_previous"] = True
+        if (
+            config.speed_mode is SpeedMode.ULTRA_FAST
+            and self._mt_supports_temperature()
+        ):
+            stream_kwargs["temperature"] = 0.0
 
         def _prepare_spoken_text(
             text: str, *, apply_bridge: bool, strip_replay: bool = True
@@ -1427,6 +1461,16 @@ class PipelineOrchestrator:
                 self._mt_context_limits_supported = False
         return self._mt_context_limits_supported
 
+    def _mt_supports_temperature(self) -> bool:
+        """Detect whether ``mt_client.stream_translate`` accepts a greedy ``temperature``."""
+        if self._mt_temperature_supported is None:
+            try:
+                parameters = inspect.signature(self._mt_client.stream_translate).parameters
+                self._mt_temperature_supported = "temperature" in parameters
+            except (TypeError, ValueError):
+                self._mt_temperature_supported = False
+        return self._mt_temperature_supported
+
     def _prosody_compensated_speed(
         self, text: str, speed: float, boundary_pause_ms: float
     ) -> float:
@@ -1658,6 +1702,7 @@ class PipelineOrchestrator:
         self._cancellations = 0
         self._errors = 0
         self._last_total_ttfa_ms = 0.0
+        self._last_asr_ms = 0.0
         self._transcripts.clear()
 
     def _emit_session_state(self) -> None:

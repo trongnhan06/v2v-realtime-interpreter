@@ -26,6 +26,7 @@ from __future__ import annotations
 import gc
 import inspect
 import logging
+import math
 import re
 import threading
 import time
@@ -50,6 +51,24 @@ DEFAULT_ASR_MODEL_DIR: Final[Path] = (
 LOCKED_COMPUTE_TYPE: Final[str] = "int8"
 #: ``ADR-007`` tight decode bound: one clause never needs more than 96 new tokens.
 MAX_NEW_TOKENS: Final[int] = 96
+#: ``ADR-012`` dynamic token bounds: short clips decode fewer tokens, long clips cap at 96.
+MIN_NEW_TOKENS: Final[int] = 24
+_NEW_TOKENS_PER_SECOND: Final[int] = 16
+
+
+def compute_asr_max_new_tokens(num_samples: int, sample_rate_hz: int = 16000) -> int:
+    """Scale Whisper's decode budget to the audio duration (``ADR-012`` Pillar 1).
+
+    ``ceil(duration_s * 16)`` clamped to ``[24, 96]``: a 1 s partial decodes at
+    most 24 tokens while a 6 s+ final still gets the full ``ADR-007`` ceiling.
+    """
+    if num_samples < 0:
+        raise ValueError(f"num_samples must not be negative, got {num_samples!r}")
+    if sample_rate_hz <= 0:
+        raise ValueError(f"sample_rate_hz must be positive, got {sample_rate_hz!r}")
+    duration_s = num_samples / sample_rate_hz
+    estimate = math.ceil(duration_s * _NEW_TOKENS_PER_SECOND)
+    return min(MAX_NEW_TOKENS, max(MIN_NEW_TOKENS, estimate))
 MAX_GLOSSARY_PROMPT_CHARS: Final[int] = 220
 _GLOSSARY_PROMPT_PREFIX: Final[str] = "Meeting terms: "
 _GLOSSARY_PROMPT_SUFFIX: Final[str] = "."
@@ -784,7 +803,7 @@ class FasterWhisperBackend:
             raise ValueError("ASR audio contains NaN or infinite samples")
         decode_kwargs: dict[str, Any] = {}
         if self._max_new_tokens_supported:
-            decode_kwargs["max_new_tokens"] = MAX_NEW_TOKENS
+            decode_kwargs["max_new_tokens"] = compute_asr_max_new_tokens(samples.size)
         with self._lock:
             if self._model is None:
                 raise RuntimeError("FasterWhisperBackend is not loaded")

@@ -226,3 +226,24 @@ When glossary terms actually appear in the session's transcript, the `.md` expor
 - `noiseSuppressionEnabled`: `boolean | null` (optional, defaults to `null` / `false` for legacy callers).
   - When `true` and `sourceMode == "microphone"`, the Sidecar runs a pure-CPU (`0 MB` VRAM) high-pass + overlap-add Wiener denoiser before Silero VAD v5.
   - Clean digital sources (`processLoopback`, `browserTab`) always bypass the microphone denoiser.
+
+---
+
+## 9. Contract v1.5 Additive Extension (`ADR-012` — World Languages & Multi-Speaker Separation, Backward-Compatible)
+
+All v1.0–v1.4 endpoints and payloads remain 100% valid. Three additive capabilities are introduced:
+
+### 9.1 Expanded `LanguageCode` (10 World Languages + `auto`)
+- Allowed wire strings: `"vi"`, `"en"`, `"zh"`, `"ja"`, `"ko"`, `"fr"`, `"de"`, `"es"`, `"it"`, `"ru"`, `"auto"`.
+- Validation unchanged: `targetLang` MUST NOT be `"auto"` and MUST NOT equal `sourceLang` (when `sourceLang != "auto"`).
+
+### 9.2 New Enum: `SpeakerSeparationMode` & Optional `SessionConfigDto` Fields
+- `SpeakerSeparationMode` allowed wire strings: `"off"`, `"diarize"`, `"focusDominant"`.
+- Optional fields on `SessionConfigDto`:
+  - `speakerSeparationMode`: `SpeakerSeparationMode | null` (optional, defaults to `null` / treated as `"off"` for legacy callers).
+  - `focusedSpeakerId`: `string | null` (optional, defaults to `null`; e.g., `"spk-1"` to prioritize one speaker during overlapped speech when `speakerSeparationMode == "focusDominant"`).
+
+### 9.3 Optional Multi-Speaker Attribution Fields on `SidecarEventDto`
+- `speakerId`: `string | null` (optional, defaults to `null`; e.g., `"spk-1"`, `"spk-2"`).
+- `speakerLabel`: `string | null` (optional, defaults to `null`; e.g., `"Người nói 1"`, `"Người nói 2"`).
+- `isOverlappingSpeech`: `boolean | null` (optional, defaults to `null`; `true` when simultaneous multi-speaker crosstalk was detected on this segment).
