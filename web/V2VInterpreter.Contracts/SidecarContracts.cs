@@ -221,6 +221,12 @@ public sealed record SessionConfigDto
     public double? TtsSpeed { get; init; }
 
     /// <summary>
+    /// Optional v1.4 CPU active noise suppression for physical microphones before Silero VAD v5;
+    /// <see langword="null"/> defaults to <see langword="false"/> for legacy callers.
+    /// </summary>
+    public bool? NoiseSuppressionEnabled { get; init; }
+
+    /// <summary>
     /// Applies the same rules as the Pydantic model validator in
     /// <c>backend/app/core/schemas.py</c>. Returns every violated rule; an empty
     /// list means the configuration is valid.

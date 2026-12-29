@@ -193,6 +193,11 @@
             <input type="checkbox" @bind="Controller.AdaptiveSpeedEnabled" />
             <span>Tự tăng tốc đuổi kịp (1.0x–1.55x)</span>
         </label>
+
+        <label class="switch-row" title="Chỉ áp dụng khi nguồn là Micro vật lý; chạy 100% CPU (0 MB VRAM)">
+            <input type="checkbox" @bind="Controller.NoiseSuppressionEnabled" />
+            <span>Lọc ồn chủ động cho Micro (CPU)</span>
+        </label>
     </div>
 
     <div class="control-group action-group">

@@ -43,8 +43,9 @@ from uuid import uuid4
 
 from app.audio.capture import create_capture_source
 from app.audio.ducking import AutoDuckingController, DuckingStats
+from app.audio.noise_suppression import StreamingMicNoiseSuppressor
 from app.audio.playback import MAX_SPEED_FACTOR, HeadphoneOutputEngine
-from app.audio.ring_buffer import AudioRingBuffer
+from app.audio.ring_buffer import AudioFrame, AudioRingBuffer, compute_rms_dbfs
 from app.core.power import (
     acquire_meeting_execution_state,
     release_meeting_execution_state,
@@ -475,6 +476,7 @@ class PipelineOrchestrator:
         self._proper_nouns = SessionProperNounTracker()
         self._coalescer = SemanticFragmentCoalescer()
         self._discourse = DiscourseStateTracker()
+        self._mic_noise_suppressor = StreamingMicNoiseSuppressor()
         self._tts_boundary_supported: bool | None = None
         self._tts_max_speech_supported: bool | None = None
         self._tts_continuation_supported: bool | None = None
@@ -560,6 +562,7 @@ class PipelineOrchestrator:
         try:
             self._vad.reset()
             self._vad.set_speed_mode(config.speed_mode)
+            self._mic_noise_suppressor.reset()
             self._asr_worker.set_source_language(config.source_lang)
             self._asr_worker.reset_stream()
             self._coalescer.reset()
@@ -653,6 +656,11 @@ class PipelineOrchestrator:
             or config.target_lang != current.target_lang
         ):
             self._apply_tts_voice_config(config.tts_voice_id, config.target_lang)
+        if (
+            config.noise_suppression_enabled != current.noise_suppression_enabled
+            and config.noise_suppression_enabled
+        ):
+            self._mic_noise_suppressor.reset()
         self._config = config
         self._vad.set_speed_mode(config.speed_mode)
         self._apply_coalescer_profile(config.speed_mode)
@@ -873,11 +881,32 @@ class PipelineOrchestrator:
                 if ring_buffer.closed:
                     return
                 continue
-            decision = await asyncio.to_thread(self._vad.process_frame, frame)
+            vad_frame = self._preprocess_capture_frame(frame)
+            decision = await asyncio.to_thread(self._vad.process_frame, vad_frame)
             if decision.partial_segment is not None:
                 self._enqueue_asr(decision.partial_segment)
             if decision.final_segment is not None:
                 self._enqueue_asr(decision.final_segment)
+
+    def _preprocess_capture_frame(self, frame: AudioFrame) -> AudioFrame:
+        """Apply CPU noise suppression only on physical microphone frames when enabled."""
+        if (
+            self._config.source_mode is not AudioSourceMode.MICROPHONE
+            or not bool(self._config.noise_suppression_enabled)
+        ):
+            return frame
+        samples = frame.samples if isinstance(frame, AudioFrame) else frame
+        if getattr(samples, "size", 0) != 512:
+            return frame
+        cleaned = self._mic_noise_suppressor.process_frame(samples)
+        if not isinstance(frame, AudioFrame):
+            return cleaned  # type: ignore[return-value]
+        return AudioFrame(
+            samples=cleaned,
+            sequence=frame.sequence,
+            timestamp_s=frame.timestamp_s,
+            rms_dbfs=compute_rms_dbfs(cleaned),
+        )
 
     def _enqueue_asr(self, segment: VadSpeechSegment) -> None:
         """Feed the priority inbox: finals always win, partials coalesce to one slot."""

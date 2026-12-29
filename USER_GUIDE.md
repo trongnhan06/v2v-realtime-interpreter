@@ -73,7 +73,31 @@ Khi bạn bấm "Stop sharing" trên thanh trình duyệt, Cockpit sẽ tự d�
 
 1. Chọn **Micro**.
 2. Ở ô **Thiết bị thu âm**, chọn micro của bạn (tai nghe hoặc micro rời).
-3. Bấm **Bắt đầu phiên**, rồi nói bình thường.
+3. Trong mục **Âm thanh thông minh**, giữ bật **Lọc ồn chủ động cho Micro (CPU)** (0 MB VRAM — lọc tiếng quạt, điều hòa, ù điện 50/60 Hz trước khi qua Silero VAD v5; có thể tắt nếu dùng micro phòng thu đã có DSP riêng).
+4. Bấm **Bắt đầu phiên**, rồi nói bình thường.
+
+### 3.4. Cấu hình phòng họp trực tiếp (1 Micro → Tai nghe kiểm âm & Chiếu TV)
+
+Sơ đồ khuyến nghị khi triển khai thuyết trình / hội thảo trực tiếp trong một phòng họp:
+
+```text
+  [1 Micro phòng họp / bàn hội nghị]
+                 │  (USB / Jack 3.5mm → Bật "Lọc ồn chủ động cho Micro (CPU)")
+                 ▼
+  [Laptop chạy AI Engine + Web Cockpit (http://localhost:5000)]
+         ├──► Đường ÂM THANH (Tai nghe kiểm âm):
+         │      • Chọn riêng tai nghe ở ô "Tai nghe đầu ra"
+         │      • KHÔNG xuất giọng TTS ra loa phòng họp / loa TV (tránh vòng lặp hồi âm)
+         └──► Đường HÌNH ẢNH (TV / Máy chiếu hiển thị script):
+                • Nối HDMI/USB-C ở chế độ Extend Display
+                • Mở thêm tab/cửa sổ http://localhost:5000 kéo sang màn hình TV, nhấn F11
+                • Giữ chế độ "Văn bản liền mạch" + bảng "Chú thích thuật ngữ" để cả phòng theo dõi
+```
+
+**Thiết lập gợi ý cho phòng họp:**
+- **Chế độ tốc độ:** chọn mặc định **🎯 Ổn định (2–3s)**, tắt **Tự tăng tốc đuổi kịp**, giữ tốc độ đọc cố định `1.00x` (hoặc `0.90x` / `0.85x` nếu người nghe cần nghe chậm, rõ).
+- **Từ điển chủ đề:** chọn sẵn bộ chủ đề (ví dụ *An ninh mạng*, *Kinh tế*, *Giáo dục*) trong ngăn **Từ điển chuyên ngành** → bấm **Nạp chủ đề**, và ghim thêm tên diễn giả ở ô **Tên riêng cần giữ nguyên**.
+- **Biên bản sau cuộc họp:** bấm **Xuất .MD** để tải biên bản song ngữ tự động kèm bảng **Chú thích thuật ngữ** đã thực sự xuất hiện trong buổi họp.
 
 ---
 

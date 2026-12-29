@@ -113,6 +113,9 @@ public sealed class SessionControlController : IDisposable
     /// <summary>Locked TTS speed in <c>[0.80, 1.55]</c> used when adaptive speed is disabled.</summary>
     public double TtsSpeed { get; set; } = 1.0;
 
+    /// <summary>CPU active noise suppression for physical microphone capture (0 MB VRAM).</summary>
+    public bool NoiseSuppressionEnabled { get; set; } = true;
+
     // ---------------------------------------------------------------- runtime state
 
     /// <summary>Last known sidecar session state.</summary>
@@ -451,6 +454,7 @@ public sealed class SessionControlController : IDisposable
         AdaptiveSpeedEnabled = AdaptiveSpeedEnabled,
         TtsVoiceId = TtsVoiceId,
         TtsSpeed = TtsSpeed,
+        NoiseSuppressionEnabled = NoiseSuppressionEnabled,
     };
 
     /// <inheritdoc />
@@ -584,6 +588,7 @@ public sealed class SessionControlController : IDisposable
         AdaptiveSpeedEnabled = config.AdaptiveSpeedEnabled;
         TtsVoiceId = config.TtsVoiceId;
         TtsSpeed = config.TtsSpeed ?? 1.0;
+        NoiseSuppressionEnabled = config.NoiseSuppressionEnabled ?? NoiseSuppressionEnabled;
     }
 
     private async Task LoadVoicesSafelyAsync(CancellationToken cancellationToken)

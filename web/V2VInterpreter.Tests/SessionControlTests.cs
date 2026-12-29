@@ -41,6 +41,7 @@ public sealed class SessionControlTests
         Assert.Equal(SpeedMode.Stable2_3s, harness.Controller.SpeedMode);
         Assert.False(harness.Controller.AdaptiveSpeedEnabled);
         Assert.Equal(1.0, harness.Controller.TtsSpeed);
+        Assert.True(harness.Controller.NoiseSuppressionEnabled);
     }
 
     [Fact]
@@ -171,9 +172,11 @@ public sealed class SessionControlTests
 
         harness.Controller.TtsVoiceId = "vi_vieneu_adam";
         harness.Controller.TtsSpeed = 0.85;
+        harness.Controller.NoiseSuppressionEnabled = false;
         await harness.Controller.ApplyHotConfigAsync();
         Assert.Equal("vi_vieneu_adam", harness.Api.LastPatchedConfig!.TtsVoiceId);
         Assert.Equal(0.85, harness.Api.LastPatchedConfig!.TtsSpeed);
+        Assert.False(harness.Api.LastPatchedConfig!.NoiseSuppressionEnabled);
 
         SessionConfigDto live = BuildConfig(source: LanguageCode.En, target: LanguageCode.Vi) with
         {
@@ -181,6 +184,7 @@ public sealed class SessionControlTests
             AdaptiveSpeedEnabled = false,
             TtsVoiceId = "vi_piper_fast",
             TtsSpeed = 0.90,
+            NoiseSuppressionEnabled = true,
         };
         harness.Api.Status = RunningStatus(live);
         await harness.Controller.InitializeAsync();
@@ -188,8 +192,10 @@ public sealed class SessionControlTests
         Assert.False(harness.Controller.AdaptiveSpeedEnabled);
         Assert.Equal("vi_piper_fast", harness.Controller.TtsVoiceId);
         Assert.Equal(0.90, harness.Controller.TtsSpeed);
+        Assert.True(harness.Controller.NoiseSuppressionEnabled);
         Assert.Equal("vi_piper_fast", harness.Controller.BuildConfig().TtsVoiceId);
         Assert.Equal(0.90, harness.Controller.BuildConfig().TtsSpeed);
+        Assert.True(harness.Controller.BuildConfig().NoiseSuppressionEnabled);
     }
 
     [Fact]

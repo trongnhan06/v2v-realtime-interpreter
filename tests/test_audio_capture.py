@@ -39,7 +39,14 @@ from app.audio.capture import (  # noqa: E402  (the path bootstrap must run firs
     ProcessLoopbackCapture,
     create_capture_source,
 )
-from app.audio.ring_buffer import FRAME_SAMPLES, AudioRingBuffer  # noqa: E402
+from app.audio.noise_suppression import StreamingMicNoiseSuppressor  # noqa: E402
+from app.audio.ring_buffer import (  # noqa: E402
+    FRAME_SAMPLES,
+    TARGET_SAMPLE_RATE_HZ,
+    AudioFrame,
+    AudioRingBuffer,
+    compute_rms_dbfs,
+)
 from app.core.schemas import (  # noqa: E402
     AudioSourceMode,
     LanguageCode,
@@ -591,3 +598,90 @@ def test_live_microphone_captures_frames_and_stops() -> None:
         microphone.stop()
     assert microphone.is_running is False
     assert microphone.stats().running is False
+
+
+# ------------------------------------------------ CPU active mic noise filter
+
+
+def test_mic_noise_suppressor_attenuates_hum_and_fan_noise_while_preserving_speech() -> None:
+    suppressor = StreamingMicNoiseSuppressor()
+    rng = np.random.default_rng(2026)
+
+    # 1. Stationary 50 Hz mains hum + wideband fan noise for 16 frames (~512 ms).
+    t_total = np.arange(FRAME_SAMPLES * 24, dtype=np.float64) / TARGET_SAMPLE_RATE_HZ
+    hum = 0.08 * np.sin(2.0 * np.pi * 50.0 * t_total)
+    fan = rng.normal(0.0, 0.025, size=t_total.size)
+    noise_signal = (hum + fan).astype(np.float32)
+
+    noise_outputs: list[np.ndarray] = []
+    for idx in range(16):
+        chunk = noise_signal[idx * FRAME_SAMPLES : (idx + 1) * FRAME_SAMPLES]
+        noise_outputs.append(suppressor.process_frame(chunk))
+
+    raw_noise_dbfs = compute_rms_dbfs(noise_signal[8 * FRAME_SAMPLES : 16 * FRAME_SAMPLES])
+    clean_noise_dbfs = compute_rms_dbfs(np.concatenate(noise_outputs[8:]))
+    assert clean_noise_dbfs <= raw_noise_dbfs - 10.0
+
+    # 2. Speech-band burst (440 Hz + 880 Hz) over the same noise floor stays strong.
+    speech_outputs: list[np.ndarray] = []
+    for idx in range(16, 24):
+        sl = slice(idx * FRAME_SAMPLES, (idx + 1) * FRAME_SAMPLES)
+        voice = (
+            0.35 * np.sin(2.0 * np.pi * 440.0 * t_total[sl])
+            + 0.15 * np.sin(2.0 * np.pi * 880.0 * t_total[sl])
+        ).astype(np.float32)
+        speech_outputs.append(suppressor.process_frame(noise_signal[sl] + voice))
+
+    speech_out = np.concatenate(speech_outputs[2:])
+    assert speech_out.dtype == np.float32
+    assert np.all(np.isfinite(speech_out))
+    assert compute_rms_dbfs(speech_out) > clean_noise_dbfs + 14.0
+
+    suppressor.reset()
+    with pytest.raises(ValueError, match="512"):
+        suppressor.process_frame(np.zeros(128, dtype=np.float32))
+    with pytest.raises(ValueError, match="NaN"):
+        bad = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+        bad[0] = np.nan
+        suppressor.process_frame(bad)
+
+
+def test_orchestrator_noise_filter_runs_only_for_microphone_when_enabled() -> None:
+    from unittest.mock import MagicMock
+
+    from app.orchestrator import PipelineOrchestrator
+
+    orchestrator = PipelineOrchestrator(
+        vad=MagicMock(),  # type: ignore[arg-type]
+        asr_worker=MagicMock(),  # type: ignore[arg-type]
+        mt_client=MagicMock(),  # type: ignore[arg-type]
+        tts_router=MagicMock(),  # type: ignore[arg-type]
+    )
+    t = np.arange(FRAME_SAMPLES, dtype=np.float32) / TARGET_SAMPLE_RATE_HZ
+    hum_samples = (0.2 * np.sin(2.0 * np.pi * 50.0 * t)).astype(np.float32)
+    frame = AudioFrame(
+        samples=hum_samples,
+        sequence=1,
+        timestamp_s=0.0,
+        rms_dbfs=compute_rms_dbfs(hum_samples),
+    )
+
+    # Disabled by default -> frame passes through untouched.
+    orchestrator._config = _session_config(AudioSourceMode.MICROPHONE)
+    assert orchestrator._preprocess_capture_frame(frame) is frame
+
+    # Loopback with flag True -> still bypassed (clean digital source).
+    orchestrator._config = _session_config(
+        AudioSourceMode.PROCESS_LOOPBACK, pid=4242
+    ).model_copy(update={"noise_suppression_enabled": True})
+    assert orchestrator._preprocess_capture_frame(frame) is frame
+
+    # Microphone with flag True -> denoiser runs and returns a filtered frame.
+    orchestrator._config = _session_config(AudioSourceMode.MICROPHONE).model_copy(
+        update={"noise_suppression_enabled": True}
+    )
+    processed = orchestrator._preprocess_capture_frame(frame)
+    assert processed is not frame
+    assert processed.samples.shape == (FRAME_SAMPLES,)
+    assert processed.samples.dtype == np.float32
+    assert not np.array_equal(processed.samples, frame.samples)

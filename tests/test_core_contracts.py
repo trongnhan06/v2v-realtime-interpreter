@@ -185,11 +185,12 @@ SESSION_CONFIG_KEYS: Final[tuple[str, ...]] = (
     "duckingLevel",
     "adaptiveSpeedEnabled",
 )
-#: ``ADR-011`` v1.1 + ``v1.2`` additive extensions keep the canonical v1.0 fixture intact.
-SESSION_CONFIG_V12_KEYS: Final[tuple[str, ...]] = (
+#: ``ADR-011`` v1.1/v1.2/v1.4 additive extensions keep the canonical v1.0 fixture intact.
+SESSION_CONFIG_V14_KEYS: Final[tuple[str, ...]] = (
     *SESSION_CONFIG_KEYS,
     "ttsVoiceId",
     "ttsSpeed",
+    "noiseSuppressionEnabled",
 )
 TTS_VOICE_KEYS: Final[tuple[str, ...]] = (
     "id",
@@ -539,6 +540,7 @@ def test_session_config_parses_the_canonical_contract_fixture() -> None:
     assert config.adaptive_speed_enabled is True
     assert config.tts_voice_id is None
     assert config.tts_speed is None
+    assert config.noise_suppression_enabled is None
 
 
 def test_session_config_serializes_back_to_the_exact_camel_case_keys() -> None:
@@ -546,11 +548,12 @@ def test_session_config_serializes_back_to_the_exact_camel_case_keys() -> None:
 
     payload: dict[str, Any] = json.loads(dump_camel_json(config))
 
-    assert list(payload) == list(SESSION_CONFIG_V12_KEYS)
+    assert list(payload) == list(SESSION_CONFIG_V14_KEYS)
     assert payload == {
         **CANONICAL_SESSION_CONFIG_PAYLOAD,
         "ttsVoiceId": None,
         "ttsSpeed": None,
+        "noiseSuppressionEnabled": None,
     }
 
 
@@ -587,6 +590,20 @@ def test_session_config_accepts_v1_2_stable_mode_and_tts_speed_range(speed: floa
 def test_session_config_rejects_tts_speed_outside_v1_2_range(bad_speed: float) -> None:
     with pytest.raises(ValidationError):
         SessionConfigDto.model_validate(_session_config(ttsSpeed=bad_speed))
+
+
+def test_session_config_round_trips_v1_4_noise_suppression_flag() -> None:
+    enabled = SessionConfigDto.model_validate(
+        _session_config(sourceMode="microphone", noiseSuppressionEnabled=True)
+    )
+    assert enabled.noise_suppression_enabled is True
+    assert json.loads(dump_camel_json(enabled))["noiseSuppressionEnabled"] is True
+
+    disabled = SessionConfigDto.model_validate(
+        _session_config(sourceMode="microphone", noiseSuppressionEnabled=False)
+    )
+    assert disabled.noise_suppression_enabled is False
+    assert json.loads(dump_camel_json(disabled))["noiseSuppressionEnabled"] is False
 
 
 def test_tts_voice_catalog_dtos_round_trip_the_v1_1_contract() -> None:
@@ -772,6 +789,7 @@ def test_camel_models_also_accept_the_python_field_names() -> None:
         adaptiveSpeedEnabled=False,
         ttsVoiceId=None,
         ttsSpeed=None,
+        noiseSuppressionEnabled=None,
     )
 
 
@@ -864,11 +882,12 @@ def test_session_status_and_glossary_round_trip_with_nested_camel_case() -> None
             **CANONICAL_SESSION_CONFIG_PAYLOAD,
             "ttsVoiceId": None,
             "ttsSpeed": None,
+            "noiseSuppressionEnabled": None,
         },
     }
     assert glossary_wire == glossary_payload
     assert list(status_wire) == list(SESSION_STATUS_KEYS)
-    assert list(status_wire["config"]) == list(SESSION_CONFIG_V12_KEYS)
+    assert list(status_wire["config"]) == list(SESSION_CONFIG_V14_KEYS)
     assert [list(entry) for entry in glossary_wire["entries"]] == [list(GLOSSARY_ENTRY_KEYS)]
 
 

@@ -177,6 +177,9 @@ class SessionConfigDto(CamelModel):
     tts_speed: float | None = Field(
         default=None, ge=_TTS_SPEED_MIN, le=_TTS_SPEED_MAX, allow_inf_nan=False
     )
+    # ``v1.4`` additive extension: optional CPU active noise suppression for physical
+    # microphones before Silero VAD v5 (``None`` defaults to ``False`` for legacy callers).
+    noise_suppression_enabled: bool | None = None
 
     @model_validator(mode="after")
     def _validate_language_pair(self) -> Self:

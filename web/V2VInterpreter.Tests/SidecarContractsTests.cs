@@ -110,6 +110,7 @@ public sealed class SidecarContractsTests
     [
         "sourceMode", "targetProcessPid", "inputDeviceId", "outputDeviceId", "sourceLang", "targetLang",
         "speedMode", "autoDuckingEnabled", "duckingLevel", "adaptiveSpeedEnabled", "ttsVoiceId", "ttsSpeed",
+        "noiseSuppressionEnabled",
     ];
 
     private static readonly string[] TtsVoicesKeys = ["voices"];
@@ -289,11 +290,11 @@ public sealed class SidecarContractsTests
         SessionConfigDto dto = Read<SessionConfigDto>(CanonicalSessionConfigJson);
 
         Assert.Equal(SampleSessionConfig(), dto);
-        string expectedV12 = CanonicalSessionConfigJson.Replace(
+        string expectedV14 = CanonicalSessionConfigJson.Replace(
             "\"adaptiveSpeedEnabled\": true",
-            "\"adaptiveSpeedEnabled\": true,\n  \"ttsVoiceId\": null,\n  \"ttsSpeed\": null",
+            "\"adaptiveSpeedEnabled\": true,\n  \"ttsVoiceId\": null,\n  \"ttsSpeed\": null,\n  \"noiseSuppressionEnabled\": null",
             StringComparison.Ordinal);
-        AssertJsonEquivalent(expectedV12, JsonSerializer.Serialize(dto, SidecarJson.Options));
+        AssertJsonEquivalent(expectedV14, JsonSerializer.Serialize(dto, SidecarJson.Options));
     }
 
     [Fact]
@@ -345,6 +346,24 @@ public sealed class SidecarContractsTests
         string[] expected = [TtsSpeedViolation];
 
         Assert.Equal(expected, config.Validate());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SessionConfigDto_round_trips_v1_4_noise_suppression_flag(bool enabled)
+    {
+        SessionConfigDto original = SampleSessionConfig() with
+        {
+            SourceMode = AudioSourceMode.Microphone,
+            NoiseSuppressionEnabled = enabled,
+        };
+
+        string json = JsonSerializer.Serialize(original, SidecarJson.Options);
+
+        Assert.Equal(SessionConfigKeys, Keys(ElementAt(json)));
+        Assert.Equal(enabled, ElementAt(json, "noiseSuppressionEnabled").GetBoolean());
+        Assert.Equal(original, Read<SessionConfigDto>(json));
     }
 
     [Fact]
@@ -718,6 +737,7 @@ public sealed class SidecarContractsTests
         Assert.Null(dto.OutputDeviceId);
         Assert.Null(dto.TtsVoiceId);
         Assert.Null(dto.TtsSpeed);
+        Assert.Null(dto.NoiseSuppressionEnabled);
         Assert.Equal(AudioSourceMode.Microphone, dto.SourceMode);
         Assert.Equal(SpeedMode.Balanced, dto.SpeedMode);
         Assert.Empty(dto.Validate());

@@ -217,3 +217,12 @@ Accepts `LoadGlossaryTopicRequest` (`{"topic": "cybersecurity", "merge": true}`)
 
 ### 7.3 Markdown Export Term Annotations (`GET /api/transcript/export?format=md`)
 When glossary terms actually appear in the session's transcript, the `.md` export appends a `## Chú thích thuật ngữ` table at the end. `.txt` and `.srt` formats remain strictly unchanged.
+
+---
+
+## 8. Contract v1.4 Additive Extension (Active CPU Microphone Noise Suppression)
+
+### 8.1 Optional `noiseSuppressionEnabled` on `SessionConfigDto`
+- `noiseSuppressionEnabled`: `boolean | null` (optional, defaults to `null` / `false` for legacy callers).
+  - When `true` and `sourceMode == "microphone"`, the Sidecar runs a pure-CPU (`0 MB` VRAM) high-pass + overlap-add Wiener denoiser before Silero VAD v5.
+  - Clean digital sources (`processLoopback`, `browserTab`) always bypass the microphone denoiser.
