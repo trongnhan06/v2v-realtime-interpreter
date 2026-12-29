@@ -60,16 +60,32 @@ STATIC_SYSTEM_PROMPT: Final[str] = (
     "markdown, no notes."
 )
 
-_SUPPORTED_TARGETS: Final[frozenset[str]] = frozenset({"vi", "en", "zh"})
+_SUPPORTED_TARGETS: Final[frozenset[str]] = frozenset(
+    {"vi", "en", "zh", "ja", "ko", "fr", "de", "es", "it", "ru"}
+)
 _TARGET_NAME_EN: Final[dict[str, str]] = {
     "vi": "Vietnamese",
     "en": "English",
     "zh": "Chinese",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "fr": "French",
+    "de": "German",
+    "es": "Spanish",
+    "it": "Italian",
+    "ru": "Russian",
 }
 _TARGET_NAME_ZH: Final[dict[str, str]] = {
     "vi": "越南语",
     "en": "英语",
     "zh": "中文",
+    "ja": "日语",
+    "ko": "韩语",
+    "fr": "法语",
+    "de": "德语",
+    "es": "西班牙语",
+    "it": "意大利语",
+    "ru": "俄语",
 }
 _HY_PROMPT_EN: Final[str] = (
     "Translate the following segment into {target}, without additional explanation."
@@ -97,6 +113,13 @@ _LEAK_LEADERS: Final[tuple[str, ...]] = (
     "translate only",
     "翻译结果",
     "译文",
+    "翻訳",
+    "번역",
+    "traduction",
+    "übersetzung",
+    "traducción",
+    "traduzione",
+    "перевод",
 )
 _LEAK_PREFIX_PATTERNS: Final[tuple[re.Pattern[str], ...]] = tuple(
     re.compile(rf"^{leader}[^:：\n]{{0,60}}[:：]\s*", re.IGNORECASE) for leader in _LEAK_LEADERS

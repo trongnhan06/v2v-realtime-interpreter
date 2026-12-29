@@ -68,7 +68,12 @@ DEFAULT_TTS_MODELS_DIR: Final[Path] = (
 DEFAULT_VIENEU_RUNTIME_DIR: Final[Path] = DEFAULT_TTS_MODELS_DIR / "vieneu" / "runtime"
 DEFAULT_VIENEU_VOICE: Final[str] = "Minh Quân"
 DEFAULT_VIENEU_STEPS: Final[int] = 4
-SUPPORTED_TTS_LANGS: Final[tuple[str, ...]] = ("vi", "en", "zh")
+SUPPORTED_TTS_LANGS: Final[tuple[str, ...]] = (
+    "vi", "en", "zh", "ja", "ko", "fr", "de", "es", "it", "ru",
+)
+#: ``ADR-012``: startup preloads ONLY the core three Piper voices; the seven
+#: world-language backends lazy-load on first demand (0.00 MB GPU VRAM).
+CORE_TTS_LANGS: Final[tuple[str, ...]] = ("vi", "en", "zh")
 
 VI_VOICE_PIPER: Final[str] = "piper"
 VI_VOICE_VIENEU: Final[str] = "vieneu"
@@ -102,6 +107,9 @@ class _VoiceSpec:
     preset_name: str | None = None
     sid: int | None = None
     lexicon_file: str | None = None
+    #: Multi-lang Kokoro ``lang=`` code (``ja``/``fr``/``es``/``it``); ``None``
+    #: keeps the legacy lexicon-based English/Chinese Kokoro configuration.
+    kokoro_lang: str | None = None
 
 
 _VOICE_SPECS: Final[tuple[_VoiceSpec, ...]] = (
@@ -204,7 +212,7 @@ _VOICE_SPECS: Final[tuple[_VoiceSpec, ...]] = (
         is_default=False,
         kind="kokoro",
         preset_name="am_michael",
-        sid=15,
+        sid=16,
         lexicon_file=KOKORO_EN_LEXICON,
     ),
     _VoiceSpec(
@@ -225,7 +233,7 @@ _VOICE_SPECS: Final[tuple[_VoiceSpec, ...]] = (
         is_default=False,
         kind="kokoro",
         preset_name="zf_xiaobei",
-        sid=46,
+        sid=45,
         lexicon_file=KOKORO_ZH_LEXICON,
     ),
     _VoiceSpec(
@@ -240,12 +248,158 @@ _VOICE_SPECS: Final[tuple[_VoiceSpec, ...]] = (
         sid=50,
         lexicon_file=KOKORO_ZH_LEXICON,
     ),
+    # --- ADR-012 world-language voices (lazy-loaded CPU, 0.00 MB VRAM) ---
+    _VoiceSpec(
+        id="ja_kokoro_alpha",
+        language="ja",
+        display_name="Alpha · Nữ Nhật (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=True,
+        kind="kokoro",
+        preset_name="jf_alpha",
+        sid=37,
+        kokoro_lang="ja",
+    ),
+    _VoiceSpec(
+        id="ja_kokoro_kumo",
+        language="ja",
+        display_name="Kumo · Nam Nhật (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="jm_kumo",
+        sid=41,
+        kokoro_lang="ja",
+    ),
+    _VoiceSpec(
+        id="ko_mimic3_kss",
+        language="ko",
+        display_name="KSS · Nữ Hàn (Siêu nhanh)",
+        engine=ENGINE_SHERPA_PIPER,
+        style="fast",
+        is_default=True,
+        kind="piper",
+    ),
+    _VoiceSpec(
+        id="fr_piper_siwis",
+        language="fr",
+        display_name="Siwis · Nữ Pháp (Siêu nhanh)",
+        engine=ENGINE_SHERPA_PIPER,
+        style="fast",
+        is_default=True,
+        kind="piper",
+    ),
+    _VoiceSpec(
+        id="fr_kokoro_siwis",
+        language="fr",
+        display_name="Siwis · Nữ Pháp (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="ff_siwis",
+        sid=30,
+        kokoro_lang="fr",
+    ),
+    _VoiceSpec(
+        id="de_piper_thorsten",
+        language="de",
+        display_name="Thorsten · Nam Đức (Siêu nhanh)",
+        engine=ENGINE_SHERPA_PIPER,
+        style="fast",
+        is_default=True,
+        kind="piper",
+    ),
+    _VoiceSpec(
+        id="es_piper_davefx",
+        language="es",
+        display_name="DaveFX · Nam Tây Ban Nha (Siêu nhanh)",
+        engine=ENGINE_SHERPA_PIPER,
+        style="fast",
+        is_default=True,
+        kind="piper",
+    ),
+    _VoiceSpec(
+        id="es_kokoro_dora",
+        language="es",
+        display_name="Dora · Nữ Tây Ban Nha (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="ef_dora",
+        sid=28,
+        kokoro_lang="es",
+    ),
+    _VoiceSpec(
+        id="es_kokoro_alex",
+        language="es",
+        display_name="Alex · Nam Tây Ban Nha (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="em_alex",
+        sid=29,
+        kokoro_lang="es",
+    ),
+    _VoiceSpec(
+        id="it_piper_paola",
+        language="it",
+        display_name="Paola · Nữ Ý (Siêu nhanh)",
+        engine=ENGINE_SHERPA_PIPER,
+        style="fast",
+        is_default=True,
+        kind="piper",
+    ),
+    _VoiceSpec(
+        id="it_kokoro_sara",
+        language="it",
+        display_name="Sara · Nữ Ý (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="if_sara",
+        sid=35,
+        kokoro_lang="it",
+    ),
+    _VoiceSpec(
+        id="it_kokoro_nicola",
+        language="it",
+        display_name="Nicola · Nam Ý (Studio)",
+        engine=ENGINE_SHERPA_KOKORO,
+        style="studio",
+        is_default=False,
+        kind="kokoro",
+        preset_name="im_nicola",
+        sid=36,
+        kokoro_lang="it",
+    ),
+    _VoiceSpec(
+        id="ru_piper_irina",
+        language="ru",
+        display_name="Irina · Nữ Nga (Siêu nhanh)",
+        engine=ENGINE_SHERPA_PIPER,
+        style="fast",
+        is_default=True,
+        kind="piper",
+    ),
 )
 _VOICE_SPECS_BY_ID: Final[dict[str, _VoiceSpec]] = {spec.id: spec for spec in _VOICE_SPECS}
 _DEFAULT_VOICE_IDS: Final[dict[str, str]] = {
     "vi": "vi_piper_fast",
     "en": "en_piper_lessac",
     "zh": "zh_piper_huayan",
+    "ja": "ja_kokoro_alpha",
+    "ko": "ko_mimic3_kss",
+    "fr": "fr_piper_siwis",
+    "de": "de_piper_thorsten",
+    "es": "es_piper_davefx",
+    "it": "it_piper_paola",
+    "ru": "ru_piper_irina",
 }
 
 
@@ -279,17 +433,15 @@ def _spec_is_available(spec: _VoiceSpec, models_dir: Path) -> bool:
             and (runtime / "vieneu" / "assets" / "voices_v3_nano.json").is_file()
         )
     directory, model_file = _resolve_kokoro_asset_dir(models_dir)
-    lexicon = spec.lexicon_file or KOKORO_EN_LEXICON
-    return all(
-        path.exists()
-        for path in (
-            directory / model_file,
-            directory / "voices.bin",
-            directory / "tokens.txt",
-            directory / lexicon,
-            directory / "espeak-ng-data",
-        )
-    )
+    required = [
+        directory / model_file,
+        directory / "voices.bin",
+        directory / "tokens.txt",
+        directory / "espeak-ng-data",
+    ]
+    if spec.kokoro_lang is None:
+        required.append(directory / (spec.lexicon_file or KOKORO_EN_LEXICON))
+    return all(path.exists() for path in required)
 
 
 def catalog_voices(models_dir: Path | None = None) -> list[TtsVoiceDto]:
@@ -312,6 +464,13 @@ _PREWARM_PHRASES: Final[dict[str, str]] = {
     "vi": "Xin chào.",
     "en": "Hello.",
     "zh": "你好。",
+    "ja": "こんにちは。",
+    "ko": "안녕하세요.",
+    "fr": "Bonjour.",
+    "de": "Hallo.",
+    "es": "Hola.",
+    "it": "Ciao.",
+    "ru": "Здравствуйте.",
 }
 
 
@@ -339,6 +498,36 @@ _PIPER_VOICES: Final[dict[str, _PiperVoice]] = {
         dirname=PIPER_ZH_DIRNAME,
         model_file="zh_CN-huayan-medium.onnx",
         voice_name="zh_CN-huayan-medium",
+    ),
+    "ko": _PiperVoice(
+        dirname="vits-mimic3-ko_KO-kss_low",
+        model_file="ko_KO-kss_low.onnx",
+        voice_name="ko_KO-kss_low",
+    ),
+    "fr": _PiperVoice(
+        dirname="vits-piper-fr_FR-siwis-medium",
+        model_file="fr_FR-siwis-medium.onnx",
+        voice_name="fr_FR-siwis-medium",
+    ),
+    "de": _PiperVoice(
+        dirname="vits-piper-de_DE-thorsten-medium",
+        model_file="de_DE-thorsten-medium.onnx",
+        voice_name="de_DE-thorsten-medium",
+    ),
+    "es": _PiperVoice(
+        dirname="vits-piper-es_ES-davefx-medium",
+        model_file="es_ES-davefx-medium.onnx",
+        voice_name="es_ES-davefx-medium",
+    ),
+    "it": _PiperVoice(
+        dirname="vits-piper-it_IT-paola-medium",
+        model_file="it_IT-paola-medium.onnx",
+        voice_name="it_IT-paola-medium",
+    ),
+    "ru": _PiperVoice(
+        dirname="vits-piper-ru_RU-irina-medium",
+        model_file="ru_RU-irina-medium.onnx",
+        voice_name="ru_RU-irina-medium",
     ),
 }
 
@@ -819,12 +1008,13 @@ class SherpaKokoroBackend(SherpaPiperBackend):
         model_file: str,
         language: str,
         voice_name: str,
-        lexicon_file: str,
+        lexicon_file: str = "",
         sid: int = 0,
         num_threads: int = DEFAULT_TTS_NUM_THREADS,
+        kokoro_lang: str | None = None,
     ) -> None:
-        if not lexicon_file.strip():
-            raise ValueError("Kokoro lexicon_file must not be empty")
+        if not lexicon_file.strip() and not (kokoro_lang and kokoro_lang.strip()):
+            raise ValueError("Kokoro lexicon_file or kokoro_lang must be provided")
         super().__init__(
             model_dir=model_dir,
             model_file=model_file,
@@ -834,6 +1024,7 @@ class SherpaKokoroBackend(SherpaPiperBackend):
             sid=sid,
         )
         self._lexicon_file = lexicon_file
+        self._kokoro_lang = (kokoro_lang or "").strip()
 
     @property
     def engine_name(self) -> str:
@@ -849,17 +1040,10 @@ class SherpaKokoroBackend(SherpaPiperBackend):
             tokens_path = self._model_dir / "tokens.txt"
             lexicon_path = self._model_dir / self._lexicon_file
             data_dir = self._model_dir / "espeak-ng-data"
-            missing = [
-                str(path)
-                for path in (
-                    model_path,
-                    voices_path,
-                    tokens_path,
-                    lexicon_path,
-                    data_dir,
-                )
-                if not path.exists()
-            ]
+            required = [model_path, voices_path, tokens_path, data_dir]
+            if self._lexicon_file.strip():
+                required.append(lexicon_path)
+            missing = [str(path) for path in required if not path.exists()]
             if missing:
                 raise TtsSynthesisError(
                     f"Kokoro voice {self._voice_name} is missing model assets: {missing}"
@@ -871,13 +1055,16 @@ class SherpaKokoroBackend(SherpaPiperBackend):
                     "sherpa-onnx is not installed; install sherpa-onnx==1.13.4"
                 ) from exc
 
-            kokoro = sherpa_onnx.OfflineTtsKokoroModelConfig(
-                model=str(model_path),
-                voices=str(voices_path),
-                tokens=str(tokens_path),
-                lexicon=str(lexicon_path),
-                data_dir=str(data_dir),
-            )
+            kokoro_kwargs: dict[str, object] = {
+                "model": str(model_path),
+                "voices": str(voices_path),
+                "tokens": str(tokens_path),
+                "lexicon": str(lexicon_path) if self._lexicon_file.strip() else "",
+                "data_dir": str(data_dir),
+            }
+            if self._kokoro_lang:
+                kokoro_kwargs["lang"] = self._kokoro_lang
+            kokoro = sherpa_onnx.OfflineTtsKokoroModelConfig(**kokoro_kwargs)  # type: ignore[arg-type]
             model_config = sherpa_onnx.OfflineTtsModelConfig(
                 kokoro=kokoro,
                 num_threads=self._num_threads,
@@ -1124,13 +1311,15 @@ class CpuTtsRouter:
         self._vi_voice_engine = _require_vi_voice_engine(vi_voice_engine)
         if backends is None:
             self._backends: dict[str, TtsVoiceBackend] = {
-                lang: self._build_piper_backend(lang) for lang in SUPPORTED_TTS_LANGS
+                lang: self._build_piper_backend(lang)
+                for lang in SUPPORTED_TTS_LANGS
+                if lang in _PIPER_VOICES
             }
         else:
-            missing = sorted(set(SUPPORTED_TTS_LANGS) - set(backends))
+            missing = sorted(set(CORE_TTS_LANGS) - set(backends))
             if missing:
                 raise ValueError(f"Missing TTS backends for languages: {missing}")
-            self._backends = {lang: backends[lang] for lang in SUPPORTED_TTS_LANGS}
+            self._backends = {lang: backends[lang] for lang in backends}
         self._vieneu: TtsVoiceBackend = (
             vieneu_backend
             if vieneu_backend is not None
@@ -1192,19 +1381,28 @@ class CpuTtsRouter:
 
     def _build_kokoro_backend(self, spec: _VoiceSpec) -> TtsVoiceBackend:
         directory, model_file = _resolve_kokoro_asset_dir(self._models_dir)
+        if spec.kokoro_lang:
+            lexicon_file = spec.lexicon_file or ""
+        else:
+            lexicon_file = spec.lexicon_file or KOKORO_EN_LEXICON
         return SherpaKokoroBackend(
             model_dir=directory,
             model_file=model_file,
             language=spec.language,
             voice_name=spec.preset_name or spec.display_name,
-            lexicon_file=spec.lexicon_file or KOKORO_EN_LEXICON,
+            lexicon_file=lexicon_file,
             sid=spec.sid or 0,
             num_threads=self._num_threads,
+            kokoro_lang=spec.kokoro_lang,
         )
 
     def _backend_for_spec_locked(self, spec: _VoiceSpec) -> TtsVoiceBackend:
         if spec.kind == "piper":
-            return self._backends[spec.language]
+            backend = self._backends.get(spec.language)
+            if backend is None:
+                backend = self._build_piper_backend(spec.language)
+                self._backends[spec.language] = backend
+            return backend
         if spec.kind == "vieneu":
             return self._vieneu
         backend = self._studio_backends.get(spec.id)
@@ -1267,8 +1465,8 @@ class CpuTtsRouter:
 
     # ----------------------------------------------------------- lifecycle
 
-    def load(self, languages: Sequence[str] = SUPPORTED_TTS_LANGS) -> None:
-        """Load the requested Piper voices; load VieNeu only when it is selected."""
+    def load(self, languages: Sequence[str] = CORE_TTS_LANGS) -> None:
+        """Load the requested Piper voices; default startup preloads core VI/EN/ZH only."""
         requested = tuple(dict.fromkeys(str(lang).strip().lower() for lang in languages))
         invalid = [lang for lang in requested if lang not in SUPPORTED_TTS_LANGS]
         if not requested:
@@ -1313,6 +1511,7 @@ class CpuTtsRouter:
                 continue
             seen.add(id(backend))
             backend.unload()
+        gc.collect()
 
     def prewarm(self) -> None:
         """Synthesize one tiny phrase per loaded voice to remove ONNX cold start."""
@@ -1394,15 +1593,19 @@ class CpuTtsRouter:
                 with self._lock:
                     spec = self._active_spec_locked(language)
                     backend = self._backend_for_spec_locked(spec)
-                    if not backend.is_loaded:
-                        backend.load()
-                        self._loaded.add(language)
-                    voice_setter = (
-                        getattr(backend, "set_voice", None)
-                        if spec.kind == "vieneu"
-                        else None
-                    )
                     preset_name = spec.preset_name
+                # ``ADR-012`` lazy load: a world-language backend is built and
+                # loaded on first demand under its per-language lock (never at
+                # startup), so ``load()`` stays core-only and GPU VRAM stays 0.
+                if not backend.is_loaded:
+                    backend.load()
+                with self._lock:
+                    self._loaded.add(language)
+                voice_setter = (
+                    getattr(backend, "set_voice", None)
+                    if spec.kind == "vieneu"
+                    else None
+                )
                 if callable(voice_setter) and preset_name:
                     voice_setter(preset_name)
                 result = backend.synthesize(cleaned, **kwargs)  # type: ignore[arg-type]
@@ -1483,6 +1686,7 @@ class CpuTtsRouter:
 
 __all__ = [
     "CATALOG_ENGINE_VIENEU",
+    "CORE_TTS_LANGS",
     "DEFAULT_TTS_MODELS_DIR",
     "DEFAULT_TTS_NUM_THREADS",
     "DEFAULT_VIENEU_RUNTIME_DIR",

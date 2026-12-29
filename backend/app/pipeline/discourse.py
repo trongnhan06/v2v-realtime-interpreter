@@ -69,12 +69,47 @@ _VI_FILLER_RE: Final[re.Pattern[str]] = re.compile(
     r"(?<!\w)(?:ờm|ừm|ờ|ừ)(?!\w)\s*,?\s*", re.IGNORECASE
 )
 _ZH_FILLER_RE: Final[re.Pattern[str]] = re.compile(r"那个那个|嗯+|呃+|唔+")
+_JA_FILLER_RE: Final[re.Pattern[str]] = re.compile(r"えーと|えっと|あのー|あのう|そのー|うーん")
+_KO_FILLER_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?<!\w)(?:음|어|그|저기)(?!\w)\s*,?\s*"
+)
+_FR_FILLER_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?<!\w)(?:euh|heu|ben|bah)(?!\w)\s*,?\s*", re.IGNORECASE
+)
+_DE_FILLER_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?<!\w)(?:äh|ähm|öh)(?!\w)\s*,?\s*", re.IGNORECASE
+)
+_ES_FILLER_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?<!\w)(?:eh|emm)(?!\w)\s*,?\s*", re.IGNORECASE
+)
+_IT_FILLER_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?<!\w)(?:ehm|ehh|cioè)(?!\w)\s*,?\s*", re.IGNORECASE
+)
+_RU_FILLER_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?<!\w)(?:эм|ээ|ну)(?!\w)\s*,?\s*", re.IGNORECASE
+)
+_FILLER_PATTERNS: Final[dict[str, tuple[re.Pattern[str], ...]]] = {
+    "zh": (_ZH_FILLER_RE,),
+    "ja": (_JA_FILLER_RE,),
+    "ko": (_KO_FILLER_RE,),
+    "vi": (_VI_PHRASE_FILLER_RE, _VI_FILLER_RE),
+    "en": (_EN_FILLER_RE,),
+    "fr": (_FR_FILLER_RE,),
+    "de": (_DE_FILLER_RE,),
+    "es": (_ES_FILLER_RE,),
+    "it": (_IT_FILLER_RE,),
+    "ru": (_RU_FILLER_RE,),
+}
+_SUPPORTED_DISCOURSE_LANGS: Final[frozenset[str]] = frozenset(_FILLER_PATTERNS)
+_CHAR_BASED_LANGS: Final[frozenset[str]] = frozenset({"zh", "ja"})
 _STUTTER_RE: Final[re.Pattern[str]] = re.compile(r"\b(\w+)\s+\1\b", re.IGNORECASE)
 #: Legitimate reduplications that carry meaning and must never be collapsed.
 _ALLOWED_REDUPLICATIONS: Final[frozenset[str]] = frozenset(
     {"had", "that", "rất", "từ", "nhỏ", "xa", "từng"}
 )
-_CJK_RE: Final[re.Pattern[str]] = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+_CJK_RE: Final[re.Pattern[str]] = re.compile(
+    r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]"
+)
 _VI_DIACRITICS: Final[str] = (
     "ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợ"
     "ùúủũụừứửữựỳýỷỹỵ"
@@ -87,7 +122,13 @@ def _language_value(language: LanguageCode | str) -> str:
 
 
 def _infer_language(text: str) -> str:
-    """Best-effort VI/EN/ZH detection used when the caller passes ``auto``."""
+    """Best-effort world-language detection used when the caller passes ``auto``."""
+    if any(0x3040 <= ord(char) <= 0x30FF for char in text):
+        return "ja"
+    if any(0xAC00 <= ord(char) <= 0xD7AF for char in text):
+        return "ko"
+    if any(0x0400 <= ord(char) <= 0x04FF for char in text):
+        return "ru"
     if len(_CJK_RE.findall(text)) * 2 >= max(len(text), 1):
         return "zh"
     lowered = text.casefold()
@@ -136,19 +177,14 @@ def clean_spoken_disfluencies(text: str, language: LanguageCode | str) -> str:
     if not original:
         return original
     language_value = _language_value(language)
-    if language_value not in {"vi", "en", "zh"}:
+    if language_value not in _SUPPORTED_DISCOURSE_LANGS:
         language_value = _infer_language(original)
 
     cleaned = " ".join(original.split())
-    if language_value == "zh":
-        cleaned = _ZH_FILLER_RE.sub("", cleaned)
-    elif language_value == "vi":
-        cleaned = _VI_PHRASE_FILLER_RE.sub("", cleaned)
-        cleaned = _VI_FILLER_RE.sub("", cleaned)
-    else:
-        cleaned = _EN_FILLER_RE.sub("", cleaned)
+    for pattern in _FILLER_PATTERNS.get(language_value, (_EN_FILLER_RE,)):
+        cleaned = pattern.sub("", cleaned)
     cleaned = _tidy_spacing(cleaned)
-    if language_value != "zh":
+    if language_value not in _CHAR_BASED_LANGS:
         cleaned = _tidy_spacing(_collapse_stutters(cleaned))
     return cleaned or original
 
@@ -190,11 +226,56 @@ _OPENERS: Final[dict[str, tuple[tuple[str, str, tuple[str, ...]], ...]]] = {
         ("consequence", r"(?:如果|除非)", ("那么", "就", "否则")),
         ("other_hand", r"一方面", ("另一方面",)),
     ),
+    "ja": (
+        ("but_also", r"ただ", ("だけ", "も")),
+        ("contrast_main", r"(?:けれど|けれども|のに)", ("しかし", "でも")),
+        ("consequence", r"(?:もし|なら)", ("なら", "ならば")),
+    ),
+    "ko": (
+        ("contrast_main", r"(?:비록|지만)", ("하지만", "그러나")),
+        ("consequence", r"(?:만약|면)", ("그러면", "면")),
+    ),
+    "fr": (
+        ("but_also", r"\bnon seulement\b", ("mais",)),
+        ("contrast_main", r"\b(?:bien que|quoique|même si)\b", ("mais", "cependant")),
+        ("correlative_or", r"\bsoit\b", ("ou",)),
+        ("consequence", r"\b(?:si|à moins que)\b", ("alors", "sinon")),
+    ),
+    "de": (
+        ("but_also", r"\bnicht nur\b", ("sondern",)),
+        ("contrast_main", r"\b(?:obwohl|obgleich|wenn auch)\b", ("aber", "jedoch")),
+        ("correlative_or", r"\bentweder\b", ("oder",)),
+        ("consequence", r"\b(?:wenn|falls)\b", ("dann", "sonst")),
+    ),
+    "es": (
+        ("but_also", r"\bno solo\b", ("sino",)),
+        ("contrast_main", r"\b(?:aunque|a pesar de que)\b", ("pero", "sin embargo")),
+        ("correlative_or", r"\bo\b", ("o",)),
+        ("consequence", r"\b(?:si|a menos que)\b", ("entonces", "de lo contrario")),
+    ),
+    "it": (
+        ("but_also", r"\bnon solo\b", ("ma",)),
+        ("contrast_main", r"\b(?:sebbene|benché|anche se)\b", ("ma", "tuttavia")),
+        ("correlative_or", r"\bo\b", ("o",)),
+        ("consequence", r"\b(?:se|a meno que)\b", ("allora", "altrimenti")),
+    ),
+    "ru": (
+        ("but_also", r"\bне только\b", ("но",)),
+        ("contrast_main", r"\b(?:хотя|несмотря на)\b", ("но", "однако")),
+        ("consequence", r"\b(?:если|пока)\b", ("то", "иначе")),
+    ),
 }
 _HEAVY_SUBJECT_MARKERS: Final[dict[str, tuple[str, ...]]] = {
     "en": ("which", "who", "whom", "whose", "submitted by", "reviewing", "that has", "that have"),
     "vi": ("mà", "được trình bởi", "đang xem xét", "vốn", "hiện đang"),
     "zh": ("的", "由", "正在", "已经"),
+    "ja": ("の", "によって", "されている", "ている"),
+    "ko": ("의", "에 의해", "하는", "있는"),
+    "fr": ("qui", "que", "dont", "lequel", "laquelle"),
+    "de": ("der", "die", "das", "welcher", "welche"),
+    "es": ("que", "quien", "cual", "cuyo"),
+    "it": ("che", "cui", "quale", "quale"),
+    "ru": ("который", "которая", "которое", "которые"),
 }
 _DANGLING_WORDS: Final[frozenset[str]] = frozenset(
     {
@@ -210,23 +291,64 @@ _DANGLING_CJK: Final[frozenset[str]] = frozenset(
         "在", "是", "就", "而", "或",
     }
 )
+_DANGLING_JA_DISCOURSE: Final[frozenset[str]] = frozenset(
+    {
+        "の", "を", "に", "が", "は", "で", "と", "も", "へ", "や", "から", "まで",
+        "けど", "ので", "のに", "て", "ば", "たら",
+    }
+)
+_DANGLING_WORLD_WORDS: Final[frozenset[str]] = frozenset(
+    {
+        # ko
+        "은", "는", "이", "가", "을", "를", "에", "에서", "으로", "로", "와",
+        "과", "하고", "그리고", "하지만", "그런데", "그래서", "때문에",
+        # fr
+        "le", "la", "les", "de", "du", "des", "à", "au", "aux", "et", "ou",
+        "mais", "que", "qui", "pour", "avec", "dans", "sur", "parce", "si",
+        "comme", "sans", "chez", "vers",
+        # de
+        "der", "die", "das", "den", "dem", "ein", "eine", "einen", "und", "oder",
+        "aber", "dass", "weil", "wenn", "mit", "für", "von", "zu", "auf", "in",
+        "an", "bei", "nach", "über", "unter", "vor", "als", "wie",
+        # es
+        "el", "los", "las", "un", "una", "unos", "unas", "del", "al", "y", "o",
+        "pero", "porque", "con", "para", "por", "en", "sobre", "entre",
+        # it
+        "il", "lo", "gli", "di", "della", "e", "ma", "che", "perché", "se",
+        "tra", "fra",
+        # ru
+        "и", "или", "но", "что", "чтобы", "если", "потому", "как", "с", "со",
+        "для", "в", "во", "на", "по", "о", "об", "при", "из", "от", "до", "за",
+        "под", "над", "к", "ко", "чем",
+    }
+)
 _CONTINUATION_STARTERS: Final[tuple[str, ...]] = (
     "which", "who", "whom", "whose", "that", "submitted", "decided", "but also",
     "however", "actually", "is a", "are a", "was a", "were a", "in fact",
     "nhưng", "tuy nhiên", "mà còn", "đã quyết định", "thực tế", "và",
     "但是", "而且", "不过", "实际上", "因此",
+    "しかし", "そして", "だから", "그리고", "하지만", "그런데", "그래서",
+    "mais", "cependant", "et", "aber", "jedoch", "und", "pero", "sin embargo",
+    "y", "tuttavia", "e", "однако", "но", "и",
 )
 _CONTRAST_PIVOTS: Final[tuple[str, ...]] = (
     "however", "actually", "in fact", "contrary to", "on the contrary",
     "nhưng thực tế", "tuy nhiên", "thực tế thì", "但是", "实际上", "不过",
+    "しかし", "実は", "하지만", "사실", "cependant", "en fait", "jedoch",
+    "tatsächlich", "sin embargo", "en realidad", "tuttavia", "in realtà",
+    "однако", "на самом деле",
 )
 _NEGATION_PIVOTS: Final[tuple[str, ...]] = (
     "is a complete myth", "is a myth", "not at all", "is simply not true",
     "hoàn toàn không phải", "không hề đúng", "chỉ là lầm tưởng",
     "恰恰相反", "完全不是", "纯属谣言",
+    "完全是誤り", "まったく違います", "전혀 아닙니다", "ce n'est pas vrai",
+    "überhaupt nicht wahr", "no es cierto", "non è vero", "это неправда",
 )
 _NEGATION_TOKENS: Final[tuple[str, ...]] = (
     "not", "never", "no", "n't", "không", "chưa", "chẳng", "不", "没", "未", "别",
+    "ない", "ません", "아니", "않", "pas", "ne", "nicht", "kein", "no", "non",
+    "не", "нет",
 )
 #: ``ADR-011``: a true relative clause (``which``/``who``) is required before
 #: ``salami_relative`` may glue its predicate; bare NP complements get no glue.
@@ -234,6 +356,13 @@ _RELATIVE_CLAUSE_PATTERNS: Final[dict[str, re.Pattern[str]]] = {
     "en": re.compile(r"\b(?:which|who|whom|whose)\b", re.IGNORECASE),
     "vi": re.compile(r"\b(?:mà|vốn)\b", re.IGNORECASE),
     "zh": re.compile(r"的"),
+    "ja": re.compile(r"の"),
+    "ko": re.compile(r"의"),
+    "fr": re.compile(r"\b(?:qui|que|dont)\b", re.IGNORECASE),
+    "de": re.compile(r"\b(?:der|die|das|welcher|welche)\b", re.IGNORECASE),
+    "es": re.compile(r"\b(?:que|quien|cual)\b", re.IGNORECASE),
+    "it": re.compile(r"\b(?:che|cui|quale)\b", re.IGNORECASE),
+    "ru": re.compile(r"\b(?:который|которая|которое|которые)\b", re.IGNORECASE),
 }
 _EN_FINITE_STARTERS: Final[frozenset[str]] = frozenset(
     {
@@ -260,7 +389,11 @@ def _looks_like_finite_predicate(text: str, language: str) -> bool:
     stripped = text.strip()
     if not stripped:
         return False
-    if language == "zh":
+    if language in _CHAR_BASED_LANGS:
+        if language == "ja":
+            return not any(
+                stripped.startswith(token) for token in ("しかし", "そして", "だから")
+            )
         return not any(
             stripped.startswith(token) for token in ("而且", "但是", "不过", "同时", "因此")
         )
@@ -272,22 +405,37 @@ def _looks_like_finite_predicate(text: str, language: str) -> bool:
             first == token
             for token in ("và", "nhưng", "tuy", "hoặc", "hay", "bởi", "vì", "nếu", "để")
         )
-    return first in _EN_FINITE_STARTERS or first.endswith("ed")
+    if language == "en":
+        return first in _EN_FINITE_STARTERS or first.endswith("ed")
+    # World languages: an opening word that is a known connector is not a predicate.
+    connector_words = {
+        "fr": {"mais", "et", "ou", "cependant", "donc", "alors"},
+        "de": {"aber", "und", "oder", "jedoch", "also", "dann"},
+        "es": {"pero", "y", "o", "sin", "entonces", "así"},
+        "it": {"ma", "e", "o", "tuttavia", "quindi", "allora"},
+        "ru": {"но", "и", "или", "однако", "тогда", "поэтому"},
+        "ko": {"하지만", "그리고", "그런데", "그래서"},
+    }
+    if language in connector_words:
+        return first not in connector_words[language]
+    return True
 
 
 def _ends_with_dangling(text: str, language: str) -> bool:
     lowered = text.rstrip().casefold()
     if not lowered:
         return False
-    if language == "zh":
+    if language == "ja":
+        return any(lowered.endswith(token) for token in _DANGLING_JA_DISCOURSE)
+    if language == "zh" or (language not in _SUPPORTED_DISCOURSE_LANGS and _CJK_RE.search(lowered)):
         return any(lowered.endswith(token) for token in _DANGLING_CJK)
     last = lowered.split()[-1].strip(".,;:!?，；：！？\"'”’»)(")
-    return last in _DANGLING_WORDS
+    return last in _DANGLING_WORDS or last in _DANGLING_WORLD_WORDS
 
 
 def _contains_token(text: str, token: str, language: str) -> bool:
-    """Whether ``token`` appears as a real token (word-bounded outside Chinese)."""
-    if language == "zh" or _CJK_RE.search(token):
+    """Whether ``token`` appears as a real token (word-bounded outside CJK/Kana)."""
+    if language in _CHAR_BASED_LANGS or _CJK_RE.search(token):
         return token in text
     return re.search(rf"(?<!\w){re.escape(token)}(?!\w)", text) is not None
 
@@ -311,7 +459,7 @@ def _looks_like_heavy_subject(text: str, language: str, commit_reason: str) -> b
         return False
     long_enough = (
         len(_CJK_RE.findall(stripped)) >= 8
-        if language == "zh"
+        if language in _CHAR_BASED_LANGS
         else len(stripped.split()) >= 5
     )
     if not long_enough:
@@ -376,9 +524,9 @@ def _starts_continuation(text: str, language: str) -> bool:
     if not stripped:
         return False
     lowered = stripped.casefold()
-    if language != "zh" and stripped[0].islower():
+    if language not in _CHAR_BASED_LANGS and stripped[0].islower():
         first_word = lowered.split()[0].strip(".,;:!?，；：！？\"'”’")
-        if first_word in _DANGLING_WORDS:
+        if first_word in _DANGLING_WORDS or first_word in _DANGLING_WORLD_WORDS:
             return True
     return any(lowered.startswith(starter) for starter in _CONTINUATION_STARTERS)
 
@@ -456,7 +604,7 @@ class DiscourseStateTracker:
     ) -> DiscourseDecision:
         """Classify one chunk and advance the cross-chunk discourse state."""
         language = _language_value(source_lang)
-        if language not in {"vi", "en", "zh"}:
+        if language not in _SUPPORTED_DISCOURSE_LANGS:
             language = _infer_language(str(text))
         now = self._clock() if now_s is None else float(now_s)
 
@@ -573,15 +721,44 @@ _BRIDGES: Final[dict[str, dict[str, str]]] = {
         "vi": "nên ",
         "en": "so ",
         "zh": "因此",
+        "ja": "なので、",
+        "ko": "그래서 ",
+        "fr": "donc ",
+        "de": "also ",
+        "es": "así que ",
+        "it": "quindi ",
+        "ru": "поэтому ",
     },
-    "salami_additive": {"vi": "", "en": "", "zh": ""},
-    "correlative_but_also": {"vi": "mà còn ", "en": "but also ", "zh": "而且"},
-    "correlative_contrast": {"vi": "nhưng ", "en": "however, ", "zh": "不过，"},
-    "pivot_contrast": {"vi": "nhưng ", "en": "however, ", "zh": "不过，"},
+    "salami_additive": {
+        "vi": "", "en": "", "zh": "", "ja": "", "ko": "", "fr": "", "de": "",
+        "es": "", "it": "", "ru": "",
+    },
+    "correlative_but_also": {
+        "vi": "mà còn ", "en": "but also ", "zh": "而且", "ja": "しかも、",
+        "ko": "게다가 ", "fr": "mais aussi ", "de": "sondern auch ",
+        "es": "sino también ", "it": "ma anche ", "ru": "но и ",
+    },
+    "correlative_contrast": {
+        "vi": "nhưng ", "en": "however, ", "zh": "不过，", "ja": "しかし、",
+        "ko": "하지만 ", "fr": "cependant, ", "de": "jedoch ", "es": "sin embargo, ",
+        "it": "tuttavia, ", "ru": "однако ",
+    },
+    "pivot_contrast": {
+        "vi": "nhưng ", "en": "however, ", "zh": "不过，", "ja": "しかし、",
+        "ko": "하지만 ", "fr": "cependant, ", "de": "jedoch ", "es": "sin embargo, ",
+        "it": "tuttavia, ", "ru": "однако ",
+    },
     "pivot_negation": {
         "vi": "nhưng thực tế ",
         "en": "actually, ",
         "zh": "其实，",
+        "ja": "実は、",
+        "ko": "사실 ",
+        "fr": "en fait, ",
+        "de": "tatsächlich ",
+        "es": "en realidad, ",
+        "it": "in realtà, ",
+        "ru": "на самом деле ",
     },
 }
 _LEADING_CONNECTIVES: Final[dict[str, tuple[str, ...]]] = {
@@ -594,6 +771,13 @@ _LEADING_CONNECTIVES: Final[dict[str, tuple[str, ...]]] = {
         "but also", "in fact", "moreover", "so",
     ),
     "zh": ("而且", "但是", "不过", "同时", "因此", "实际上", "并且", "然而", "所以", "此外"),
+    "ja": ("しかし", "そして", "だから", "なので", "実は", "また", "それに"),
+    "ko": ("그리고", "하지만", "그런데", "그래서", "사실", "게다가", "또한"),
+    "fr": ("et", "mais", "cependant", "donc", "en fait", "par ailleurs", "de plus"),
+    "de": ("und", "aber", "jedoch", "also", "tatsächlich", "außerdem", "darüber hinaus"),
+    "es": ("y", "pero", "sin embargo", "así que", "en realidad", "además", "también"),
+    "it": ("e", "ma", "tuttavia", "quindi", "in realtà", "inoltre", "anche"),
+    "ru": ("и", "но", "однако", "поэтому", "на самом деле", "кроме того", "также"),
 }
 #: Sentence-initial words that may safely be lowercased after a bridge.
 _LOWERCASE_STARTERS: Final[frozenset[str]] = frozenset(
@@ -613,7 +797,7 @@ def _already_bridged(text: str, target_lang: str) -> bool:
     if not lowered:
         return False
     for token in _LEADING_CONNECTIVES.get(target_lang, ()):
-        if target_lang == "zh":
+        if target_lang in _CHAR_BASED_LANGS:
             if lowered.startswith(token):
                 return True
         elif re.match(rf"^{re.escape(token)}(?:\b|，|,)", lowered) is not None:
@@ -660,7 +844,7 @@ def apply_discourse_bridge(
 # --------------------------------------------------------------------------------------
 
 _WORD_TOKEN_RE: Final[re.Pattern[str]] = re.compile(r"\S+")
-_REPLAY_STRIP_CHARS: Final[str] = " \t,;:，；：-—–"
+_REPLAY_STRIP_CHARS: Final[str] = " \t,;:，；：-—–。、"
 
 
 def _normalized_word(token: str) -> str:
@@ -680,10 +864,10 @@ def strip_context_replay_detail(
     if not translated_text or not previous_translated:
         return translated_text, False
     language = _language_value(target_lang)
-    if language not in {"vi", "en", "zh"}:
+    if language not in _SUPPORTED_DISCOURSE_LANGS:
         language = _infer_language(translated_text)
 
-    if language == "zh" or (
+    if language in _CHAR_BASED_LANGS or (
         len(_CJK_RE.findall(translated_text)) * 2 >= max(len(translated_text), 1)
     ):
         translated_stripped = translated_text.lstrip()
@@ -873,15 +1057,17 @@ def condense_spoken_translation(
     if not text:
         return text
     language = _language_value(target_lang)
-    if language not in {"vi", "en", "zh"}:
-        language = _infer_language(text)
     if language == "zh":
         result = text
         for pattern, replacement in _CONDENSATION_CJK_PATTERNS:
             result = pattern.sub(replacement, result)
         return result
+    patterns = _CONDENSATION_PATTERNS.get(language)
+    if not patterns:
+        # World languages without curated condensation entries pass through intact.
+        return text
     result = text
-    for pattern, replacement in _CONDENSATION_PATTERNS.get(language, ()):
+    for pattern, replacement in patterns:
 
         def _replace(match: re.Match[str], repl: str = replacement) -> str:
             original = match.group(0)

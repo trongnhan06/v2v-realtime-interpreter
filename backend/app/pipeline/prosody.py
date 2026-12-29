@@ -165,9 +165,21 @@ def detect_rising_intonation(audio: np.ndarray, sample_rate_hz: int = SAMPLE_RAT
 # --------------------------------------------------------------------------------------
 
 _CJK_RANGES: Final[tuple[tuple[int, int], ...]] = (
+    (0x3040, 0x30FF),
     (0x3400, 0x4DBF),
     (0x4E00, 0x9FFF),
     (0xF900, 0xFAFF),
+)
+_HANGUL_RANGES: Final[tuple[tuple[int, int], ...]] = (
+    (0xAC00, 0xD7AF),
+    (0x1100, 0x11FF),
+    (0x3130, 0x318F),
+)
+_CYRILLIC_RANGES: Final[tuple[tuple[int, int], ...]] = ((0x0400, 0x04FF),)
+#: ``ADR-012``: rising-``F0`` question detection is restricted to non-tonal
+#: languages; tonal/pitch-accent Vietnamese, Chinese and Japanese are excluded.
+_NON_TONAL_F0_LANGS: Final[frozenset[str]] = frozenset(
+    {"en", "fr", "de", "es", "it", "ru", "ko"}
 )
 _TERMINAL_STRONG: Final[frozenset[str]] = frozenset(".!?。！？")
 _QUESTION_MARKS: Final[frozenset[str]] = frozenset("?？")
@@ -277,6 +289,111 @@ _ZH_QUESTION_ENDINGS: Final[tuple[str, ...]] = (
     "对吧",
     "没有",
 )
+#: ``ADR-012``: world-language question openers (prefix matched).
+_WORLD_QUESTION_OPENERS: Final[dict[str, tuple[str, ...]]] = {
+    "ja": (
+        "ですか", "ますか", "でしょうか", "なぜ", "どうして", "いつ", "どこ",
+        "だれ", "誰", "なに", "何", "どう", "どの", "いくつ",
+    ),
+    "ko": (
+        "입니까", "습니까", "까요", "나요", "왜", "어디", "언제", "누구",
+        "무엇", "뭐", "어떻게", "몇", "인가요",
+    ),
+    "fr": (
+        "est-ce que", "est-ce qu'", "qu'est-ce que", "qu'est-ce qu'", "pourquoi",
+        "comment", "quand", "où", "qui", "quoi", "combien", "quel", "quelle",
+        "est-il", "est-elle",
+    ),
+    "de": (
+        "warum", "wieso", "weshalb", "wie ", "wann ", "wo ", "wohin ", "wer ",
+        "was ", "welche", "welcher", "welches", "ist ", "sind ", "war ", "waren ",
+        "kann ", "können ", "haben ", "hat ", "wird ", "werden ", "gibt es",
+    ),
+    "es": (
+        "¿", "qué ", "cómo ", "cuándo ", "dónde ", "quién ", "quiénes ", "por qué ",
+        "cuánto ", "cuál ", "es ", "son ", "está ", "puede ", "puedo ", "tiene ",
+        "hay ",
+    ),
+    "it": (
+        "che cosa", "cosa ", "come ", "quando ", "dove ", "chi ", "perché ",
+        "quanto ", "quale ", "qual è", "è ", "sono ", "può ", "posso ", "ha ",
+        "c'è ",
+    ),
+    "ru": (
+        "почему", "зачем", "как ", "когда ", "где ", "куда ", "кто ", "что ",
+        "сколько ", "какой", "какая", "какие", "разве ", "неужели ", "можно ",
+        "ли ",
+    ),
+}
+#: ``ADR-012``: world-language question endings (suffix matched).
+_WORLD_QUESTION_ENDINGS: Final[dict[str, tuple[str, ...]]] = {
+    "ja": ("か", "かな", "かしら", "でしょうか"),
+    "ko": ("까요", "니까", "나요", "가요", "아요", "어요", "죠"),
+    "fr": ("n'est-ce pas", "hein"),
+    "de": ("oder", "nicht wahr", "richtig", "stimmt"),
+    "es": ("¿verdad", "verdad", "cierto"),
+    "it": ("vero", "giusto"),
+    "ru": ("не так ли", "верно", "правда", "да"),
+}
+#: ``ADR-012``: extra dangling connector words per world language.
+_WORLD_DANGLING_WORDS: Final[dict[str, frozenset[str]]] = {
+    "ko": frozenset(
+        {
+            "은", "는", "이", "가", "을", "를", "에", "에서", "으로", "로", "와",
+            "과", "하고", "그리고", "하지만", "그런데", "그래서", "때문에",
+        }
+    ),
+    "fr": frozenset(
+        {
+            "le", "la", "les", "de", "du", "des", "à", "au", "aux", "et", "ou",
+            "mais", "que", "qui", "pour", "avec", "dans", "sur", "parce", "si",
+            "comme", "sans", "chez", "vers",
+        }
+    ),
+    "de": frozenset(
+        {
+            "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen",
+            "und", "oder", "aber", "dass", "weil", "wenn", "mit", "für", "von",
+            "zu", "auf", "in", "an", "bei", "nach", "über", "unter", "vor", "als",
+            "wie",
+        }
+    ),
+    "es": frozenset(
+        {
+            "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del",
+            "a", "al", "y", "o", "pero", "que", "porque", "si", "con", "para",
+            "por", "en", "sobre", "entre",
+        }
+    ),
+    "it": frozenset(
+        {
+            "il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "di", "del",
+            "della", "a", "al", "e", "o", "ma", "che", "perché", "se", "con",
+            "per", "in", "su", "tra", "fra",
+        }
+    ),
+    "ru": frozenset(
+        {
+            "и", "или", "но", "что", "чтобы", "если", "потому", "как", "с", "со",
+            "для", "в", "во", "на", "по", "о", "об", "при", "из", "от", "до",
+            "за", "под", "над", "к", "ко", "чем",
+        }
+    ),
+}
+_WORLD_DANGLING_SUFFIXES: Final[dict[str, tuple[str, ...]]] = {
+    "fr": ("parce que", "est-ce que"),
+    "de": ("weil es", "dass es"),
+    "es": ("porque", "para que"),
+    "it": ("perché", "in modo che"),
+    "ru": ("потому что", "так как"),
+    "ko": ("때문에", "그래서"),
+}
+_DANGLING_JA: Final[frozenset[str]] = frozenset(
+    {
+        "の", "を", "に", "が", "は", "で", "と", "も", "へ", "や", "から", "まで",
+        "けど", "ので", "のに", "て", "ば", "たら",
+    }
+)
 #: Trailing connectors/prepositions/particles that prove a fragment is unfinished.
 _DANGLING_WORDS: Final[frozenset[str]] = frozenset(
     {
@@ -370,14 +487,22 @@ def _language_value(language: LanguageCode | str) -> str:
 
 
 def _infer_language(text: str) -> str:
-    """Best-effort VI/EN/ZH detection for the MT-side punctuation repair."""
+    """Best-effort language detection for the MT-side punctuation repair."""
+    if any(0x3040 <= ord(char) <= 0x30FF for char in text):
+        return "ja"
+    if any(any(start <= ord(char) <= end for start, end in _HANGUL_RANGES) for char in text):
+        return "ko"
     if _cjk_char_count(text) * 2 >= max(len(text), 1):
         return "zh"
+    if any(any(start <= ord(char) <= end for start, end in _CYRILLIC_RANGES) for char in text):
+        return "ru"
     lowered = text.casefold()
     if any(char in _VI_DIACRITICS for char in lowered):
         return "vi"
     if any(word in lowered for word in _VI_HINT_WORDS):
         return "vi"
+    if "¿" in text or any(char in lowered for char in "ñáéíóú"):
+        return "es"
     return "en"
 
 
@@ -395,7 +520,9 @@ def _cjk_char_count(text: str) -> int:
 
 
 def _is_cjk_language(language: str, text: str) -> bool:
-    return language == "zh" or _cjk_char_count(text) * 2 >= max(len(text), 1)
+    if language in {"zh", "ja"}:
+        return True
+    return _cjk_char_count(text) * 2 >= max(len(text), 1)
 
 
 def _strip_trailing_noise(text: str) -> str:
@@ -447,6 +574,11 @@ def _has_question_opener(text: str, language: str) -> bool:
     lowered = text.casefold()
     if any(lowered.startswith(prefix) for prefix in _STATEMENT_FORM_PREFIXES):
         return False
+    if language in _WORLD_QUESTION_OPENERS and language not in {"en", "vi", "zh"}:
+        return any(
+            lowered.startswith(opener)
+            for opener in _WORLD_QUESTION_OPENERS[language]
+        )
     if language == "zh":
         return any(lowered.startswith(opener) for opener in _ZH_QUESTION_OPENERS)
     if language == "vi":
@@ -468,7 +600,9 @@ def _has_question_ending(text: str, language: str) -> bool:
     lowered = _strip_trailing_noise(text).casefold()
     if not lowered:
         return False
-    if language == "zh":
+    if language in _WORLD_QUESTION_ENDINGS and language not in {"en", "vi", "zh"}:
+        candidates = _WORLD_QUESTION_ENDINGS[language]
+    elif language == "zh":
         candidates = _ZH_QUESTION_ENDINGS
     elif language == "vi":
         candidates = _VI_QUESTION_ENDINGS
@@ -479,9 +613,18 @@ def _has_question_ending(text: str, language: str) -> bool:
 
 def _ends_with_dangling_connector(text: str, language: str) -> bool:
     lowered = _strip_trailing_noise(text).casefold()
+    if language == "ja":
+        return any(lowered.endswith(token) for token in _DANGLING_JA)
     if language == "zh" or _is_cjk_language(language, text):
         return any(lowered.endswith(token) for token in _DANGLING_CJK)
     if any(lowered.endswith(suffix) for suffix in _DANGLING_SUFFIXES):
+        return True
+    if any(
+        lowered.endswith(suffix)
+        for suffix in _WORLD_DANGLING_SUFFIXES.get(language, ())
+    ):
+        return True
+    if _last_word(text) in _WORLD_DANGLING_WORDS.get(language, frozenset()):
         return True
     return _last_word(text) in _DANGLING_WORDS
 
@@ -532,15 +675,15 @@ def analyze_fragment(
     opener_hit = _has_question_opener(stripped, language) and not continuation_predicate
     ending_hit = _has_question_ending(stripped, language)
 
-    # ``ADR-008`` Attempt 3: a raw terminal pitch rise is only trustworthy for
-    # non-tonal English. Vietnamese/Chinese tones (``Sáu``, ``Á``, ...) raise F0
-    # inside perfectly declarative statements, so those languages may only become
-    # questions through ``?``, an opener or a final particle.
-    # ``ADR-011``: an embedded indirect WH-clause and a continuation predicate
-    # (``is still a mystery``) are statements, never questions.
+    # ``ADR-008``/``ADR-012``: a raw terminal pitch rise is only trustworthy
+    # for non-tonal languages. Vietnamese/Chinese/Japanese tones (lexical in
+    # VI/ZH, pitch-accent in JA) raise F0 inside declarative statements, so
+    # those languages may only become questions through ``?``, an opener or a
+    # final particle. ``ADR-011``: embedded indirect WH-clauses and continuation
+    # predicates (``is still a mystery``) are statements, never questions.
     rising_question = (
         bool(rising_intonation)
-        and language == "en"
+        and language in _NON_TONAL_F0_LANGS
         and not ends_strong
         and not continuation_predicate
         and str(commit_reason).strip().lower() != "max_duration"
@@ -608,7 +751,7 @@ def ensure_question_punctuation(
     if stripped[-1] in _QUESTION_MARKS:
         return stripped
     target = _language_value(target_lang)
-    mark = "？" if target == "zh" else "?"
+    mark = "？" if target in {"zh", "ja"} else "?"
     if stripped[-1] in ".。":
         return stripped[:-1].rstrip() + mark
     if stripped[-1] in "!！":
@@ -706,6 +849,8 @@ def prepare_tts_prosody_text(
         return text
     if core[-1] in _CONTINUATION_SAFE_PUNCTUATION:
         return core
+    if language == "ja":
+        return core + "、"
     return core + ("，" if language == "zh" else ",")
 
 
@@ -995,19 +1140,253 @@ class SemanticFragmentCoalescer:
         self._held_fragments = 0
 
 
-def _join_fragments(left: str, right: str, language: str) -> str:
+# --------------------------------------------------------------------------------------
+# Pillar 2B: boundary seam stitcher, leading seam dedup & multi-sentence splitter
+# --------------------------------------------------------------------------------------
+
+_WORD_SPAN_RE: Final[re.Pattern[str]] = re.compile(r"\S+")
+_SEAM_TRUNCATION_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?P<partial>[^\W\d_]{1,4})(?:\.{2,}|-)\s*$", re.UNICODE
+)
+_SEAM_STRIP_CHARS: Final[str] = ".,;:!?。，、；：！？\"'”’»)]}"
+
+
+def _normalize_seam_token(token: str) -> str:
+    """Case-folded alphanumeric token used for boundary word matching."""
+    return re.sub(r"[^\w]+", "", token.casefold())
+
+
+def _is_char_based_seam(language: str, text: str) -> bool:
+    return language in {"zh", "ja"} or _is_cjk_language(language, text)
+
+
+def _join_seam_text(left_text: str, right_text: str, language: str) -> str:
+    if not left_text:
+        return right_text
+    if not right_text:
+        return left_text
+    if _is_char_based_seam(language, left_text):
+        return left_text + right_text
+    return f"{left_text} {right_text}"
+
+
+def stitch_boundary_seam(left: str, right: str, language: str) -> str:
+    """Repair a cut-word/duplicated seam between two ASR fragments (``ADR-012``).
+
+    * ``"for most r.."`` + ``"requests."`` -> ``"for most requests."`` (drops a
+      ``1..4`` char partial token that is a prefix of the next first word).
+    * ``"...failed because"`` + ``"Because the cluster..."`` -> the duplicated
+      1-2 word seam (or 1-3 char seam in ``zh``/``ja``) is not spoken twice.
+    """
     left_text = " ".join(str(left).split())
     right_text = " ".join(str(right).split())
     if not left_text:
         return right_text
     if not right_text:
         return left_text
-    if (
-        language == "zh"
-        or (_is_cjk_char(left_text[-1]) and _is_cjk_char(right_text[0]))
-    ):
+    char_based = _is_char_based_seam(language, left_text)
+    if char_based:
+        for size in range(min(3, len(left_text), len(right_text)), 0, -1):
+            overlap = right_text[:size]
+            if not any(char.isalnum() for char in overlap):
+                continue
+            if left_text.endswith(overlap):
+                return left_text + right_text[size:].lstrip()
         return left_text + right_text
+
+    truncated = _SEAM_TRUNCATION_RE.search(left_text)
+    if truncated is not None:
+        partial = truncated.group("partial").casefold()
+        first_token = _normalize_seam_token(right_text.split()[0])
+        if partial and first_token.startswith(partial) and len(partial) < len(first_token):
+            repaired_left = left_text[: truncated.start()].rstrip()
+            return f"{repaired_left} {right_text}" if repaired_left else right_text
+
+    left_words = left_text.split()
+    right_matches = list(_WORD_SPAN_RE.finditer(right_text))
+    right_tokens = [_normalize_seam_token(m.group(0)) for m in right_matches]
+    for size in (2, 1):
+        if len(left_words) < size or len(right_tokens) < size:
+            continue
+        left_tail = [_normalize_seam_token(word) for word in left_words[-size:]]
+        right_head = right_tokens[:size]
+        if not all(right_head) or left_tail != right_head:
+            continue
+        if len(right_matches) <= size:
+            return left_text
+        tail_start = right_matches[size].start()
+        remainder = right_text[tail_start:].lstrip()
+        if not any(char.isalnum() for char in remainder):
+            return left_text
+        return f"{left_text} {remainder}"
     return f"{left_text} {right_text}"
+
+
+def _capitalize_leading_word(text: str) -> str:
+    if text and text[0].isalpha() and text[0].islower():
+        return text[0].upper() + text[1:]
+    return text
+
+
+def deduplicate_leading_seam(
+    previous_source: str | None,
+    current_source: str,
+    language: str,
+) -> str:
+    """Strip a duplicated seam prefix carried over from a ``max_duration`` cut.
+
+    When the ``96 ms`` acoustic overlap or a hesitant repeat makes the next
+    ``FinalAsr`` begin with the last 1-2 words (or 2-4 CJK/Kana characters) of
+    the previous turn, the duplicate is removed (capitalizing the new first word
+    when needed). Empty/too-short remainders return ``current_source`` unchanged.
+    """
+    current_text = " ".join(str(current_source).split())
+    if not previous_source or not current_text:
+        return current_source
+    previous_text = " ".join(str(previous_source).split())
+    if not previous_text:
+        return current_source
+    normalized_lang = _language_value(language)
+    if _is_char_based_seam(normalized_lang, current_text):
+        max_size = min(4, len(previous_text), len(current_text))
+        for size in range(max_size, 1, -1):
+            if previous_text.endswith(current_text[:size]):
+                remainder = current_text[size:].lstrip(" \t,;:，；：、")
+                if any(char.isalnum() for char in remainder):
+                    return remainder
+        return current_source
+    previous_words = [
+        _normalize_seam_token(word)
+        for word in previous_text.split()
+        if _normalize_seam_token(word)
+    ]
+    current_matches = list(_WORD_SPAN_RE.finditer(current_text))
+    current_tokens = [_normalize_seam_token(match.group(0)) for match in current_matches]
+    for size in (2, 1):
+        if len(previous_words) < size or len(current_tokens) < size:
+            continue
+        if not all(current_tokens[:size]):
+            continue
+        if previous_words[-size:] != current_tokens[:size]:
+            continue
+        if len(current_matches) <= size:
+            return current_source
+        cut = current_matches[size].start()
+        remainder = current_text[cut:].lstrip(" \t,;:，；：、")
+        if not any(char.isalnum() for char in remainder):
+            return current_source
+        return _capitalize_leading_word(remainder)
+    return current_source
+
+
+_SENTENCE_PUNCT: Final[frozenset[str]] = frozenset(".!?。！？")
+_SENTENCE_CLOSERS: Final[frozenset[str]] = frozenset("\"'”’」』）)]}")
+_SENTENCE_ABBREVIATIONS: Final[frozenset[str]] = frozenset(
+    {
+        "mr", "mrs", "ms", "dr", "prof", "jr", "sr", "vs", "etc", "e.g",
+        "i.e", "u.s", "u.k", "no", "st", "fig",
+    }
+)
+
+
+def _preceding_dot_token(text: str, dot_index: int) -> str:
+    start = dot_index
+    while start > 0 and (text[start - 1].isalpha() or text[start - 1] == "."):
+        start -= 1
+    return text[start:dot_index].casefold()
+
+
+def _is_orphan_sentence(text: str, language: str) -> bool:
+    if language in {"zh", "ja"} or _cjk_char_count(text) * 2 >= max(len(text), 1):
+        return _cjk_char_count(text) < 3
+    words = [word for word in text.split() if any(char.isalnum() for char in word)]
+    return len(words) < 2
+
+
+def split_complete_sentences(text: str, language: LanguageCode | str) -> list[str]:
+    """Split multi-sentence text on strong terminals with abbreviation protection.
+
+    Protects abbreviations (``Mr.``, ``Dr.``, ``e.g.``, ``U.S.``), numbers /
+    versions / percentages (``3.5``, ``v1.6``, ``99.9%``), ellipses (``...``)
+    and very short trailing orphans (``< 2`` words / ``< 3`` CJK chars), which
+    stay attached to the previous sentence.
+    """
+    raw = " ".join(str(text).split())
+    if not raw:
+        return []
+    lang = _language_value(language)
+    cjk = lang in {"zh", "ja"} or _cjk_char_count(raw) * 2 >= max(len(raw), 1)
+    pieces: list[str] = []
+    start = 0
+    index = 0
+    length = len(raw)
+    while index < length:
+        char = raw[index]
+        if char not in _SENTENCE_PUNCT:
+            index += 1
+            continue
+        run_end = index
+        while run_end < length and raw[run_end] in _SENTENCE_PUNCT:
+            run_end += 1
+        run = raw[index:run_end]
+        if char == ".":
+            if len(run) >= 2:
+                index = run_end
+                continue
+            previous = raw[index - 1] if index > 0 else ""
+            following = raw[run_end] if run_end < length else ""
+            if previous.isdigit() and (following.isdigit() or following == "%"):
+                index = run_end
+                continue
+            if following and not following.isspace() and following not in _SENTENCE_CLOSERS:
+                index = run_end
+                continue
+            if _preceding_dot_token(raw, index) in _SENTENCE_ABBREVIATIONS:
+                index = run_end
+                continue
+        close_end = run_end
+        while close_end < length and raw[close_end] in _SENTENCE_CLOSERS:
+            close_end += 1
+        next_pos = close_end
+        while next_pos < length and raw[next_pos].isspace():
+            next_pos += 1
+        if next_pos >= length:
+            index = run_end
+            continue
+        between = raw[close_end:next_pos]
+        if not between:
+            if not cjk:
+                index = run_end
+                continue
+            if not _is_cjk_char(raw[next_pos]):
+                index = run_end
+                continue
+        piece = raw[start:close_end].strip()
+        if piece:
+            pieces.append(piece)
+        start = next_pos
+        index = next_pos
+    tail = raw[start:].strip()
+    if tail:
+        pieces.append(tail)
+    if not pieces:
+        return [raw]
+    merged: list[str] = []
+    separator = "" if cjk else " "
+    for piece in pieces:
+        if merged and _is_orphan_sentence(piece, lang):
+            merged[-1] = f"{merged[-1]}{separator}{piece}"
+        else:
+            merged.append(piece)
+    return merged
+
+
+def _join_fragments(left: str, right: str, language: str) -> str:
+    return stitch_boundary_seam(
+        " ".join(str(left).split()),
+        " ".join(str(right).split()),
+        language,
+    )
 
 
 def _apply_punctuation(event: AsrTranscriptEvent, analysis: FragmentAnalysis) -> AsrTranscriptEvent:
@@ -1064,8 +1443,11 @@ __all__ = [
     "append_prosodic_pause",
     "apply_continuation_prosody",
     "compute_boundary_pause_ms",
+    "deduplicate_leading_seam",
     "detect_rising_intonation",
     "ensure_question_punctuation",
     "normalize_question_punctuation",
     "prepare_tts_prosody_text",
+    "split_complete_sentences",
+    "stitch_boundary_seam",
 ]

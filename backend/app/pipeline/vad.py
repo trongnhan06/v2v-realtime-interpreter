@@ -79,6 +79,12 @@ class VadModeProfile:
     partial_interval_frames: int = 15
     soft_commit_min_frames: int | None = None
     soft_commit_silence_frames: int | None = None
+    #: ``ADR-012`` Pillar 2: wait up to this many frames past ``max_speech_frames``
+    #: for an inter-word acoustic valley instead of slicing mid-syllable.
+    valley_search_frames: int = 6
+    #: ``ADR-012`` Pillar 2: ``96 ms`` (3 frames) acoustic seam carry-over into
+    #: the next utterance after a forced ``max_duration`` cut.
+    max_duration_overlap_frames: int = 3
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.neg_threshold <= self.speech_threshold <= 1.0:
@@ -113,6 +119,10 @@ class VadModeProfile:
                 raise ValueError("soft_commit_silence_frames must be <= min_silence_frames")
             if self.soft_commit_min_frames > self.max_speech_frames:
                 raise ValueError("soft_commit_min_frames must be <= max_speech_frames")
+        for name in ("valley_search_frames", "max_duration_overlap_frames"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(f"{name} must be a non-negative integer, got {value!r}")
 
 
 VAD_PROFILES: Final[dict[SpeedMode, VadModeProfile]] = {
@@ -517,14 +527,65 @@ class DualModeVadEndpointing:
             return None, final
 
         if frame_count >= profile.max_speech_frames:
+            grace_limit = profile.max_speech_frames + profile.valley_search_frames
+            # Check whether the current frame is already an inter-word acoustic dip
+            window_start = max(0, frame_count - max(profile.valley_search_frames, 1))
+            window_frames = utterance.frames[window_start:frame_count]
+            window_rms = [
+                float(np.sqrt(np.mean(frame.astype(np.float64) ** 2)))
+                for frame in window_frames
+            ]
+            median_rms = float(np.median(window_rms)) if window_rms else 0.0
+            curr_rms = window_rms[-1] if window_rms else 0.0
+            at_valley = (
+                profile.valley_search_frames == 0
+                or probability < profile.speech_threshold
+                or (median_rms > 1e-6 and curr_rms <= 0.40 * median_rms)
+            )
+            if not at_valley and frame_count < grace_limit:
+                # Hold briefly (up to 192 ms) waiting for an inter-word dip
+                # instead of slicing mid-syllable.
+                return None, None
+
+            # Pick the lowest-score valley frame in [search_lo .. frame_count]
+            search_lo = max(
+                profile.min_speech_frames,
+                profile.max_speech_frames - profile.valley_search_frames,
+            )
+            best_cut = frame_count
+            if search_lo < frame_count:
+                cand_frames = utterance.frames[search_lo:frame_count]
+                cand_probs = utterance.probs[search_lo:frame_count]
+                cand_rms = [
+                    float(np.sqrt(np.mean(frame.astype(np.float64) ** 2)))
+                    for frame in cand_frames
+                ]
+                max_rms = max(cand_rms) if cand_rms else 1.0
+                best_score = math.inf
+                for offset, (p_val, r_val) in enumerate(
+                    zip(cand_probs, cand_rms, strict=True)
+                ):
+                    norm_r = (r_val / max_rms) if max_rms > 1e-9 else 0.0
+                    score = 0.60 * p_val + 0.40 * norm_r
+                    if score < best_score:
+                        best_score = score
+                        best_cut = search_lo + offset + 1
+
+            # Preserve seam continuity: carry trailing frames + up to
+            # ``max_duration_overlap_frames`` into ``_pre_speech`` so the boundary
+            # word is decoded cleanly in the next segment.
+            overlap_start = max(0, best_cut - profile.max_duration_overlap_frames)
+            carry_frames = list(utterance.frames[overlap_start:])
             final = self._build_segment(
                 is_final=True,
                 commit_reason="max_duration",
-                frame_count=profile.max_speech_frames,
+                frame_count=best_cut,
                 probs=utterance.probs,
             )
             self._finals_emitted += 1
             self._reset_utterance()
+            if carry_frames:
+                self._pre_speech.extend(carry_frames[-profile.pre_speech_frames :])
             return None, final
 
         if self._state != "speaking":

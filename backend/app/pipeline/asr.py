@@ -105,11 +105,33 @@ _HARD_PHANTOM_PHRASES: Final[tuple[str, ...]] = (
     "cảm ơn các bạn đã theo dõi",
     "hãy đăng ký kênh",
     "đăng ký kênh để không bỏ lỡ",
+    # Vietnamese YouTube phantoms observed on continuous speech (ADR-012)
+    "hãy subscribe cho kênh",
+    "subscribe cho kênh",
+    "ghien mi go",
+    "ghiền mì gõ",
+    "đừng quên đăng ký",
+    "cảm ơn các bạn đã xem video",
     "谢谢观看",
     "感谢观看",
     "请订阅",
     "字幕由",
     "mbc 뉴스",
+    # World-language Whisper outro phantoms (ja/ko/fr/de/es/it/ru)
+    "ご視聴ありがとうございました",
+    "チャンネル登録",
+    "시청해주셔서 감사합니다",
+    "구독과 좋아요",
+    "merci d'avoir regardé",
+    "abonnez-vous",
+    "vielen dank fürs zuschauen",
+    "abonniert meinen kanal",
+    "gracias por ver",
+    "suscríbete al canal",
+    "grazie per la visione",
+    "iscriviti al canale",
+    "спасибо за просмотр",
+    "подписывайтесь на канал",
 )
 _SOFT_PHANTOM_PHRASES: Final[tuple[str, ...]] = (
     "thank you",
@@ -422,6 +444,7 @@ class AsrTranscriptEvent:
     max_no_speech_prob: float
     commit_reason: str = "silence"
     rising_intonation: bool = False
+    utterance_suffix: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -645,13 +668,13 @@ class LocalAgreementTracker:
 
     @staticmethod
     def _tokenize(text: str, language: str) -> list[str]:
-        if language == "zh":
+        if language in {"zh", "ja"}:
             return list(text)
         return text.split()
 
     @staticmethod
     def _join(tokens: Sequence[str], language: str) -> str:
-        separator = "" if language == "zh" else " "
+        separator = "" if language in {"zh", "ja"} else " "
         return separator.join(tokens)
 
 

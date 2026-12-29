@@ -175,7 +175,7 @@ def test_context_clear_and_validation() -> None:
     assert len(context) == 0
     assert context.format_context_block() is None
     with pytest.raises(ValueError, match="Unsupported language"):
-        context.add_turn("hello", "xin chào", source_lang="fr", target_lang="vi")
+        context.add_turn("hello", "xin chào", source_lang="xx", target_lang="vi")
 
 
 def test_context_and_glossary_are_thread_safe() -> None:

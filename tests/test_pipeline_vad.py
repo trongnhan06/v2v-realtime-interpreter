@@ -386,8 +386,18 @@ def test_max_duration_hard_cut_per_mode() -> None:
         SpeedMode.BALANCED: (150, 4_800.0),
     }
     for mode, (frame_limit, duration_ms) in expectations.items():
+        # Legacy hard-cut profile: valley_search_frames=0 and overlap=0 match
+        # the pre-ADR-012 byte-for-byte behavior on a flat synthetic tone.
+        legacy_profile = replace(
+            VAD_PROFILES[mode],
+            valley_search_frames=0,
+            max_duration_overlap_frames=0,
+        )
+        profiles = {**VAD_PROFILES, mode: legacy_profile}
         probabilities = [0.9] * frame_limit
-        engine = DualModeVadEndpointing(mode=mode, scorer=ScriptedScorer(probabilities))
+        engine = DualModeVadEndpointing(
+            mode=mode, scorer=ScriptedScorer(probabilities), profiles=profiles
+        )
         finals = _feed(engine, probabilities)
         commit_index = next(i for i, segment in enumerate(finals) if segment)
         segment = cast(VadSpeechSegment, finals[commit_index])

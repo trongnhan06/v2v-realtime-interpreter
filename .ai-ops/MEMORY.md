@@ -252,3 +252,13 @@
   - Korean Mimic3 VITS: `models/tts/vits-mimic3-ko_KO-kss_low/ko_KO-kss_low.onnx` (verified `sherpa_onnx.OfflineTts`, 1 speaker, 22050 Hz, `espeak-ng-data`)
   - Japanese / Multi-Lang Kokoro (existing): `models/tts/kokoro-multi-lang-v1_0/model.onnx` (54 speakers: `af_heart=3`, `am_michael=16`, `ef_dora=28`, `em_alex=29`, `ff_siwis=30`, `if_sara=35`, `im_nicola=36`, `jf_alpha=37`, `jm_kumo=41`, `zf_xiaobei=45`, `zm_yunxi=50` — note `am_michael` is `16` and `zf_xiaobei` is `45`!).
 - **P13-T01 Speed Baseline (Charger-Free `gpu_battery`):** Processing TTFA `422.51 / 963.70 ms` (`-10.9%` p50 vs `v1.6`), Perceived Lag `459.77 / 1358.94 ms` (`-14.0%` p50), Peak VRAM `2017.94 MB`, `12/12` STRICT gates PASS, `1069` pytest + `201` xUnit PASS.
+
+---
+
+## 20. Phase 13 `P13-T02` Verified 10-Language & Smart Segmentation Baseline (`ADR-012`)
+
+- **Sentence Segmentation (`vad.py`, `prosody.py`, `asr.py`, `pipeline_orchestrator.py`):**
+  - Energy-valley inter-word cut (`valley_search_frames=6`, `max_duration_overlap_frames=3` = `96 ms` seam carry-over), `stitch_boundary_seam()`, `deduplicate_leading_seam()`, abbreviation-safe `split_complete_sentences()` (`utt-<id>-<n>`), tonal/pitch-accent $F_0$ exclusion (`vi`/`zh`/`ja`), and 10-language Layer-4 phantom shield.
+- **10-Language Lazy CPU TTS (`26` catalog voices, `0.00 MB` GPU VRAM delta):**
+  - Core `vi`/`en`/`zh` preloaded at startup (`CORE_TTS_LANGS`); `fr/de/es/it/ru` Piper (`67–96 ms`, RTF `0.042–0.052`), `ko` Mimic3 VITS (`122 ms`, RTF `0.056`), and `ja` Kokoro (`712 ms`, RTF `0.371`, `lang="ja"`, `lexicon=""`) lazy-load under per-language lock on first use.
+- **Verified Live RTX 3050 Battery Benchmark:** Processing TTFA **`443.91 / 871.24 ms`**, Perceived Lag **`459.81 / 1058.91 ms`**, Peak VRAM **`2028.5 MB`**, `36/36` utterances, `12/12` STRICT gates PASS, `1087` pytest PASS.

@@ -34,12 +34,17 @@ DEFAULT_MAX_GLOSSARY_ENTRIES: Final[int] = 12
 DEFAULT_MAX_GLOSSARY_CHARS: Final[int] = 420
 MAX_GLOSSARY_NOTE_CHARS: Final[int] = 40
 
-_SUPPORTED_LANGS: Final[frozenset[str]] = frozenset({"vi", "en", "zh"})
-_TERMINAL_LANGS: Final[frozenset[str]] = frozenset({"vi", "en", "zh", "auto"})
-_PUNCTUATION_CHARS: Final[frozenset[str]] = frozenset(".,!?;:，。！？；：")
+_WORLD_LANGS: Final[tuple[str, ...]] = (
+    "vi", "en", "zh", "ja", "ko", "fr", "de", "es", "it", "ru",
+)
+_SUPPORTED_LANGS: Final[frozenset[str]] = frozenset(_WORLD_LANGS)
+_TERMINAL_LANGS: Final[frozenset[str]] = frozenset((*_WORLD_LANGS, "auto"))
+_CJK_TARGET_LANGS: Final[frozenset[str]] = frozenset({"zh", "ja"})
+_PUNCTUATION_CHARS: Final[frozenset[str]] = frozenset(".,!?;:，。！？；：、")
 _WORD_RE: Final[re.Pattern[str]] = re.compile(r"\S+")
 _TRUNCATION_SUFFIX: Final[str] = "..."
 _CJK_RANGES: Final[tuple[tuple[int, int], ...]] = (
+    (0x3040, 0x30FF),
     (0x3400, 0x4DBF),
     (0x4E00, 0x9FFF),
     (0xF900, 0xFAFF),
@@ -98,7 +103,28 @@ _BARE_QUESTION_TAILS_LATIN: Final[frozenset[str]] = frozenset(
 _BARE_QUESTION_TAILS_CJK: Final[frozenset[str]] = frozenset(
     {"吗", "呢", "吧", "嘛", "对吧", "是不是", "对不对", "好不好", "行不行"}
 )
+_BARE_QUESTION_TAILS_JA: Final[frozenset[str]] = frozenset(
+    {"か", "ですか", "ますか", "かな", "かしら", "でしょうか"}
+)
+_BARE_QUESTION_TAILS_BY_LANG: Final[dict[str, frozenset[str]]] = {
+    "ja": _BARE_QUESTION_TAILS_JA,
+    "ko": frozenset({"까요", "니까", "나요", "가요", "아요", "어요", "죠"}),
+    "fr": frozenset({"n'est-ce pas", "hein"}),
+    "de": frozenset({"oder", "nicht wahr"}),
+    "es": frozenset({"¿verdad", "verdad", "cierto"}),
+    "it": frozenset({"vero", "giusto"}),
+}
 _TAIL_STRIP_CHARS: Final[str] = " \t\r\n.,;:!?。，；：！？…\"'”’»)]}"
+
+
+def _bare_question_tails(language: str) -> frozenset[str]:
+    if language == "zh":
+        return _BARE_QUESTION_TAILS_CJK
+    if language == "ja":
+        return _BARE_QUESTION_TAILS_JA
+    return _BARE_QUESTION_TAILS_LATIN | _BARE_QUESTION_TAILS_BY_LANG.get(
+        language, frozenset()
+    )
 
 
 def _normalize_text(text: str) -> str:
@@ -140,8 +166,8 @@ def _has_speakable_text(text: str) -> bool:
 
 
 def _unit_count(text: str, language: str) -> int:
-    """Speakable units: CJK characters for ``zh``, whitespace words otherwise."""
-    if language == "zh":
+    """Speakable units: CJK/Kana characters for ``zh``/``ja``, words otherwise."""
+    if language in _CJK_TARGET_LANGS:
         return sum(1 for char in text if _is_cjk_char(char))
     return len(text.split())
 
@@ -151,8 +177,7 @@ def _is_bare_question_tail(text: str, language: str) -> bool:
     normalized = text.strip().strip(_TAIL_STRIP_CHARS).casefold()
     if not normalized:
         return False
-    tails = _BARE_QUESTION_TAILS_CJK if language == "zh" else _BARE_QUESTION_TAILS_LATIN
-    return normalized in tails
+    return normalized in _bare_question_tails(language)
 
 
 def _question_tail_start(text: str, language: str) -> int | None:
@@ -161,12 +186,12 @@ def _question_tail_start(text: str, language: str) -> int | None:
     lowered = stripped.casefold()
     if not lowered:
         return None
-    tails = _BARE_QUESTION_TAILS_CJK if language == "zh" else _BARE_QUESTION_TAILS_LATIN
+    tails = _bare_question_tails(language)
     for tail in sorted(tails, key=len, reverse=True):
         if not lowered.endswith(tail):
             continue
         start = len(stripped) - len(tail)
-        if start == 0 or language == "zh":
+        if start == 0 or language in _CJK_TARGET_LANGS:
             return start
         previous = stripped[start - 1]
         if not previous.isalnum() and previous not in "'’-":
@@ -504,7 +529,7 @@ class StreamingClauseChunker:
         if not _is_bare_question_tail(tail.text, self._target_lang):
             return chunks
         previous = chunks[-2]
-        separator = "" if self._target_lang == "zh" else " "
+        separator = "" if self._target_lang in _CJK_TARGET_LANGS else " "
         merged = ClauseChunk(
             index=previous.index,
             text=f"{previous.text}{separator}{tail.text}",
@@ -516,7 +541,7 @@ class StreamingClauseChunker:
 
     def _drop_dangling_function_word(self, cut: int) -> int:
         """Back Clause 0's cut up so it never ends on a bare function word."""
-        if self._clause_index != 0 or self._target_lang == "zh":
+        if self._clause_index != 0 or self._target_lang in _CJK_TARGET_LANGS:
             return cut
         if not self._buffer[cut:].strip():
             return cut
@@ -573,7 +598,7 @@ class StreamingClauseChunker:
     def _find_split(self) -> tuple[int, ClauseReason] | None:
         if not self._buffer.strip():
             return None
-        if self._target_lang == "zh":
+        if self._target_lang in _CJK_TARGET_LANGS:
             return self._find_cjk_split()
         return self._find_latin_split()
 

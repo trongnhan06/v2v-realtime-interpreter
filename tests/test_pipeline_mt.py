@@ -315,7 +315,7 @@ def test_build_messages_rejects_invalid_input() -> None:
     with pytest.raises(ValueError, match="Unsupported target language"):
         build_mt_messages("Hello", "auto")
     with pytest.raises(ValueError, match="Unsupported target language"):
-        build_mt_messages("Hello", "fr")
+        build_mt_messages("Hello", "xx")
 
 
 

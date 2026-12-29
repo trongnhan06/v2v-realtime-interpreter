@@ -83,6 +83,8 @@ from app.pipeline.prosody import (
     DEFAULT_MAX_MERGED_CHARS,
     SemanticFragmentCoalescer,
     compute_boundary_pause_ms,
+    deduplicate_leading_seam,
+    split_complete_sentences,
 )
 from app.pipeline.tts import CpuTtsRouter
 from app.pipeline.vad import DualModeVadEndpointing, VadSpeechSegment
@@ -99,7 +101,17 @@ _FRAME_READ_TIMEOUT_S: Final[float] = 0.05
 _CAPTURE_FRAME_MS: Final[float] = 32.0
 _TASK_JOIN_TIMEOUT_S: Final[float] = 5.0
 _CANCEL_WAIT_S: Final[float] = 1.0
-_SUPPORTED_LANGS: Final[frozenset[str]] = frozenset({"vi", "en", "zh"})
+_SUPPORTED_LANGS: Final[frozenset[str]] = frozenset(
+    {"vi", "en", "zh", "ja", "ko", "fr", "de", "es", "it", "ru"}
+)
+_CJK_SOURCE_LANGS: Final[frozenset[str]] = frozenset({"zh", "ja"})
+#: ``ADR-012`` Pillar 2: seam dedupe window after a ``max_duration`` cut.
+_MAX_SEAM_DEDUPE_GAP_S: Final[float] = 3.5
+
+
+def _utterance_id_for(event: AsrTranscriptEvent) -> str:
+    """Stable subtitle/utterance id (multi-sentence splits keep unique suffixes)."""
+    return f"utt-{event.segment_id}{event.utterance_suffix}"
 
 
 def _language_value(language: LanguageCode | str) -> str:
@@ -151,7 +163,7 @@ _ECHO_SUPPRESSION_WINDOW_S: Final[float] = 3.0
 _SHORT_FRAGMENT_MAX_WORDS: Final[int] = 5
 _SHORT_FRAGMENT_MAX_CJK_CHARS: Final[int] = 16
 _CJK_CHAR_RE: Final[re.Pattern[str]] = re.compile(
-    r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]"
+    r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]"
 )
 
 
@@ -171,7 +183,7 @@ def estimate_speaking_rate_factor(
     duration_s = float(duration_ms) / 1000.0
     if not normalized or duration_s <= 0.0 or duration_ms < 250.0:
         return 1.0
-    if _language_value(source_lang) == "zh":
+    if _language_value(source_lang) in _CJK_SOURCE_LANGS:
         count = len(_CJK_CHAR_RE.findall(normalized))
         if count == 0:
             return 1.0
@@ -491,6 +503,9 @@ class PipelineOrchestrator:
         self._last_asr_ms = 0.0
         self._last_final_key: str | None = None
         self._last_final_at_s = 0.0
+        self._last_final_text: str | None = None
+        self._last_final_commit_reason: str | None = None
+        self._last_final_commit_at_s = 0.0
         self._dropped_echo_finals = 0
         self._manual_glossary: list[GlossaryEntryDto] = []
         self._capture_factory = capture_factory or _default_capture_factory
@@ -1024,15 +1039,48 @@ class PipelineOrchestrator:
             return
         self._last_final_key = key or None
         self._last_final_at_s = now
-        self._emit_final_asr(event)
-        self._set_asr_recent_context(event.text)
-        self._enqueue_mt(event)
+        source_lang = self._resolve_source_language(event.language)
+        language_value = _language_value(
+            source_lang if source_lang is not LanguageCode.AUTO else event.language
+        )
+        handled = event
+        if (
+            self._last_final_text
+            and self._last_final_commit_reason == "max_duration"
+            and (now - self._last_final_commit_at_s) <= _MAX_SEAM_DEDUPE_GAP_S
+        ):
+            deduplicated = deduplicate_leading_seam(
+                self._last_final_text, handled.text, language_value
+            )
+            if deduplicated != handled.text:
+                handled = replace(handled, text=deduplicated, stable_text=deduplicated)
+        sentences = split_complete_sentences(handled.text, language_value)
+        if len(sentences) <= 1:
+            ready_events = [handled]
+        else:
+            ready_events = [
+                replace(
+                    handled,
+                    text=sentence,
+                    stable_text=sentence,
+                    unstable_text="",
+                    utterance_suffix=f"{handled.utterance_suffix}-{index + 1}",
+                )
+                for index, sentence in enumerate(sentences)
+            ]
+        for item in ready_events:
+            self._emit_final_asr(item)
+            self._set_asr_recent_context(item.text)
+            self._enqueue_mt(item)
+        self._last_final_text = ready_events[-1].text
+        self._last_final_commit_reason = str(event.commit_reason)
+        self._last_final_commit_at_s = now
 
     def _emit_final_asr(self, event: AsrTranscriptEvent) -> None:
         """Emit the ``FinalAsr`` subtitle event for one complete transcript."""
         self._emit(
             SidecarEventType.FINAL_ASR,
-            utterance_id=f"utt-{event.segment_id}",
+            utterance_id=_utterance_id_for(event),
             source_lang=self._resolve_source_language(event.language),
             target_lang=self._config.target_lang,
             source_text=event.text,
@@ -1081,7 +1129,7 @@ class PipelineOrchestrator:
         config = self._config
         target_lang = config.target_lang
         source_lang = self._resolve_source_language(asr_event.language)
-        utterance_id = f"utt-{asr_event.segment_id}"
+        utterance_id = _utterance_id_for(asr_event)
 
         decision = self._discourse.observe_source(
             asr_event.text,
@@ -1169,7 +1217,11 @@ class PipelineOrchestrator:
             nonlocal bridge_applied, replay_decided, raw_stream_prefix
             clause_text = clause.text
             if previous_translated is not None and not replay_decided:
-                separator = "" if _language_value(target_lang) == "zh" else " "
+                separator = (
+                    ""
+                    if _language_value(target_lang) in _CJK_SOURCE_LANGS
+                    else " "
+                )
                 raw_stream_prefix = (
                     clause_text
                     if not raw_stream_prefix
@@ -1668,7 +1720,7 @@ class PipelineOrchestrator:
         self._utterances_completed += 1
         self._transcripts.append(
             TranscriptRecord(
-                utterance_id=f"utt-{asr_event.segment_id}",
+                utterance_id=_utterance_id_for(asr_event),
                 sequence=self._transcript_sequence,
                 started_at=started_at,
                 ended_at=ended_at,
@@ -1687,6 +1739,9 @@ class PipelineOrchestrator:
     def _reset_session_counters(self) -> None:
         self._last_final_key = None
         self._last_final_at_s = 0.0
+        self._last_final_text = None
+        self._last_final_commit_reason = None
+        self._last_final_commit_at_s = 0.0
         self._dropped_echo_finals = 0
         self._utterances_completed = 0
         self._partials_emitted = 0

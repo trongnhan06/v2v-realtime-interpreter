@@ -246,11 +246,27 @@ def test_static_system_prompt_contains_conciseness_directive_byte_stably() -> No
 
 def test_catalog_exposes_thirteen_curated_local_voices_in_camel_case() -> None:
     voices = catalog_voices()
-    assert len(voices) == 13
+    assert len(voices) == 26
     by_lang = {lang: [v for v in voices if v.language is lang] for lang in (VI, EN, ZH)}
     assert len(by_lang[VI]) == 7
     assert len(by_lang[EN]) == 3
     assert len(by_lang[ZH]) == 3
+    world_ids = [v.id for v in voices if v.language not in (VI, EN, ZH)]
+    assert world_ids == [
+        "ja_kokoro_alpha",
+        "ja_kokoro_kumo",
+        "ko_mimic3_kss",
+        "fr_piper_siwis",
+        "fr_kokoro_siwis",
+        "de_piper_thorsten",
+        "es_piper_davefx",
+        "es_kokoro_dora",
+        "es_kokoro_alex",
+        "it_piper_paola",
+        "it_kokoro_sara",
+        "it_kokoro_nicola",
+        "ru_piper_irina",
+    ]
     assert [v.id for v in by_lang[VI]] == [
         "vi_piper_fast",
         "vi_vieneu_minhquan",
@@ -275,10 +291,17 @@ def test_catalog_exposes_thirteen_curated_local_voices_in_camel_case() -> None:
         "vi_piper_fast",
         "en_piper_lessac",
         "zh_piper_huayan",
+        "ja_kokoro_alpha",
+        "ko_mimic3_kss",
+        "fr_piper_siwis",
+        "de_piper_thorsten",
+        "es_piper_davefx",
+        "it_piper_paola",
+        "ru_piper_irina",
     }
 
     wire = json.loads(dump_camel_json(TtsVoicesResponse(voices=voices)))
-    assert len(wire["voices"]) == 13
+    assert len(wire["voices"]) == 26
     assert set(wire["voices"][0]) == {
         "id",
         "language",

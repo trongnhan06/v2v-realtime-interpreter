@@ -166,7 +166,7 @@ def test_router_rejects_auto_target_language() -> None:
 def test_router_rejects_unknown_target_language() -> None:
     router, _, _ = _fake_router()
     with pytest.raises(ValueError):
-        router.synthesize("bonjour", "fr")
+        router.synthesize("hello", "xx")
 
 
 def test_router_clamps_speed_into_playback_window() -> None:
