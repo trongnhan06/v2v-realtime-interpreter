@@ -43,6 +43,8 @@ _EXTENSIONS: Final[dict[TranscriptExportFormat, str]] = {
 _MIN_SRT_CUE_S: Final[float] = 0.5
 _TRANSLATION_PREFIX: Final[str] = "  => "
 _FALLBACK_SESSION: Final[str] = "session"
+_OVERLAP_TAG: Final[str] = "Nói song song"
+_UNKNOWN_SPEAKER: Final[str] = "—"
 _UNSAFE_FILENAME_RE: Final[re.Pattern[str]] = re.compile(r"[^A-Za-z0-9._-]+")
 _MILLISECONDS_PER_SECOND: Final[int] = 1000
 _MILLISECONDS_PER_MINUTE: Final[int] = 60 * _MILLISECONDS_PER_SECOND
@@ -104,12 +106,29 @@ def _offset_seconds(moment: datetime, anchor: datetime | None) -> float:
     return max((moment - anchor).total_seconds(), 0.0)
 
 
+def _has_speaker_metadata(records: Sequence[TranscriptRecord]) -> bool:
+    """Whether any record carries speaker attribution (legacy sessions stay byte-identical)."""
+    return any(
+        bool((record.speaker_label or "").strip() or (record.speaker_id or "").strip())
+        for record in records
+    )
+
+
+def _speaker_display(record: TranscriptRecord) -> str:
+    label = (record.speaker_label or "").strip()
+    if label:
+        return label
+    speaker_id = (record.speaker_id or "").strip()
+    return speaker_id or _UNKNOWN_SPEAKER
+
+
 def _render_txt(
     records: Sequence[TranscriptRecord],
     session_id: str | None,
     session_started_at: datetime | None,
 ) -> str:
     anchor = _anchor(records, session_started_at)
+    has_speakers = _has_speaker_metadata(records)
     lines = [
         "Bilingual Meeting Transcript",
         f"Session: {_session_label(session_id)}",
@@ -118,10 +137,15 @@ def _render_txt(
     ]
     for record in records:
         stamp = _format_clock(_offset_seconds(record.started_at, anchor))
-        lines.append(
-            f"[{stamp}] [{record.source_lang.value}->{record.target_lang.value}] "
-            f"{record.source_text}"
-        )
+        languages = f"[{record.source_lang.value}->{record.target_lang.value}]"
+        if has_speakers:
+            parts = [f"[{stamp}]", f"[{_speaker_display(record)}]", languages]
+            if record.is_overlapping_speech:
+                parts.append(f"[{_OVERLAP_TAG}]")
+            parts.append(record.source_text)
+            lines.append(" ".join(parts))
+        else:
+            lines.append(f"[{stamp}] {languages} {record.source_text}")
         lines.append(f"{_TRANSLATION_PREFIX}{record.translated_text}")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
@@ -148,14 +172,31 @@ def _render_md(
         "",
     ]
     if records:
-        lines.append("| # | Time | Languages | Source | Translation |")
-        lines.append("|---|---|---|---|---|")
+        has_speakers = _has_speaker_metadata(records)
+        if has_speakers:
+            lines.append("| # | Time | Speaker | Languages | Source | Translation |")
+            lines.append("|---|---|---|---|---|---|")
+        else:
+            lines.append("| # | Time | Languages | Source | Translation |")
+            lines.append("|---|---|---|---|---|")
         for index, record in enumerate(records, start=1):
             stamp = _format_clock(_offset_seconds(record.started_at, anchor))
             languages = f"{record.source_lang.value}->{record.target_lang.value}"
             source = _escape_markdown_cell(record.source_text)
             translation = _escape_markdown_cell(record.translated_text)
-            lines.append(f"| {index} | {stamp} | {languages} | {source} | {translation} |")
+            if has_speakers:
+                speaker = _speaker_display(record)
+                if record.is_overlapping_speech:
+                    speaker = f"{speaker} ({_OVERLAP_TAG})"
+                speaker_cell = _escape_markdown_cell(speaker)
+                lines.append(
+                    f"| {index} | {stamp} | {speaker_cell} | {languages} | "
+                    f"{source} | {translation} |"
+                )
+            else:
+                lines.append(
+                    f"| {index} | {stamp} | {languages} | {source} | {translation} |"
+                )
     used_terms: list[UsedGlossaryTerm] = (
         extract_used_glossary_terms(records, glossary_entries)
         if glossary_entries
@@ -185,16 +226,23 @@ def _render_srt(
     records: Sequence[TranscriptRecord], session_started_at: datetime | None
 ) -> str:
     anchor = _anchor(records, session_started_at)
+    has_speakers = _has_speaker_metadata(records)
     cues: list[str] = []
     for index, record in enumerate(records, start=1):
         start = _offset_seconds(record.started_at, anchor)
         end = max(_offset_seconds(record.ended_at, anchor), start + _MIN_SRT_CUE_S)
+        translated_line = record.translated_text
+        if has_speakers:
+            prefix = f"[{_speaker_display(record)}]"
+            if record.is_overlapping_speech:
+                prefix = f"{prefix} [{_OVERLAP_TAG}]"
+            translated_line = f"{prefix} {record.translated_text}"
         cues.append(
             "\n".join(
                 (
                     str(index),
                     f"{format_srt_timestamp(start)} --> {format_srt_timestamp(end)}",
-                    record.translated_text,
+                    translated_line,
                     record.source_text,
                 )
             )

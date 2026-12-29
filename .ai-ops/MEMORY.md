@@ -262,3 +262,12 @@
 - **10-Language Lazy CPU TTS (`26` catalog voices, `0.00 MB` GPU VRAM delta):**
   - Core `vi`/`en`/`zh` preloaded at startup (`CORE_TTS_LANGS`); `fr/de/es/it/ru` Piper (`67–96 ms`, RTF `0.042–0.052`), `ko` Mimic3 VITS (`122 ms`, RTF `0.056`), and `ja` Kokoro (`712 ms`, RTF `0.371`, `lang="ja"`, `lexicon=""`) lazy-load under per-language lock on first use.
 - **Verified Live RTX 3050 Battery Benchmark:** Processing TTFA **`443.91 / 871.24 ms`**, Perceived Lag **`459.81 / 1058.91 ms`**, Peak VRAM **`2028.5 MB`**, `36/36` utterances, `12/12` STRICT gates PASS, `1087` pytest PASS.
+
+---
+
+## 21. Phase 13 `P13-T03` Verified 100% CPU Multi-Speaker Diarization & Overlap Separation (`ADR-012`)
+
+- **New Modules (`0.00 MB` GPU VRAM, Lazy-Loaded CPU ONNX):**
+  - `backend/app/pipeline/diarization.py`: `PyannoteOverlapDetector` (`CPUExecutionProvider`, 7-class powerset, warm `43.04 ms`, `0.9867` overlap detection vs `0.00` single) + `OnlineSpeakerDiarizer` (`3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx`, `provider="cpu"`, `100%` 8/8 clustering on real male/female clips, `spk-1..8` / `"Người nói 1..8"`, EMA `0.20` on clean turns only, per-speaker spectral envelopes).
+  - `backend/app/audio/speaker_separation.py`: `OverlappedSpeechSeparator` (mid-chunk sequential split with `32 ms` cosine cross-fade + `focusDominant` STFT Wiener isolation improving target correlation `0.8205 → 0.8741` while suppressing interferer `0.7379 → 0.5160`).
+- **Orchestrator & Exporter:** `off` (zero overhead), `diarize` (concurrent with GPU ASR + no cross-speaker coalescer merge), `focusDominant` (pre-ASR isolation + pinned `focusedSpeakerId`), speaker-aware `.TXT`/`.MD`/`.SRT` preserving byte-identical legacy output. **`22/22` new + `1109` full Python pytest PASS**, `0` zombies.

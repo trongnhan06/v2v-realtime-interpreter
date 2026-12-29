@@ -445,6 +445,11 @@ class AsrTranscriptEvent:
     commit_reason: str = "silence"
     rising_intonation: bool = False
     utterance_suffix: str = ""
+    # ``ADR-012`` v1.5 optional multi-speaker attribution (defaults keep legacy
+    # speaker-less callers untouched).
+    speaker_id: str | None = None
+    speaker_label: str | None = None
+    is_overlapping_speech: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -29,6 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import DEFAULT_TELEMETRY_INTERVAL_S, SidecarRuntime, create_rest_router
 from app.api.websockets import create_ws_router
 from app.audio.discovery import AudioDiscoveryService
+from app.audio.speaker_separation import OverlappedSpeechSeparator
 from app.core.config import AppSettings
 from app.core.power import (
     PowerProfile,
@@ -53,6 +54,12 @@ from app.pipeline import (
     StreamingAsrWorker,
 )
 from app.pipeline.asr import BATTERY_ASR_MODEL_SUBPATH
+from app.pipeline.diarization import (
+    EMBEDDING_MODEL_SUBPATH,
+    SEGMENTATION_MODEL_SUBPATH,
+    OnlineSpeakerDiarizer,
+    PyannoteOverlapDetector,
+)
 
 _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
 
@@ -186,6 +193,15 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
         models_dir=active_settings.models_dir / "tts",
         num_threads=tts_threads,
     )
+    # ``ADR-012``: CPU-only diarization/separation objects are lazy (no model is
+    # loaded until a session enables ``diarize`` / ``focusDominant``).
+    overlap_detector = PyannoteOverlapDetector(
+        model_path=active_settings.models_dir / SEGMENTATION_MODEL_SUBPATH
+    )
+    diarizer = OnlineSpeakerDiarizer(
+        model_path=active_settings.models_dir / EMBEDDING_MODEL_SUBPATH
+    )
+    speaker_separator = OverlappedSpeechSeparator()
     orchestrator = PipelineOrchestrator(
         vad=vad,
         asr_worker=asr_worker,
@@ -195,6 +211,9 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
             max_sentences=active_settings.sliding_context_sentences
         ),
         skip_partial_asr=skip_partial_asr,
+        diarizer=diarizer,
+        overlap_detector=overlap_detector,
+        speaker_separator=speaker_separator,
     )
     runtime = SidecarRuntime(
         settings=active_settings,
@@ -208,6 +227,8 @@ def build_production_runtime(settings: AppSettings | None = None) -> SidecarRunt
         mt_model_label=_MT_MODEL_LABEL,
     )
     runtime.mt_client = mt_client  # type: ignore[attr-defined]
+    runtime.diarizer = diarizer  # type: ignore[attr-defined]
+    runtime.overlap_detector = overlap_detector  # type: ignore[attr-defined]
     runtime.power_state = {  # type: ignore[attr-defined]
         "on_ac_power": power_status.on_ac_power,
         "battery_percent": power_status.battery_percent,
@@ -334,6 +355,26 @@ async def _shutdown_runtime(runtime: SidecarRuntime) -> None:
         await _run_cleanup_step(
             "tts_router.unload", lambda: asyncio.to_thread(tts_router.unload)
         )
+
+    diarizer = getattr(runtime, "diarizer", None) or getattr(
+        runtime.orchestrator, "_diarizer", None
+    )
+    if diarizer is not None:
+        diarizer_unload = getattr(diarizer, "unload", None)
+        if callable(diarizer_unload):
+            await _run_cleanup_step(
+                "diarizer.unload", lambda: asyncio.to_thread(diarizer_unload)
+            )
+
+    overlap_detector = getattr(runtime, "overlap_detector", None) or getattr(
+        runtime.orchestrator, "_overlap_detector", None
+    )
+    if overlap_detector is not None:
+        detector_unload = getattr(overlap_detector, "unload", None)
+        if callable(detector_unload):
+            await _run_cleanup_step(
+                "overlap_detector.unload", lambda: asyncio.to_thread(detector_unload)
+            )
 
     telemetry = runtime.telemetry
     if telemetry is not None:

@@ -41,6 +41,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 from uuid import uuid4
 
+import numpy as np
+
 from app.audio.capture import create_capture_source
 from app.audio.ducking import AutoDuckingController, DuckingStats
 from app.audio.noise_suppression import StreamingMicNoiseSuppressor
@@ -60,6 +62,7 @@ from app.core.schemas import (
     SessionStatusResponse,
     SidecarEventDto,
     SidecarEventType,
+    SpeakerSeparationMode,
     SpeedMode,
 )
 from app.pipeline.asr import AsrTranscriptEvent, StreamingAsrWorker
@@ -314,6 +317,26 @@ class TranscriptRecord:
     source_text: str
     translated_text: str
     latency: LatencyBreakdownDto | None = None
+    speaker_id: str | None = None
+    speaker_label: str | None = None
+    is_overlapping_speech: bool = False
+
+
+def _attach_speaker_fields(event: AsrTranscriptEvent, turn: Any) -> AsrTranscriptEvent:
+    """Return ``event`` carrying the speaker attribution of one separated turn."""
+    return replace(
+        event,
+        speaker_id=getattr(turn, "speaker_id", None),
+        speaker_label=getattr(turn, "speaker_label", None),
+        is_overlapping_speech=bool(getattr(turn, "is_overlapping_speech", False)),
+    )
+
+
+def _wire_overlap(speaker_id: str | None, speaker_label: str | None, flag: bool) -> bool | None:
+    """Keep legacy speaker-less events at ``null`` while exposing ``False`` when diarized."""
+    if speaker_id or speaker_label:
+        return bool(flag)
+    return True if flag else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -347,6 +370,9 @@ class _TtsClauseTask:
     asr_ms: float
     mt_ttft_ms: float
     is_continuation_open: bool = False
+    speaker_id: str | None = None
+    speaker_label: str | None = None
+    is_overlapping_speech: bool = False
 
 
 class _AsrPriorityInbox:
@@ -474,6 +500,9 @@ class PipelineOrchestrator:
         tts_queue_maxsize: int = 8,
         subscriber_queue_maxsize: int = 64,
         skip_partial_asr: bool = False,
+        diarizer: Any | None = None,
+        overlap_detector: Any | None = None,
+        speaker_separator: Any | None = None,
     ) -> None:
         for name, value in (
             ("asr_queue_maxsize", asr_queue_maxsize),
@@ -494,6 +523,12 @@ class PipelineOrchestrator:
         self._coalescer = SemanticFragmentCoalescer()
         self._discourse = DiscourseStateTracker()
         self._mic_noise_suppressor = StreamingMicNoiseSuppressor()
+        # ``ADR-012`` optional multi-speaker stack (``None`` -> legacy behavior).
+        self._diarizer = diarizer
+        self._overlap_detector = overlap_detector
+        self._speaker_separator = speaker_separator
+        self._coalescer_pending_speaker: str | None = None
+        self._speaker_degraded_notified = False
         self._tts_boundary_supported: bool | None = None
         self._tts_max_speech_supported: bool | None = None
         self._tts_continuation_supported: bool | None = None
@@ -589,8 +624,12 @@ class PipelineOrchestrator:
             self._asr_worker.set_source_language(config.source_lang)
             self._asr_worker.reset_stream()
             self._coalescer.reset()
+            self._coalescer_pending_speaker = None
             self._apply_coalescer_profile(config.speed_mode)
             self._discourse.reset()
+            reset_diarizer = getattr(self._diarizer, "reset_session", None)
+            if callable(reset_diarizer):
+                reset_diarizer()
             self._apply_tts_voice_config(config.tts_voice_id, config.target_lang)
             self._set_asr_recent_context(None)
             self._proper_nouns.clear()
@@ -963,6 +1002,156 @@ class PipelineOrchestrator:
 
     # ------------------------------------------------------------------ stage 2: ASR
 
+    def _active_speaker_mode(self) -> SpeakerSeparationMode:
+        """Resolve the configured separation mode (``None`` means legacy ``off``)."""
+        mode = self._config.speaker_separation_mode
+        return SpeakerSeparationMode.OFF if mode is None else SpeakerSeparationMode(mode)
+
+    def _speaker_stack_ready(self) -> bool:
+        return (
+            self._diarizer is not None
+            and self._overlap_detector is not None
+            and self._speaker_separator is not None
+        )
+
+    def _notify_speaker_degraded(self, message: str) -> None:
+        """Warn once per session and fall back to speaker-less translation."""
+        if self._speaker_degraded_notified:
+            return
+        self._speaker_degraded_notified = True
+        _LOGGER.warning("%s", message)
+        self._record_error(message)
+
+    async def _transcribe_segment_events(
+        self, segment: VadSpeechSegment
+    ) -> list[AsrTranscriptEvent]:
+        """Transcribe one VAD segment, optionally attributing/separating speakers."""
+        mode = self._active_speaker_mode()
+        if mode is SpeakerSeparationMode.OFF or not segment.is_final:
+            event = await asyncio.to_thread(self._asr_worker.transcribe_segment, segment)
+            return [] if event is None else [event]
+        if not self._speaker_stack_ready():
+            self._notify_speaker_degraded(
+                "Speaker separation is not configured; continuing without speaker labels"
+            )
+            event = await asyncio.to_thread(self._asr_worker.transcribe_segment, segment)
+            return [] if event is None else [event]
+        if mode is SpeakerSeparationMode.DIARIZE:
+            return await self._transcribe_diarize(segment)
+        return await self._transcribe_focus_dominant(segment)
+
+    async def _transcribe_diarize(
+        self, segment: VadSpeechSegment
+    ) -> list[AsrTranscriptEvent]:
+        """Run CPU diarization concurrently with GPU ASR (``~0 ms`` added TTFA)."""
+        turns_task = asyncio.to_thread(
+            self._speaker_separator.process_segment,
+            segment.audio,
+            segment.sample_rate_hz,
+            mode=SpeakerSeparationMode.DIARIZE,
+            diarizer=self._diarizer,
+            overlap_detector=self._overlap_detector,
+            focused_speaker_id=None,
+        )
+        asr_task = asyncio.to_thread(self._asr_worker.transcribe_segment, segment)
+        turns_result, event_result = await asyncio.gather(
+            turns_task, asr_task, return_exceptions=True
+        )
+        if isinstance(event_result, BaseException):
+            raise event_result
+        turns: list[Any] = []
+        if isinstance(turns_result, BaseException):
+            if isinstance(turns_result, asyncio.CancelledError):
+                raise turns_result
+            self._notify_speaker_degraded(f"Speaker diarization degraded: {turns_result}")
+        else:
+            turns = list(turns_result or [])
+        if len(turns) >= 2:
+            return await self._transcribe_turns(segment, turns)
+        if event_result is None:
+            return []
+        if turns:
+            return [_attach_speaker_fields(event_result, turns[0])]
+        return [event_result]
+
+    async def _transcribe_focus_dominant(
+        self, segment: VadSpeechSegment
+    ) -> list[AsrTranscriptEvent]:
+        """Isolate the dominant/focused speaker on CPU before GPU ASR."""
+        try:
+            turns = await asyncio.to_thread(
+                self._speaker_separator.process_segment,
+                segment.audio,
+                segment.sample_rate_hz,
+                mode=SpeakerSeparationMode.FOCUS_DOMINANT,
+                diarizer=self._diarizer,
+                overlap_detector=self._overlap_detector,
+                focused_speaker_id=self._config.focused_speaker_id,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self._notify_speaker_degraded(f"Speaker separation degraded: {exc}")
+            event = await asyncio.to_thread(self._asr_worker.transcribe_segment, segment)
+            return [] if event is None else [event]
+        turn_list = list(turns or [])
+        if not turn_list:
+            event = await asyncio.to_thread(self._asr_worker.transcribe_segment, segment)
+            return [] if event is None else [event]
+        return await self._transcribe_turns(segment, turn_list)
+
+    async def _transcribe_turns(
+        self, segment: VadSpeechSegment, turns: Sequence[Any]
+    ) -> list[AsrTranscriptEvent]:
+        """Transcribe each separated turn and attach its speaker attribution."""
+        events: list[AsrTranscriptEvent] = []
+        multiple = len(turns) > 1
+        for index, turn in enumerate(turns):
+            turn_audio = np.asarray(turn.audio, dtype=np.float32).reshape(-1)
+            if turn_audio.size == 0:
+                continue
+            if turn_audio is segment.audio:
+                turn_segment = segment
+            else:
+                sample_rate_hz = int(getattr(turn, "sample_rate_hz", 0) or segment.sample_rate_hz)
+                duration_ms = float(turn_audio.size) / max(float(sample_rate_hz), 1.0) * 1000.0
+                turn_segment = replace(
+                    segment,
+                    audio=turn_audio,
+                    sample_rate_hz=sample_rate_hz,
+                    duration_ms=duration_ms,
+                    speech_frames=max(1, int(round(turn_audio.size / 512.0))),
+                    rms_dbfs=compute_rms_dbfs(turn_audio),
+                )
+            event = await asyncio.to_thread(self._asr_worker.transcribe_segment, turn_segment)
+            if event is None:
+                continue
+            if multiple:
+                event = replace(
+                    event, utterance_suffix=f"{event.utterance_suffix}-s{index + 1}"
+                )
+            events.append(_attach_speaker_fields(event, turn))
+        return events
+
+    def _push_final_to_coalescer(
+        self, event: AsrTranscriptEvent, source_lang: LanguageCode
+    ) -> None:
+        """Feed the semantic coalescer, never merging across different speakers."""
+        coalescer = self._coalescer
+        if coalescer.has_pending and self._coalescer_pending_speaker != event.speaker_id:
+            pending = coalescer.flush()
+            self._coalescer_pending_speaker = None
+            if pending is not None:
+                self._handle_final_event(pending)
+        ready = coalescer.push(
+            event,
+            source_lang,
+            max_hold_s=self._continuation_hold_budget(),
+        )
+        self._coalescer_pending_speaker = event.speaker_id if coalescer.has_pending else None
+        for item in ready:
+            self._handle_final_event(item)
+
     async def _asr_loop(self) -> None:
         queue = self._asr_queue
         if queue is None:
@@ -976,49 +1165,53 @@ class PipelineOrchestrator:
                 except TimeoutError:
                     expired = coalescer.flush_if_expired()
                     if expired is not None:
+                        self._coalescer_pending_speaker = None
                         self._handle_final_event(expired)
                     continue
             else:
                 segment = await queue.get()
             if segment is _SENTINEL:
                 pending = coalescer.flush()
+                self._coalescer_pending_speaker = None
                 if pending is not None:
                     self._emit_final_asr(pending)
                 return
             started_at = time.perf_counter()
             try:
-                event = await asyncio.to_thread(self._asr_worker.transcribe_segment, segment)
+                events = await self._transcribe_segment_events(segment)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 self._record_error(f"ASR failed: {exc}")
                 continue
             elapsed_ms = (time.perf_counter() - started_at) * 1000.0
-            if event is None:
+            if not events:
                 self._last_asr_ms = elapsed_ms
                 continue
-            reported_ms = float(getattr(event, "asr_latency_ms", 0.0) or 0.0)
-            self._last_asr_ms = reported_ms if reported_ms > 0.0 else elapsed_ms
-            if event.is_final:
-                self._update_source_speaking_rate(event, segment)
-                source_lang = self._resolve_source_language(event.language)
-                for ready in coalescer.push(
-                    event,
-                    source_lang,
-                    max_hold_s=self._continuation_hold_budget(),
-                ):
-                    self._handle_final_event(ready)
+            if len(events) == 1:
+                reported_ms = float(getattr(events[0], "asr_latency_ms", 0.0) or 0.0)
+                self._last_asr_ms = reported_ms if reported_ms > 0.0 else elapsed_ms
             else:
-                self._partials_emitted += 1
-                config = self._config
-                self._emit(
-                    SidecarEventType.PARTIAL_ASR,
-                    utterance_id=f"utt-{event.segment_id}",
-                    source_lang=self._resolve_source_language(event.language),
-                    target_lang=config.target_lang,
-                    source_text=event.text,
-                    is_final=False,
+                reported_total = sum(
+                    float(getattr(event, "asr_latency_ms", 0.0) or 0.0) for event in events
                 )
+                self._last_asr_ms = max(reported_total, elapsed_ms)
+            for event in events:
+                if event.is_final:
+                    self._update_source_speaking_rate(event, segment)
+                    source_lang = self._resolve_source_language(event.language)
+                    self._push_final_to_coalescer(event, source_lang)
+                else:
+                    self._partials_emitted += 1
+                    config = self._config
+                    self._emit(
+                        SidecarEventType.PARTIAL_ASR,
+                        utterance_id=f"utt-{event.segment_id}",
+                        source_lang=self._resolve_source_language(event.language),
+                        target_lang=config.target_lang,
+                        source_text=event.text,
+                        is_final=False,
+                    )
 
     def _handle_final_event(self, event: AsrTranscriptEvent) -> None:
         """Publish one complete (possibly coalesced) final and queue it for MT.
@@ -1085,6 +1278,11 @@ class PipelineOrchestrator:
             target_lang=self._config.target_lang,
             source_text=event.text,
             is_final=True,
+            speaker_id=event.speaker_id,
+            speaker_label=event.speaker_label,
+            is_overlapping_speech=_wire_overlap(
+                event.speaker_id, event.speaker_label, event.is_overlapping_speech
+            ),
         )
 
     def _enqueue_mt(self, event: AsrTranscriptEvent) -> None:
@@ -1159,6 +1357,13 @@ class PipelineOrchestrator:
                 source_text=source_text,
                 translated_text=source_text,
                 is_final=True,
+                speaker_id=asr_event.speaker_id,
+                speaker_label=asr_event.speaker_label,
+                is_overlapping_speech=_wire_overlap(
+                    asr_event.speaker_id,
+                    asr_event.speaker_label,
+                    asr_event.is_overlapping_speech,
+                ),
             )
             return
 
@@ -1279,6 +1484,13 @@ class PipelineOrchestrator:
                         source_text=source_text,
                         translated_text=accumulated,
                         is_final=False,
+                        speaker_id=asr_event.speaker_id,
+                        speaker_label=asr_event.speaker_label,
+                        is_overlapping_speech=_wire_overlap(
+                            asr_event.speaker_id,
+                            asr_event.speaker_label,
+                            asr_event.is_overlapping_speech,
+                        ),
                     )
                     for clause in chunker.feed(token.delta):
                         await _emit_clause(clause)
@@ -1321,6 +1533,13 @@ class PipelineOrchestrator:
                     source_text=source_text,
                     translated_text=final_text,
                     is_final=True,
+                    speaker_id=asr_event.speaker_id,
+                    speaker_label=asr_event.speaker_label,
+                    is_overlapping_speech=_wire_overlap(
+                        asr_event.speaker_id,
+                        asr_event.speaker_label,
+                        asr_event.is_overlapping_speech,
+                    ),
                 )
         except asyncio.CancelledError:
             raise
@@ -1356,6 +1575,9 @@ class PipelineOrchestrator:
                 asr_ms=asr_event.asr_latency_ms,
                 mt_ttft_ms=mt_ttft_ms,
                 is_continuation_open=is_continuation_open,
+                speaker_id=asr_event.speaker_id,
+                speaker_label=asr_event.speaker_label,
+                is_overlapping_speech=asr_event.is_overlapping_speech,
             )
         )
 
@@ -1452,6 +1674,11 @@ class PipelineOrchestrator:
                     latency=latency,
                     tts_speed_multiplier=result.applied_speed,
                     tts_queue_seconds=playback.queued_seconds(),
+                    speaker_id=item.speaker_id,
+                    speaker_label=item.speaker_label,
+                    is_overlapping_speech=_wire_overlap(
+                        item.speaker_id, item.speaker_label, item.is_overlapping_speech
+                    ),
                 )
             except asyncio.CancelledError:
                 raise
@@ -1728,6 +1955,9 @@ class PipelineOrchestrator:
                 target_lang=target_lang,
                 source_text=asr_event.text,
                 translated_text=translated_text,
+                speaker_id=asr_event.speaker_id,
+                speaker_label=asr_event.speaker_label,
+                is_overlapping_speech=asr_event.is_overlapping_speech,
             )
         )
 
@@ -1758,6 +1988,8 @@ class PipelineOrchestrator:
         self._errors = 0
         self._last_total_ttfa_ms = 0.0
         self._last_asr_ms = 0.0
+        self._coalescer_pending_speaker = None
+        self._speaker_degraded_notified = False
         self._transcripts.clear()
 
     def _emit_session_state(self) -> None:
@@ -1783,6 +2015,9 @@ class PipelineOrchestrator:
         tts_queue_seconds: float | None = None,
         ducking_active: bool | None = None,
         error_message: str | None = None,
+        speaker_id: str | None = None,
+        speaker_label: str | None = None,
+        is_overlapping_speech: bool | None = None,
     ) -> None:
         self._sequence += 1
         event = SidecarEventDto(
@@ -1800,6 +2035,9 @@ class PipelineOrchestrator:
             tts_queue_seconds=tts_queue_seconds,
             ducking_active=ducking_active,
             error_message=error_message,
+            speaker_id=speaker_id,
+            speaker_label=speaker_label,
+            is_overlapping_speech=is_overlapping_speech,
         )
         for queue in tuple(self._subscribers):
             self._offer_event(queue, event)
@@ -1875,6 +2113,7 @@ class PipelineOrchestrator:
 
         await self._join_tasks()
         self._coalescer.reset()
+        self._coalescer_pending_speaker = None
         self._discourse.reset()
 
         playback, self._playback = self._playback, None
