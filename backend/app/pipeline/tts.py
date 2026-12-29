@@ -33,7 +33,11 @@ from typing import Final, Literal, Protocol, Self
 
 import numpy as np
 
-from app.audio.playback import MAX_SPEED_FACTOR, MIN_SPEED_FACTOR, time_scale_wsola
+from app.audio.playback import (
+    MAX_SPEED_FACTOR,
+    MIN_TTS_SPEED_FACTOR,
+    time_scale_wsola,
+)
 from app.audio.ring_buffer import compute_rms_dbfs
 from app.core.power import disable_process_eco_qos
 from app.core.schemas import LanguageCode, TtsVoiceDto
@@ -55,6 +59,7 @@ DEFAULT_TARGET_INTERNAL_PAUSE_MS: Final[float] = 70.0
 _DEAD_AIR_FRAME_MS: Final[float] = 10.0
 _DEAD_AIR_FADE_MS: Final[float] = 5.0
 _LINEAR_WSOLA_MIN_SPEED: Final[float] = 1.01
+_NATIVE_SLOW_SPEED_MAX: Final[float] = 0.99
 
 _REPO_ROOT_DEPTH: Final[int] = 3
 DEFAULT_TTS_MODELS_DIR: Final[Path] = (
@@ -425,7 +430,7 @@ def _clamp_speed(speed: float) -> float:
     value = float(speed)
     if not math.isfinite(value):
         raise ValueError(f"TTS speed must be finite, got {speed!r}")
-    return min(max(value, MIN_SPEED_FACTOR), MAX_SPEED_FACTOR)
+    return min(max(value, MIN_TTS_SPEED_FACTOR), MAX_SPEED_FACTOR)
 
 
 def bound_speech_duration_speed(
@@ -740,11 +745,12 @@ class SherpaPiperBackend:
                         )
                 return 1
 
+            native_speed = applied_speed if applied_speed < _NATIVE_SLOW_SPEED_MAX else 1.0
             try:
                 generated = tts.generate(  # type: ignore[attr-defined]
                     synth_text,
                     sid=self._sid,
-                    speed=1.0,
+                    speed=native_speed,
                     callback=_callback,
                 )
             except Exception as exc:
@@ -759,11 +765,19 @@ class SherpaPiperBackend:
                 f"Piper voice {self._voice_name} produced no audio for {synth_text!r}"
             )
         processed = trim_tts_dead_air(samples, sample_rate_hz)
-        applied_speed = bound_speech_duration_speed(
+        capped_speed = bound_speech_duration_speed(
             processed.size / float(sample_rate_hz), applied_speed, max_speech_duration_s
         )
-        if applied_speed > _LINEAR_WSOLA_MIN_SPEED:
-            processed = time_scale_wsola(processed, sample_rate_hz, applied_speed)
+        if native_speed < _NATIVE_SLOW_SPEED_MAX:
+            if capped_speed > applied_speed + 1e-6:
+                processed = time_scale_wsola(
+                    processed, sample_rate_hz, capped_speed / applied_speed
+                )
+                applied_speed = capped_speed
+        else:
+            applied_speed = capped_speed
+            if applied_speed > _LINEAR_WSOLA_MIN_SPEED:
+                processed = time_scale_wsola(processed, sample_rate_hz, applied_speed)
         processed = apply_continuation_prosody(
             processed,
             sample_rate_hz,

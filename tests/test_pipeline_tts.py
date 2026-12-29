@@ -172,11 +172,14 @@ def test_router_rejects_unknown_target_language() -> None:
 def test_router_clamps_speed_into_playback_window() -> None:
     router, backends, _ = _fake_router()
     low = router.synthesize("slow", EN, speed=0.4)
+    slow_preset = router.synthesize("calm", EN, speed=0.85)
     high = router.synthesize("fast", EN, speed=2.0)
-    assert low.applied_speed == pytest.approx(1.0)
+    assert low.applied_speed == pytest.approx(0.80)
+    assert slow_preset.applied_speed == pytest.approx(0.85)
     assert high.applied_speed == pytest.approx(1.55)
-    assert [speed for _, speed in backends["en"].calls] == [1.0, 1.55]
+    assert [speed for _, speed in backends["en"].calls] == [0.80, 0.85, 1.55]
     assert low.already_speed_adjusted is True
+    assert slow_preset.already_speed_adjusted is True
     assert high.already_speed_adjusted is True
 
 
@@ -476,6 +479,24 @@ def test_piper_at_1x_only_trims_and_never_time_scales() -> None:
     assert result.applied_speed == pytest.approx(1.0)
     # Raw 1.2 s loses the 0.1 s silent edges but keeps 20 ms pads: ~1.04 s.
     assert result.audio_duration_sec == pytest.approx(1.04, abs=0.06)
+
+
+@pytest.mark.parametrize("slow_speed", [0.85, 0.90])
+def test_piper_uses_native_speed_for_slower_presets(slow_speed: float) -> None:
+    backend = SherpaPiperBackend(
+        model_dir=Path("unused"),
+        model_file="unused.onnx",
+        language="en",
+        voice_name="fake-en",
+    )
+    fake = _FakeSherpaTts()
+    backend._tts = fake
+
+    result = backend.synthesize("Calm steady pacing.", speed=slow_speed)
+    assert fake.speeds == [pytest.approx(slow_speed)]
+    assert result.applied_speed == pytest.approx(slow_speed)
+    assert result.already_speed_adjusted is True
+    assert result.samples.dtype == np.float32
 
 
 # --------------------------------------------------------------------------------------

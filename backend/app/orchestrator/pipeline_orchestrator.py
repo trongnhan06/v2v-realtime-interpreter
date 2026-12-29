@@ -77,7 +77,12 @@ from app.pipeline.discourse import (
     strip_context_replay_detail,
 )
 from app.pipeline.mt_client import LlamaMtClient
-from app.pipeline.prosody import SemanticFragmentCoalescer, compute_boundary_pause_ms
+from app.pipeline.prosody import (
+    DEFAULT_MAX_HOLD_S,
+    DEFAULT_MAX_MERGED_CHARS,
+    SemanticFragmentCoalescer,
+    compute_boundary_pause_ms,
+)
 from app.pipeline.tts import CpuTtsRouter
 from app.pipeline.vad import DualModeVadEndpointing, VadSpeechSegment
 
@@ -102,13 +107,27 @@ def _language_value(language: LanguageCode | str) -> str:
     return value.strip().lower()
 _PLAYBACK_QUEUE_ULTRA_FAST_S: Final[float] = 3.5
 _PLAYBACK_QUEUE_BALANCED_S: Final[float] = 6.0
+_PLAYBACK_QUEUE_STABLE_2_3S_S: Final[float] = 8.0
+_PLAYBACK_PREBUFFER_STABLE_2_3S_S: Final[float] = 0.65
+_PLAYBACK_PREBUFFER_MAX_WAIT_STABLE_2_3S_S: Final[float] = 0.90
 _UNSTARTED_CLAUSE_DROP_SECONDS: Final[float] = 5.0
+_STABLE_2_3S_UNSTARTED_CLAUSE_DROP_SECONDS: Final[float] = 6.5
 #: Dynamic-EVS bounds (``ADR-008``): the continuation hold is capped by the
 #: remaining ``< 1.0 s`` TTFA budget, never by the coalescer's 750 ms ceiling alone.
 _TTFA_SOFT_CEILING_S: Final[float] = 0.92
 _DEFAULT_CONTINUATION_HOLD_S: Final[float] = 0.40
 _MIN_CONTINUATION_HOLD_S: Final[float] = 0.20
 _MAX_CONTINUATION_HOLD_S: Final[float] = 0.75
+#: ``STABLE_2_3S`` profile bounds: wider sentence accumulation & MT context
+#: isolated strictly behind ``SpeedMode.STABLE_2_3S`` so legacy benchmarks keep
+#: their sub-second SLA untouched.
+_STABLE_2_3S_TARGET_CEILING_S: Final[float] = 2.40
+_STABLE_2_3S_DEFAULT_HOLD_S: Final[float] = 1.00
+_STABLE_2_3S_MIN_HOLD_S: Final[float] = 0.55
+_STABLE_2_3S_MAX_HOLD_S: Final[float] = 1.35
+_STABLE_2_3S_MAX_MERGED_CHARS: Final[int] = 320
+_STABLE_2_3S_MT_CONTEXT_TURNS: Final[int] = 3
+_STABLE_2_3S_MT_CONTEXT_CHARS: Final[int] = 560
 #: ``ADR-008`` pause budget: the mandatory boundary silence is paid back by a
 #: matching tempo lift so one chunk's total audio length matches the pause-free
 #: v1.2 duration (otherwise the playback FIFO drifts behind on continuous speech).
@@ -181,11 +200,17 @@ def _default_capture_factory(
     return create_capture_source(config, ring_buffer, on_error=on_error)
 
 
+def _effective_fixed_tts_speed(config: SessionConfigDto) -> float:
+    """Resolve the optional ``tts_speed`` contract field into a concrete multiplier."""
+    return 1.0 if config.tts_speed is None else float(config.tts_speed)
+
+
 def _default_playback_factory(config: SessionConfigDto) -> Any:
     """Build the real headphone output engine for ``config.output_device_id``."""
     return HeadphoneOutputEngine(
         device_id=config.output_device_id,
         adaptive_speed_enabled=config.adaptive_speed_enabled,
+        fixed_speed=_effective_fixed_tts_speed(config),
     )
 
 
@@ -453,6 +478,7 @@ class PipelineOrchestrator:
         self._tts_boundary_supported: bool | None = None
         self._tts_max_speech_supported: bool | None = None
         self._tts_continuation_supported: bool | None = None
+        self._mt_context_limits_supported: bool | None = None
         self._last_final_key: str | None = None
         self._last_final_at_s = 0.0
         self._dropped_echo_finals = 0
@@ -537,6 +563,7 @@ class PipelineOrchestrator:
             self._asr_worker.set_source_language(config.source_lang)
             self._asr_worker.reset_stream()
             self._coalescer.reset()
+            self._apply_coalescer_profile(config.speed_mode)
             self._discourse.reset()
             self._apply_tts_voice_config(config.tts_voice_id, config.target_lang)
             self._set_asr_recent_context(None)
@@ -558,6 +585,7 @@ class PipelineOrchestrator:
             self._playback = playback
             playback.start()
             playback.set_adaptive_speed(config.adaptive_speed_enabled)
+            self._apply_playback_fixed_speed(playback, config)
             playback.set_playback_state_callback(ducker.on_speaking_changed)
             self._apply_playback_queue_cap(playback, config.speed_mode)
 
@@ -627,6 +655,7 @@ class PipelineOrchestrator:
             self._apply_tts_voice_config(config.tts_voice_id, config.target_lang)
         self._config = config
         self._vad.set_speed_mode(config.speed_mode)
+        self._apply_coalescer_profile(config.speed_mode)
         self._asr_worker.set_source_language(config.source_lang)
         if config.source_lang is not current.source_lang:
             self._coalescer.reset()
@@ -644,6 +673,7 @@ class PipelineOrchestrator:
                     except Exception as exc:
                         self._record_error(f"Output device switch failed: {exc}")
             playback.set_adaptive_speed(config.adaptive_speed_enabled)
+            self._apply_playback_fixed_speed(playback, config)
             self._apply_playback_queue_cap(playback, config.speed_mode)
         ducker = self._ducker
         if ducker is not None:
@@ -1027,7 +1057,11 @@ class PipelineOrchestrator:
             return
 
         chunker = StreamingClauseChunker(target_lang, speed_mode=config.speed_mode)
-        recent_turns = self._context_manager.recent_turns(target_lang=target_lang, limit=2)
+        is_stable_profile = config.speed_mode is SpeedMode.STABLE_2_3S
+        context_limit = _STABLE_2_3S_MT_CONTEXT_TURNS if is_stable_profile else 2
+        recent_turns = self._context_manager.recent_turns(
+            target_lang=target_lang, limit=context_limit
+        )
         context_turns = tuple(
             (turn.source_text, turn.translated_text) for turn in recent_turns
         )
@@ -1047,6 +1081,9 @@ class PipelineOrchestrator:
         stream_kwargs: dict[str, Any] = {}
         if context_turns:
             stream_kwargs["context_turns"] = context_turns
+            if is_stable_profile and self._mt_supports_context_limits():
+                stream_kwargs["max_context_turns"] = _STABLE_2_3S_MT_CONTEXT_TURNS
+                stream_kwargs["max_context_chars"] = _STABLE_2_3S_MT_CONTEXT_CHARS
         if replacements:
             stream_kwargs["replacements"] = replacements
         if decision.is_continuation_from_previous:
@@ -1233,8 +1270,12 @@ class PipelineOrchestrator:
                 continue
 
             try:
-                speed = playback.recommended_tts_speed()
                 adaptive = bool(self._config.adaptive_speed_enabled)
+                speed = (
+                    playback.recommended_tts_speed()
+                    if adaptive
+                    else _effective_fixed_tts_speed(self._config)
+                )
                 queued_s = self._playback_queue_seconds(playback) if adaptive else 0.0
                 pause_speed = (
                     max(speed, _CONGESTED_PAUSE_SPEED)
@@ -1311,18 +1352,51 @@ class PipelineOrchestrator:
     def _continuation_hold_budget(self) -> float:
         """Dynamic-EVS hold budget derived from the measured first-clause TTFA.
 
-        Gile's Ear-Voice Span is not a constant: it shrinks when the interpreter
-        is already close to the ``< 1.0 s`` ceiling. The budget is therefore
-        ``min(750 ms, max(200 ms, 920 ms - last measured first-clause TTFA))``,
-        so a held question can never by itself push the pipeline past the SLA.
+        In legacy ``ULTRA_FAST``/``BALANCED`` modes the hold stays tightly inside
+        the ``< 1.0 s`` SLA (``min(750 ms, max(200 ms, 920 ms - last TTFA))``).
+        In ``STABLE_2_3S`` the hold widens into the 2-3 s window so clauses and
+        slow-speaker pauses coalesce naturally before MT.
         """
         last_s = self._last_total_ttfa_ms / 1000.0
+        if self._config.speed_mode is SpeedMode.STABLE_2_3S:
+            if last_s <= 0.0:
+                return _STABLE_2_3S_DEFAULT_HOLD_S
+            return min(
+                _STABLE_2_3S_MAX_HOLD_S,
+                max(_STABLE_2_3S_MIN_HOLD_S, _STABLE_2_3S_TARGET_CEILING_S - last_s),
+            )
         if last_s <= 0.0:
             return _DEFAULT_CONTINUATION_HOLD_S
         return min(
             _MAX_CONTINUATION_HOLD_S,
             max(_MIN_CONTINUATION_HOLD_S, _TTFA_SOFT_CEILING_S - last_s),
         )
+
+    def _apply_coalescer_profile(self, speed_mode: SpeedMode) -> None:
+        """Retune coalescer bounds for ``STABLE_2_3S`` while keeping legacy modes exact."""
+        if speed_mode is SpeedMode.STABLE_2_3S:
+            self._coalescer.configure(
+                max_hold_s=_STABLE_2_3S_MAX_HOLD_S,
+                max_merged_chars=_STABLE_2_3S_MAX_MERGED_CHARS,
+            )
+        else:
+            self._coalescer.configure(
+                max_hold_s=DEFAULT_MAX_HOLD_S,
+                max_merged_chars=DEFAULT_MAX_MERGED_CHARS,
+            )
+
+    def _mt_supports_context_limits(self) -> bool:
+        """Detect whether ``mt_client.stream_translate`` accepts context limit kwargs."""
+        if self._mt_context_limits_supported is None:
+            try:
+                parameters = inspect.signature(self._mt_client.stream_translate).parameters
+                self._mt_context_limits_supported = (
+                    "max_context_turns" in parameters
+                    and "max_context_chars" in parameters
+                )
+            except (TypeError, ValueError):
+                self._mt_context_limits_supported = False
+        return self._mt_context_limits_supported
 
     def _prosody_compensated_speed(
         self, text: str, speed: float, boundary_pause_ms: float
@@ -1413,25 +1487,44 @@ class PipelineOrchestrator:
             return True
         if not item.clause.is_first or item.utterance_id in self._started_tts_utterances:
             return False
-        if self._config.speed_mode is not SpeedMode.ULTRA_FAST:
+        if self._config.speed_mode is SpeedMode.ULTRA_FAST:
+            drop_after_s = _UNSTARTED_CLAUSE_DROP_SECONDS
+        elif self._config.speed_mode is SpeedMode.STABLE_2_3S:
+            drop_after_s = _STABLE_2_3S_UNSTARTED_CLAUSE_DROP_SECONDS
+        else:
             return False
         age_s = time.perf_counter() - item.commit_timestamp_s
-        if has_newer and age_s > _UNSTARTED_CLAUSE_DROP_SECONDS:
+        if has_newer and age_s > drop_after_s:
             self._skipped_utterances.add(item.utterance_id)
             return True
         return False
 
+    def _apply_playback_fixed_speed(self, playback: Any, config: SessionConfigDto) -> None:
+        """Push the locked fixed TTS speed onto a capable playback engine."""
+        setter = getattr(playback, "set_fixed_speed", None)
+        if callable(setter):
+            setter(_effective_fixed_tts_speed(config))
+
     def _apply_playback_queue_cap(self, playback: Any, speed_mode: SpeedMode) -> None:
-        """Apply the ``ADR-005`` speaker FIFO ceiling to a capable playback engine."""
+        """Apply the speaker FIFO ceiling and ``STABLE_2_3S`` pacing buffer."""
         setter = getattr(playback, "set_max_queue_seconds", None)
-        if not callable(setter):
-            return
-        limit = (
-            _PLAYBACK_QUEUE_ULTRA_FAST_S
-            if speed_mode is SpeedMode.ULTRA_FAST
-            else _PLAYBACK_QUEUE_BALANCED_S
-        )
-        setter(limit)
+        if callable(setter):
+            if speed_mode is SpeedMode.ULTRA_FAST:
+                limit = _PLAYBACK_QUEUE_ULTRA_FAST_S
+            elif speed_mode is SpeedMode.STABLE_2_3S:
+                limit = _PLAYBACK_QUEUE_STABLE_2_3S_S
+            else:
+                limit = _PLAYBACK_QUEUE_BALANCED_S
+            setter(limit)
+        prebuffer_setter = getattr(playback, "set_playout_prebuffer_seconds", None)
+        if callable(prebuffer_setter):
+            if speed_mode is SpeedMode.STABLE_2_3S:
+                prebuffer_setter(
+                    _PLAYBACK_PREBUFFER_STABLE_2_3S_S,
+                    max_wait_seconds=_PLAYBACK_PREBUFFER_MAX_WAIT_STABLE_2_3S_S,
+                )
+            else:
+                prebuffer_setter(0.0)
 
     def _apply_tts_voice_config(
         self, voice_id: str | None, target_lang: LanguageCode
@@ -1469,6 +1562,12 @@ class PipelineOrchestrator:
             return
         setter = getattr(playback, "set_source_rate_factor", None)
         if not callable(setter):
+            return
+        if not self._config.adaptive_speed_enabled:
+            try:
+                setter(1.0)
+            except Exception as exc:
+                self._record_error(f"Playback speed update failed: {exc}")
             return
         factor = estimate_speaking_rate_factor(
             event.text,

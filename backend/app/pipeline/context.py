@@ -47,10 +47,12 @@ _CJK_RANGES: Final[tuple[tuple[int, int], ...]] = (
 _LATIN_LIMITS: Final[dict[SpeedMode, tuple[int, int]]] = {
     SpeedMode.ULTRA_FAST: (3, 6),
     SpeedMode.BALANCED: (5, 10),
+    SpeedMode.STABLE_2_3S: (8, 14),
 }
 _CJK_LIMITS: Final[dict[SpeedMode, tuple[int, int]]] = {
     SpeedMode.ULTRA_FAST: (5, 10),
     SpeedMode.BALANCED: (9, 18),
+    SpeedMode.STABLE_2_3S: (14, 24),
 }
 
 ClauseReason = Literal["punctuation", "soft_limit", "flush"]

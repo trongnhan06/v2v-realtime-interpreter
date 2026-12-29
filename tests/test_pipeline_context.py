@@ -409,12 +409,28 @@ def test_chunker_hot_speed_switch_and_validation() -> None:
     assert chunker.speed_mode is SpeedMode.ULTRA_FAST
     chunker.set_speed_mode(SpeedMode.BALANCED)
     assert chunker.speed_mode is SpeedMode.BALANCED
+    chunker.set_speed_mode(SpeedMode.STABLE_2_3S)
+    assert chunker.speed_mode is SpeedMode.STABLE_2_3S
     chunker.set_speed_mode("ultraFast")
     assert chunker.speed_mode is SpeedMode.ULTRA_FAST
     with pytest.raises(ValueError, match="Unsupported language"):
         StreamingClauseChunker("auto")
     with pytest.raises(ValueError, match="Unsupported speed mode"):
         StreamingClauseChunker("en", speed_mode="turbo")  # type: ignore[arg-type]
+
+
+def test_chunker_stable_2_3s_holds_longer_clauses_than_legacy_modes() -> None:
+    stable_en = StreamingClauseChunker("en", speed_mode=SpeedMode.STABLE_2_3S)
+    assert stable_en.feed("One two three four five,") == []
+    released = stable_en.feed(" six seven eight.")
+    assert len(released) == 1
+    assert released[0].reason == "punctuation"
+
+    stable_zh = StreamingClauseChunker("zh", speed_mode=SpeedMode.STABLE_2_3S)
+    assert stable_zh.feed("我们今天讨论新的服务架构，") == []
+    zh_released = stable_zh.feed("请大家注意。")
+    assert len(zh_released) == 1
+    assert zh_released[0].reason == "punctuation"
 
 
 # --------------------------------------------------------------------------------------

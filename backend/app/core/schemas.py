@@ -17,6 +17,8 @@ from pydantic.alias_generators import to_camel
 
 _DUCKING_LEVEL_MIN: Final[float] = 0.05
 _DUCKING_LEVEL_MAX: Final[float] = 1.0
+_TTS_SPEED_MIN: Final[float] = 0.80
+_TTS_SPEED_MAX: Final[float] = 1.55
 
 
 class CamelModel(BaseModel):
@@ -53,6 +55,7 @@ class SpeedMode(str, Enum):  # noqa: UP042
 
     ULTRA_FAST = "ultraFast"
     BALANCED = "balanced"
+    STABLE_2_3S = "stable2_3s"
 
 
 class SessionState(str, Enum):  # noqa: UP042
@@ -169,6 +172,11 @@ class SessionConfigDto(CamelModel):
     # ``ADR-011`` v1.1 additive extension: ``None`` selects the Ultra-Fast Piper
     # default for ``target_lang``; otherwise a voice ID from ``GET /api/tts/voices``.
     tts_voice_id: str | None = None
+    # ``v1.2`` additive extension: optional fixed TTS playback speed in ``[0.80, 1.55]``.
+    # ``None`` defaults to ``1.0x`` when ``adaptive_speed_enabled`` is ``False``.
+    tts_speed: float | None = Field(
+        default=None, ge=_TTS_SPEED_MIN, le=_TTS_SPEED_MAX, allow_inf_nan=False
+    )
 
     @model_validator(mode="after")
     def _validate_language_pair(self) -> Self:

@@ -134,6 +134,15 @@ VAD_PROFILES: Final[dict[SpeedMode, VadModeProfile]] = {
         soft_commit_min_frames=85,  # 2 720 ms of speech before a breath split
         soft_commit_silence_frames=6,  # 192 ms breath pause commits the clause
     ),
+    SpeedMode.STABLE_2_3S: VadModeProfile(
+        mode=SpeedMode.STABLE_2_3S,
+        min_speech_frames=8,  # 256 ms
+        min_silence_frames=22,  # 704 ms — avoids chopping slow speakers mid-pause
+        max_speech_frames=125,  # 4 000 ms hard ceiling for continuous fast speakers
+        partial_interval_frames=25,  # 800 ms
+        soft_commit_min_frames=75,  # 2 400 ms of speech before a breath split
+        soft_commit_silence_frames=8,  # 256 ms breath pause commits the clause cleanly
+    ),
 }
 
 

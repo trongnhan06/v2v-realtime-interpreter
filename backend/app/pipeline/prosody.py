@@ -862,6 +862,22 @@ class SemanticFragmentCoalescer:
         """Text of the held fragment (``""`` when idle)."""
         return "" if self._pending is None else self._pending.text
 
+    def configure(
+        self,
+        *,
+        max_hold_s: float = DEFAULT_MAX_HOLD_S,
+        max_merged_chars: int = DEFAULT_MAX_MERGED_CHARS,
+    ) -> None:
+        """Retune the hold ceiling and merge budget in place for the active profile."""
+        if max_hold_s <= 0.0:
+            raise ValueError(f"max_hold_s must be positive, got {max_hold_s!r}")
+        if max_merged_chars < 16:
+            raise ValueError(
+                f"max_merged_chars must be at least 16, got {max_merged_chars!r}"
+            )
+        self._max_hold_s = float(max_hold_s)
+        self._max_merged_chars = int(max_merged_chars)
+
     def reset(self) -> None:
         """Drop any held fragment (called when a session starts)."""
         self._pending = None

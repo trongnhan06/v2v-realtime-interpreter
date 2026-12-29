@@ -130,6 +130,11 @@
 
         <div class="segmented" role="group" aria-label="Chế độ tốc độ">
             <button type="button"
+                    class="@SpeedClass(SpeedMode.Stable2_3s)"
+                    @onclick="() => SetSpeedMode(SpeedMode.Stable2_3s)">
+                🎯 Ổn định (2–3s)
+            </button>
+            <button type="button"
                     class="@SpeedClass(SpeedMode.UltraFast)"
                     @onclick="() => SetSpeedMode(SpeedMode.UltraFast)">
                 ⚡ Siêu nhanh
@@ -137,7 +142,7 @@
             <button type="button"
                     class="@SpeedClass(SpeedMode.Balanced)"
                     @onclick="() => SetSpeedMode(SpeedMode.Balanced)">
-                🎯 Cân bằng
+                ⚖️ Cân bằng
             </button>
         </div>
 
@@ -171,6 +176,17 @@
                    value="@DuckingPercent"
                    @onchange="OnDuckingLevelChanged"
                    disabled="@(!Controller.AutoDuckingEnabled)" />
+        </label>
+
+        <label class="field">
+            <span>Tốc độ đọc cố định (khi tắt tăng tốc tự động)</span>
+            <select value="@TtsSpeedValue"
+                    @onchange="OnTtsSpeedChanged"
+                    disabled="@(Controller.AdaptiveSpeedEnabled || Controller.IsBusy)">
+                <option value="0.85">0.85x · Chậm rõ</option>
+                <option value="0.90">0.90x · Hơi chậm</option>
+                <option value="1.00">1.00x · Chuẩn (mặc định)</option>
+            </select>
         </label>
 
         <label class="switch-row">
@@ -254,6 +270,8 @@
 
     private string DuckingPercentLabel => DuckingPercent;
 
+    private string TtsSpeedValue => Controller.TtsSpeed.ToString("0.00", CultureInfo.InvariantCulture);
+
     protected override void OnInitialized()
     {
         Controller.StateChanged += OnControllerStateChanged;
@@ -309,6 +327,27 @@
         }
 
         Controller.TtsVoiceId = selected;
+        if (Controller.CurrentSessionState == SessionState.Running && !Controller.IsBusy)
+        {
+            await ApplyLiveConfigAsync();
+        }
+    }
+
+    private async Task OnTtsSpeedChanged(ChangeEventArgs args)
+    {
+        string raw = args.Value?.ToString() ?? string.Empty;
+        if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double speed))
+        {
+            return;
+        }
+
+        double clamped = Math.Clamp(speed, SessionConfigDto.TtsSpeedMinimum, SessionConfigDto.TtsSpeedMaximum);
+        if (Math.Abs(Controller.TtsSpeed - clamped) < 0.001)
+        {
+            return;
+        }
+
+        Controller.TtsSpeed = clamped;
         if (Controller.CurrentSessionState == SessionState.Running && !Controller.IsBusy)
         {
             await ApplyLiveConfigAsync();

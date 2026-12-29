@@ -352,20 +352,25 @@ def _parse_context_block(context_block: str) -> list[tuple[str, str]]:
 def _select_context_pairs(
     context_turns: Sequence[tuple[str, str]] | None,
     context_block: str | None,
+    *,
+    max_turns: int = _MAX_CONTEXT_TURNS,
+    max_chars: int = _MAX_CONTEXT_CHARS,
 ) -> list[tuple[str, str]]:
-    """Pick the newest ``<= 2`` turns that fit in ``_MAX_CONTEXT_CHARS``."""
+    """Pick the newest ``<= max_turns`` turns that fit in ``max_chars``."""
+    turn_limit = max(1, int(max_turns))
+    char_limit = max(64, int(max_chars))
     raw_pairs = list(context_turns or ())
     if not raw_pairs:
         raw_pairs = _parse_context_block(context_block or "")
     selected: list[tuple[str, str]] = []
     used = 0
-    for source, translated in reversed(raw_pairs[-_MAX_CONTEXT_TURNS:]):
+    for source, translated in reversed(raw_pairs[-turn_limit:]):
         source = source.strip()
         translated = translated.strip()
         if not source or not translated:
             continue
         cost = len(source) + len(translated)
-        if used + cost > _MAX_CONTEXT_CHARS:
+        if used + cost > char_limit:
             break
         selected.append((source, translated))
         used += cost
@@ -380,6 +385,8 @@ def build_mt_messages(
     context_block: str | None = None,
     context_turns: Sequence[tuple[str, str]] | None = None,
     glossary_block: str | None = None,
+    max_context_turns: int = _MAX_CONTEXT_TURNS,
+    max_context_chars: int = _MAX_CONTEXT_CHARS,
 ) -> list[dict[str, str]]:
     """Build a native multi-turn prompt behind the frozen system-prompt KV anchor.
 
@@ -400,7 +407,10 @@ def build_mt_messages(
         {"role": "system", "content": STATIC_SYSTEM_PROMPT},
     ]
     for previous_source, previous_translation in _select_context_pairs(
-        context_turns, context_block
+        context_turns,
+        context_block,
+        max_turns=max_context_turns,
+        max_chars=max_context_chars,
     ):
         messages.append({"role": "user", "content": f"{instruction}\n\n{previous_source}"})
         messages.append({"role": "assistant", "content": previous_translation})
@@ -505,17 +515,20 @@ class LlamaMtClient:
         glossary_block: str | None = None,
         replacements: Mapping[str, str] | None = None,
         is_continuation_from_previous: bool = False,
+        max_context_turns: int = _MAX_CONTEXT_TURNS,
+        max_context_chars: int = _MAX_CONTEXT_CHARS,
     ) -> AsyncIterator[MtTokenEvent]:
         """Stream one translation turn as :class:`MtTokenEvent` objects.
 
-        ``context_turns`` carries up to two previous ``(source, translation)``
-        pairs as native ``user``/``assistant`` history. ``replacements`` maps
-        masked ASCII placeholders (already substituted into ``source_text``)
-        back to their verbatim values. The client unmaskes and de-leaks each
-        streamed delta, so neither a partial ``ZXQTERM...`` token nor a leaked
-        instruction prefix ever reaches the subtitle/TTS stages.
-        ``is_continuation_from_previous`` tells the prosody shield that a copula
-        predicate chunk is a continuation, never a Yes/No question (``ADR-011``).
+        ``context_turns`` carries previous ``(source, translation)`` pairs as
+        native ``user``/``assistant`` history (capped to ``max_context_turns`` /
+        ``max_context_chars``). ``replacements`` maps masked ASCII placeholders
+        (already substituted into ``source_text``) back to their verbatim values.
+        The client unmaskes and de-leaks each streamed delta, so neither a
+        partial ``ZXQTERM...`` token nor a leaked instruction prefix ever reaches
+        the subtitle/TTS stages. ``is_continuation_from_previous`` tells the
+        prosody shield that a copula predicate chunk is a continuation, never a
+        Yes/No question (``ADR-011``).
         """
         messages = build_mt_messages(
             source_text,
@@ -523,6 +536,8 @@ class LlamaMtClient:
             context_block=context_block,
             context_turns=context_turns,
             glossary_block=glossary_block,
+            max_context_turns=max_context_turns,
+            max_context_chars=max_context_chars,
         )
         payload = self._build_payload(messages, source_text=source_text)
         started = time.perf_counter()

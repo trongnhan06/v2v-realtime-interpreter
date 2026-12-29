@@ -181,8 +181,12 @@ SESSION_CONFIG_KEYS: Final[tuple[str, ...]] = (
     "duckingLevel",
     "adaptiveSpeedEnabled",
 )
-#: ``ADR-011`` v1.1 additive extension keeps the canonical v1.0 fixture intact.
-SESSION_CONFIG_V11_KEYS: Final[tuple[str, ...]] = (*SESSION_CONFIG_KEYS, "ttsVoiceId")
+#: ``ADR-011`` v1.1 + ``v1.2`` additive extensions keep the canonical v1.0 fixture intact.
+SESSION_CONFIG_V12_KEYS: Final[tuple[str, ...]] = (
+    *SESSION_CONFIG_KEYS,
+    "ttsVoiceId",
+    "ttsSpeed",
+)
 TTS_VOICE_KEYS: Final[tuple[str, ...]] = (
     "id",
     "language",
@@ -459,7 +463,7 @@ def test_app_settings_reject_audio_formats_other_than_16khz_and_512_samples(
     [
         (LanguageCode, ["vi", "en", "zh", "auto"]),
         (AudioSourceMode, ["processLoopback", "browserTab", "microphone"]),
-        (SpeedMode, ["ultraFast", "balanced"]),
+        (SpeedMode, ["ultraFast", "balanced", "stable2_3s"]),
         (SessionState, ["idle", "starting", "running", "stopping", "error"]),
         (
             SidecarEventType,
@@ -530,6 +534,7 @@ def test_session_config_parses_the_canonical_contract_fixture() -> None:
     assert config.ducking_level == pytest.approx(0.30)
     assert config.adaptive_speed_enabled is True
     assert config.tts_voice_id is None
+    assert config.tts_speed is None
 
 
 def test_session_config_serializes_back_to_the_exact_camel_case_keys() -> None:
@@ -537,8 +542,12 @@ def test_session_config_serializes_back_to_the_exact_camel_case_keys() -> None:
 
     payload: dict[str, Any] = json.loads(dump_camel_json(config))
 
-    assert list(payload) == list(SESSION_CONFIG_V11_KEYS)
-    assert payload == {**CANONICAL_SESSION_CONFIG_PAYLOAD, "ttsVoiceId": None}
+    assert list(payload) == list(SESSION_CONFIG_V12_KEYS)
+    assert payload == {
+        **CANONICAL_SESSION_CONFIG_PAYLOAD,
+        "ttsVoiceId": None,
+        "ttsSpeed": None,
+    }
 
 
 def test_session_config_accepts_and_round_trips_the_optional_tts_voice_id() -> None:
@@ -551,6 +560,29 @@ def test_session_config_accepts_and_round_trips_the_optional_tts_voice_id() -> N
 
     legacy = SessionConfigDto.model_validate(_session_config())
     assert legacy.tts_voice_id is None
+
+
+@pytest.mark.parametrize("speed", [0.80, 0.85, 0.90, 1.0, 1.55])
+def test_session_config_accepts_v1_2_stable_mode_and_tts_speed_range(speed: float) -> None:
+    config = SessionConfigDto.model_validate(
+        _session_config(
+            speedMode="stable2_3s",
+            adaptiveSpeedEnabled=False,
+            ttsSpeed=speed,
+        )
+    )
+    assert config.speed_mode is SpeedMode.STABLE_2_3S
+    assert config.adaptive_speed_enabled is False
+    assert config.tts_speed == pytest.approx(speed)
+    payload = json.loads(dump_camel_json(config))
+    assert payload["speedMode"] == "stable2_3s"
+    assert payload["ttsSpeed"] == pytest.approx(speed)
+
+
+@pytest.mark.parametrize("bad_speed", [0.79, 0.5, 1.56, 2.0, float("nan"), float("inf")])
+def test_session_config_rejects_tts_speed_outside_v1_2_range(bad_speed: float) -> None:
+    with pytest.raises(ValidationError):
+        SessionConfigDto.model_validate(_session_config(ttsSpeed=bad_speed))
 
 
 def test_tts_voice_catalog_dtos_round_trip_the_v1_1_contract() -> None:
@@ -696,6 +728,7 @@ def test_camel_models_also_accept_the_python_field_names() -> None:
         duckingLevel=1.0,
         adaptiveSpeedEnabled=False,
         ttsVoiceId=None,
+        ttsSpeed=None,
     )
 
 
@@ -784,11 +817,15 @@ def test_session_status_and_glossary_round_trip_with_nested_camel_case() -> None
     assert isinstance(glossary.entries[0], GlossaryEntryDto)
     assert status_wire == {
         **status_payload,
-        "config": {**CANONICAL_SESSION_CONFIG_PAYLOAD, "ttsVoiceId": None},
+        "config": {
+            **CANONICAL_SESSION_CONFIG_PAYLOAD,
+            "ttsVoiceId": None,
+            "ttsSpeed": None,
+        },
     }
     assert glossary_wire == glossary_payload
     assert list(status_wire) == list(SESSION_STATUS_KEYS)
-    assert list(status_wire["config"]) == list(SESSION_CONFIG_V11_KEYS)
+    assert list(status_wire["config"]) == list(SESSION_CONFIG_V12_KEYS)
     assert [list(entry) for entry in glossary_wire["entries"]] == [list(GLOSSARY_ENTRY_KEYS)]
 
 

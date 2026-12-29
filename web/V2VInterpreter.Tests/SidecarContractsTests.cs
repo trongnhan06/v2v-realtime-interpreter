@@ -109,7 +109,7 @@ public sealed class SidecarContractsTests
     private static readonly string[] SessionConfigKeys =
     [
         "sourceMode", "targetProcessPid", "inputDeviceId", "outputDeviceId", "sourceLang", "targetLang",
-        "speedMode", "autoDuckingEnabled", "duckingLevel", "adaptiveSpeedEnabled", "ttsVoiceId",
+        "speedMode", "autoDuckingEnabled", "duckingLevel", "adaptiveSpeedEnabled", "ttsVoiceId", "ttsSpeed",
     ];
 
     private static readonly string[] TtsVoicesKeys = ["voices"];
@@ -149,6 +149,8 @@ public sealed class SidecarContractsTests
 
     private const string DuckingLevelViolation = "duckingLevel must be within [0.05, 1.0].";
 
+    private const string TtsSpeedViolation = "ttsSpeed must be within [0.8, 1.55].";
+
     [Theory]
     [InlineData(LanguageCode.Vi, "vi")]
     [InlineData(LanguageCode.En, "en")]
@@ -159,6 +161,7 @@ public sealed class SidecarContractsTests
     [InlineData(AudioSourceMode.Microphone, "microphone")]
     [InlineData(SpeedMode.UltraFast, "ultraFast")]
     [InlineData(SpeedMode.Balanced, "balanced")]
+    [InlineData(SpeedMode.Stable2_3s, "stable2_3s")]
     [InlineData(SessionState.Idle, "idle")]
     [InlineData(SessionState.Starting, "starting")]
     [InlineData(SessionState.Running, "running")]
@@ -286,11 +289,11 @@ public sealed class SidecarContractsTests
         SessionConfigDto dto = Read<SessionConfigDto>(CanonicalSessionConfigJson);
 
         Assert.Equal(SampleSessionConfig(), dto);
-        string expectedV11 = CanonicalSessionConfigJson.Replace(
+        string expectedV12 = CanonicalSessionConfigJson.Replace(
             "\"adaptiveSpeedEnabled\": true",
-            "\"adaptiveSpeedEnabled\": true,\n  \"ttsVoiceId\": null",
+            "\"adaptiveSpeedEnabled\": true,\n  \"ttsVoiceId\": null,\n  \"ttsSpeed\": null",
             StringComparison.Ordinal);
-        AssertJsonEquivalent(expectedV11, JsonSerializer.Serialize(dto, SidecarJson.Options));
+        AssertJsonEquivalent(expectedV12, JsonSerializer.Serialize(dto, SidecarJson.Options));
     }
 
     [Fact]
@@ -303,6 +306,45 @@ public sealed class SidecarContractsTests
         Assert.Equal(SessionConfigKeys, Keys(ElementAt(json)));
         Assert.Equal("vi_vieneu_xuantien", StringValue(json, "ttsVoiceId"));
         Assert.Equal(original, Read<SessionConfigDto>(json));
+    }
+
+    [Theory]
+    [InlineData(0.80)]
+    [InlineData(0.85)]
+    [InlineData(0.90)]
+    [InlineData(1.0)]
+    [InlineData(1.55)]
+    public void SessionConfigDto_round_trips_v1_2_stable_mode_and_tts_speed(double ttsSpeed)
+    {
+        SessionConfigDto original = SampleSessionConfig() with
+        {
+            SpeedMode = SpeedMode.Stable2_3s,
+            AdaptiveSpeedEnabled = false,
+            TtsSpeed = ttsSpeed,
+        };
+
+        string json = JsonSerializer.Serialize(original, SidecarJson.Options);
+
+        Assert.Equal(SessionConfigKeys, Keys(ElementAt(json)));
+        Assert.Equal("stable2_3s", StringValue(json, "speedMode"));
+        Assert.Equal(ttsSpeed, ElementAt(json, "ttsSpeed").GetDouble());
+        Assert.Equal(original, Read<SessionConfigDto>(json));
+        Assert.Empty(original.Validate());
+    }
+
+    [Theory]
+    [InlineData(0.79)]
+    [InlineData(0.5)]
+    [InlineData(1.56)]
+    [InlineData(2.0)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void SessionConfigDto_validate_rejects_tts_speed_outside_v1_2_range(double ttsSpeed)
+    {
+        SessionConfigDto config = SampleSessionConfig() with { TtsSpeed = ttsSpeed };
+        string[] expected = [TtsSpeedViolation];
+
+        Assert.Equal(expected, config.Validate());
     }
 
     [Fact]
@@ -620,6 +662,7 @@ public sealed class SidecarContractsTests
         Assert.Null(dto.InputDeviceId);
         Assert.Null(dto.OutputDeviceId);
         Assert.Null(dto.TtsVoiceId);
+        Assert.Null(dto.TtsSpeed);
         Assert.Equal(AudioSourceMode.Microphone, dto.SourceMode);
         Assert.Equal(SpeedMode.Balanced, dto.SpeedMode);
         Assert.Empty(dto.Validate());

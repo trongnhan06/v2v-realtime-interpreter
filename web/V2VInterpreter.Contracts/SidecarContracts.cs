@@ -48,6 +48,7 @@ public enum SpeedMode
 {
     UltraFast,
     Balanced,
+    Stable2_3s,
 }
 
 /// <summary>Lifecycle state of an interpretation session.</summary>
@@ -181,6 +182,12 @@ public sealed record SessionConfigDto
     /// <summary>Highest ducking level allowed by the contract.</summary>
     public const double DuckingLevelMaximum = 1.0;
 
+    /// <summary>Lowest fixed TTS speed allowed by the v1.2 contract.</summary>
+    public const double TtsSpeedMinimum = 0.80;
+
+    /// <summary>Highest fixed TTS speed allowed by the v1.2 contract.</summary>
+    public const double TtsSpeedMaximum = 1.55;
+
     public required AudioSourceMode SourceMode { get; init; }
 
     public int? TargetProcessPid { get; init; }
@@ -208,6 +215,12 @@ public sealed record SessionConfigDto
     public string? TtsVoiceId { get; init; }
 
     /// <summary>
+    /// Optional v1.2 fixed TTS playback speed in <c>[0.80, 1.55]</c>; <see langword="null"/>
+    /// defaults to <c>1.0x</c> when <see cref="AdaptiveSpeedEnabled"/> is <see langword="false"/>.
+    /// </summary>
+    public double? TtsSpeed { get; init; }
+
+    /// <summary>
     /// Applies the same rules as the Pydantic model validator in
     /// <c>backend/app/core/schemas.py</c>. Returns every violated rule; an empty
     /// list means the configuration is valid.
@@ -230,6 +243,13 @@ public sealed record SessionConfigDto
         {
             violations.Add(
                 $"duckingLevel must be within [{FormatLevel(DuckingLevelMinimum)}, {FormatLevel(DuckingLevelMaximum)}].");
+        }
+
+        if (TtsSpeed is double ttsSpeed
+            && (!double.IsFinite(ttsSpeed) || ttsSpeed < TtsSpeedMinimum || ttsSpeed > TtsSpeedMaximum))
+        {
+            violations.Add(
+                $"ttsSpeed must be within [{FormatLevel(TtsSpeedMinimum)}, {FormatLevel(TtsSpeedMaximum)}].");
         }
 
         return violations.AsReadOnly();

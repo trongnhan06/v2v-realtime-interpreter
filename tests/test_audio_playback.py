@@ -314,6 +314,64 @@ def test_engine_source_rate_factor_lifts_speed_floor_and_resets() -> None:
     assert engine.source_rate_factor == pytest.approx(1.0)
 
 
+def test_wsola_preserves_pitch_at_slower_speeds_without_overflow() -> None:
+    sample_rate = 44100
+    tone = _tone(sample_rate, 1.0)
+    for speed in (0.85, 0.90):
+        stretched = time_scale_wsola(tone, sample_rate, speed)
+        assert stretched.dtype == np.float32
+        assert stretched.size / tone.size == pytest.approx(1.0 / speed, rel=0.04)
+        assert _dominant_frequency(stretched, sample_rate) == pytest.approx(440.0, abs=12.0)
+        assert np.all(np.isfinite(stretched))
+        assert float(np.max(np.abs(stretched))) <= 1.0
+
+
+def test_engine_fixed_speed_locks_when_adaptive_disabled() -> None:
+    engine = _engine(_StreamFactory(), adaptive_speed_enabled=False, fixed_speed=0.85)
+    engine.start()
+
+    assert engine.fixed_speed == pytest.approx(0.85)
+    assert engine.recommended_tts_speed() == pytest.approx(0.85)
+    engine.set_source_rate_factor(1.45)
+    assert engine.recommended_tts_speed() == pytest.approx(0.85)
+    applied = engine.enqueue(
+        _tone(24000, 1.0), sample_rate_hz=24000, already_speed_adjusted=True
+    )
+    assert applied == pytest.approx(0.85)
+    assert engine.stats().current_speed == pytest.approx(0.85)
+
+    engine.set_fixed_speed(0.90)
+    assert engine.recommended_tts_speed() == pytest.approx(0.90)
+    with pytest.raises(ValueError, match="fixed_speed"):
+        engine.set_fixed_speed(0.50)
+
+    engine.stop()
+
+
+def test_engine_playout_prebuffer_holds_until_threshold_or_max_wait() -> None:
+    factory = _StreamFactory()
+    engine = _engine(factory, channels=1, adaptive_speed_enabled=False)
+    engine.set_playout_prebuffer_seconds(0.50, max_wait_seconds=0.20)
+    engine.start()
+    stream = factory.created[0]
+
+    # Enqueue 0.10 s (< 0.50 s prebuffer): audio stays buffered until max_wait elapses.
+    chunk = np.full(4800, 0.25, dtype=np.float32)
+    engine.enqueue(chunk, sample_rate_hz=48000, already_speed_adjusted=True)
+    assert engine.is_speaking is False
+
+    # First 0.10 s of callbacks output silence while waiting.
+    first_wait = _drive(stream, blocks=1, frames=4800)
+    assert float(np.max(np.abs(first_wait[0]))) == pytest.approx(0.0)
+    assert engine.stats().samples_played == 0
+
+    # After waiting >= max_wait_seconds (0.20 s), playback releases the buffered audio.
+    released = _drive(stream, blocks=3, frames=4800)
+    assert any(float(np.max(np.abs(buf))) > 0.1 for buf in released)
+    assert engine.stats().samples_played == 4800
+    engine.stop()
+
+
 def test_wsola_identity_short_and_invalid_inputs() -> None:
     tone = _tone(24000, 0.5)
     identity = time_scale_wsola(tone, 24000, 1.0)

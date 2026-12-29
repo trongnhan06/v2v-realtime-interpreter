@@ -187,3 +187,18 @@ Returns the catalog of selectable local CPU TTS voices (`0 MB` VRAM) across `vi`
   ]
 }
 ```
+
+---
+
+## 6. Contract v1.2 Additive Extension (Backward-Compatible)
+
+All v1.0 and v1.1 payloads remain 100% valid. Two additive capabilities support the default steady 2–3 s listening profile:
+
+### 6.1 `SpeedMode.STABLE_2_3S` (`"stable2_3s"`)
+- Added alongside `"ultraFast"` and `"balanced"` without changing any legacy mode parameter.
+- Widens VAD silence/clause accumulation, coalescer hold budget, MT sliding context, clause chunking, and playback pre-buffer/FIFO ceiling to maintain steady 2–3 s output pacing.
+
+### 6.2 Optional `ttsSpeed` on `SessionConfigDto`
+- `ttsSpeed`: `number | null` (optional, defaults to `null`, validated in `[0.80, 1.55]`).
+  - When `adaptiveSpeedEnabled` is `false`, TTS playback is locked strictly to `ttsSpeed ?? 1.0` (e.g., `0.85x`, `0.90x`, `1.00x`), bypassing WSOLA catch-up, source speaking-rate floors, and prosody tempo compensation.
+  - When `adaptiveSpeedEnabled` is `true`, the legacy `1.00x -> 1.55x` adaptive catch-up path runs unchanged.

@@ -39,6 +39,7 @@ from scipy.signal import resample_poly
 _LOGGER = logging.getLogger(__name__)
 
 MIN_SPEED_FACTOR: Final[float] = 1.0
+MIN_TTS_SPEED_FACTOR: Final[float] = 0.80
 MAX_SPEED_FACTOR: Final[float] = 1.55
 DEFAULT_FADE_MS: Final[float] = 5.0
 DEFAULT_MAX_QUEUE_SECONDS: Final[float] = 12.0
@@ -333,7 +334,9 @@ def time_scale_wsola(
     window = np.hanning(win).astype(np.float64)
     signal = array.astype(np.float64)
 
-    out = np.zeros(total + win + hop_s, dtype=np.float64)
+    max_frames = ((total - win) // hop_a) + 1
+    out_capacity = max(total + win + hop_s, max_frames * hop_s + win)
+    out = np.zeros(out_capacity, dtype=np.float64)
     norm = np.zeros_like(out)
 
     reference: np.ndarray | None = None
@@ -441,6 +444,9 @@ class HeadphoneOutputEngine:
         channels: int = 1,
         blocksize: int | None = None,
         adaptive_speed_enabled: bool = True,
+        fixed_speed: float = 1.0,
+        playout_prebuffer_seconds: float = 0.0,
+        playout_prebuffer_max_wait_seconds: float | None = None,
         max_queue_seconds: float = DEFAULT_MAX_QUEUE_SECONDS,
         idle_debounce_ms: float = DEFAULT_IDLE_DEBOUNCE_MS,
         gain: float = 1.0,
@@ -472,6 +478,29 @@ class HeadphoneOutputEngine:
             raise ValueError(
                 f"default_endpoint_poll_s must be positive, got {default_endpoint_poll_s}"
             )
+        fixed_speed_value = float(fixed_speed)
+        if not math.isfinite(fixed_speed_value) or not (
+            MIN_TTS_SPEED_FACTOR <= fixed_speed_value <= MAX_SPEED_FACTOR
+        ):
+            raise ValueError(
+                f"fixed_speed must be in [{MIN_TTS_SPEED_FACTOR}, {MAX_SPEED_FACTOR}], "
+                f"got {fixed_speed!r}"
+            )
+        prebuffer_s = float(playout_prebuffer_seconds)
+        if not math.isfinite(prebuffer_s) or prebuffer_s < 0.0:
+            raise ValueError(
+                f"playout_prebuffer_seconds must be >= 0, got {playout_prebuffer_seconds!r}"
+            )
+        prebuffer_max_wait_s = (
+            prebuffer_s
+            if playout_prebuffer_max_wait_seconds is None
+            else float(playout_prebuffer_max_wait_seconds)
+        )
+        if not math.isfinite(prebuffer_max_wait_s) or prebuffer_max_wait_s < 0.0:
+            raise ValueError(
+                "playout_prebuffer_max_wait_seconds must be >= 0, "
+                f"got {playout_prebuffer_max_wait_seconds!r}"
+            )
 
         follow_default = device_id is None if follow_system_default is None else bool(
             follow_system_default
@@ -492,6 +521,11 @@ class HeadphoneOutputEngine:
         self._device_info_fn = device_info_fn or self._default_device_info
         self._stream_factory = stream_factory or self._default_stream_factory
         self._speed_controller = AdaptiveSpeedController(enabled=adaptive_speed_enabled)
+        self._fixed_speed = fixed_speed_value
+        self._playout_prebuffer_seconds = prebuffer_s
+        self._playout_prebuffer_max_wait_seconds = prebuffer_max_wait_s
+        self._prebuffering = False
+        self._prebuffer_waited_samples = 0
         self._source_rate_factor = MIN_SPEED_FACTOR
         self._default_endpoint_poll_s = float(default_endpoint_poll_s)
         self._default_endpoint_probe = (
@@ -577,6 +611,49 @@ class HeadphoneOutputEngine:
         with self._lock:
             return self._source_rate_factor
 
+    @property
+    def fixed_speed(self) -> float:
+        """Locked TTS speed used whenever adaptive speed is disabled."""
+        with self._lock:
+            return self._fixed_speed
+
+    def set_fixed_speed(self, speed: float) -> None:
+        """Set the locked playback/TTS speed used when adaptive speed is disabled."""
+        value = float(speed)
+        if not math.isfinite(value) or not (
+            MIN_TTS_SPEED_FACTOR <= value <= MAX_SPEED_FACTOR
+        ):
+            raise ValueError(
+                f"fixed_speed must be in [{MIN_TTS_SPEED_FACTOR}, {MAX_SPEED_FACTOR}], "
+                f"got {speed!r}"
+            )
+        with self._lock:
+            self._fixed_speed = value
+
+    def set_playout_prebuffer_seconds(
+        self,
+        seconds: float,
+        *,
+        max_wait_seconds: float | None = None,
+    ) -> None:
+        """Configure optional initial jitter-buffer hold before starting drain from idle."""
+        value = float(seconds)
+        if not math.isfinite(value) or value < 0.0:
+            raise ValueError(
+                f"playout_prebuffer_seconds must be >= 0, got {seconds!r}"
+            )
+        max_wait = value if max_wait_seconds is None else float(max_wait_seconds)
+        if not math.isfinite(max_wait) or max_wait < 0.0:
+            raise ValueError(
+                f"max_wait_seconds must be >= 0, got {max_wait_seconds!r}"
+            )
+        with self._lock:
+            self._playout_prebuffer_seconds = value
+            self._playout_prebuffer_max_wait_seconds = max_wait
+            if value <= 0.0:
+                self._prebuffering = False
+                self._prebuffer_waited_samples = 0
+
     def set_source_rate_factor(self, factor: float) -> None:
         """Raise the tempo floor for fast source speech (``1.00x -> 1.55x``).
 
@@ -654,6 +731,8 @@ class HeadphoneOutputEngine:
                 self._fifo_offset = 0
                 self._queued_samples = 0
                 self._silent_samples = 0
+                self._prebuffering = False
+                self._prebuffer_waited_samples = 0
                 self._stream_generation += 1
 
             if speaking:
@@ -713,9 +792,13 @@ class HeadphoneOutputEngine:
                     raise AudioPlaybackError("HeadphoneOutputEngine is not started")
                 output_rate = self._active_sr
 
-            applied_speed = self._speed_controller.update(
-                self.queued_seconds(), source_rate_factor=self._source_rate_factor
-            )
+            if self._speed_controller.enabled:
+                applied_speed = self._speed_controller.update(
+                    self.queued_seconds(), source_rate_factor=self._source_rate_factor
+                )
+            else:
+                with self._lock:
+                    applied_speed = self._fixed_speed
 
             pcm = prepare_playback_pcm(
                 samples,
@@ -731,14 +814,30 @@ class HeadphoneOutputEngine:
             with self._lock:
                 if not self._running:
                     raise AudioPlaybackError("HeadphoneOutputEngine is not started")
+                was_empty = self._queued_samples == 0
                 pcm = self._trim_to_capacity_locked(pcm)
                 if pcm.size:
                     self._fifo.append(pcm)
                     self._queued_samples += int(pcm.size)
                     self._chunks_enqueued += 1
-                    if not self._is_speaking:
-                        self._is_speaking = True
-                        became_speaking = True
+                    prebuffer_samples = round(
+                        self._playout_prebuffer_seconds * self._active_sr
+                    )
+                    if (
+                        prebuffer_samples > 0
+                        and not self._is_speaking
+                        and (was_empty or self._prebuffering)
+                        and self._queued_samples < prebuffer_samples
+                    ):
+                        if not self._prebuffering:
+                            self._prebuffering = True
+                            self._prebuffer_waited_samples = 0
+                    else:
+                        self._prebuffering = False
+                        self._prebuffer_waited_samples = 0
+                        if not self._is_speaking:
+                            self._is_speaking = True
+                            became_speaking = True
                     self._silent_samples = 0
 
         if became_speaking:
@@ -747,6 +846,9 @@ class HeadphoneOutputEngine:
 
     def recommended_tts_speed(self) -> float:
         """Tempo the TTS engine should synthesise the next chunk with."""
+        if not self._speed_controller.enabled:
+            with self._lock:
+                return self._fixed_speed
         return self._speed_controller.update(
             self.queued_seconds(), source_rate_factor=self._source_rate_factor
         )
@@ -869,7 +971,11 @@ class HeadphoneOutputEngine:
                 channels=self._active_channels,
                 queued_samples=queued,
                 queued_seconds=queued / float(self._active_sr) if queued else 0.0,
-                current_speed=self._speed_controller.current_speed,
+                current_speed=(
+                    self._speed_controller.current_speed
+                    if self._speed_controller.enabled
+                    else self._fixed_speed
+                ),
                 chunks_enqueued=self._chunks_enqueued,
                 chunks_played=self._chunks_played,
                 samples_played=self._samples_played,
@@ -889,6 +995,8 @@ class HeadphoneOutputEngine:
             self._fifo_offset = 0
             self._queued_samples = 0
             self._silent_samples = 0
+            self._prebuffering = False
+            self._prebuffer_waited_samples = 0
             if self._is_speaking:
                 self._is_speaking = False
                 became_idle = True
@@ -939,16 +1047,40 @@ class HeadphoneOutputEngine:
             stopped = False
             with self._lock:
                 active = gate is None or gate[0] == self._stream_generation
-                copied = self._drain_locked(block) if active else 0
+                copied = 0
+                if active and self._prebuffering:
+                    prebuffer_samples = round(
+                        self._playout_prebuffer_seconds * self._active_sr
+                    )
+                    max_wait_samples = round(
+                        self._playout_prebuffer_max_wait_seconds * self._active_sr
+                    )
+                    if (
+                        self._queued_samples >= prebuffer_samples
+                        or self._prebuffer_waited_samples >= max_wait_samples
+                    ):
+                        self._prebuffering = False
+                        self._prebuffer_waited_samples = 0
+                    else:
+                        self._prebuffer_waited_samples += int(frames)
+                if active and not self._prebuffering:
+                    copied = self._drain_locked(block)
                 if active:
                     if copied > 0:
                         self._silent_samples = 0
+                        if not self._is_speaking:
+                            self._is_speaking = True
+                            started = True
                     elif self._is_speaking:
                         self._silent_samples += int(frames)
                         if self._silent_samples >= self._debounce_samples:
                             self._is_speaking = False
                             stopped = True
-                    if not self._is_speaking and self._queued_samples > 0:
+                    if (
+                        not self._is_speaking
+                        and not self._prebuffering
+                        and self._queued_samples > 0
+                    ):
                         self._is_speaking = True
                         started = True
 

@@ -527,3 +527,27 @@ def test_golden_speech_clips_commit_final_segments(clip: str) -> None:
             assert bool(np.all(np.isfinite(segment.audio)))
             assert -120.0 <= segment.rms_dbfs <= 0.0
             previous_id = segment.segment_id
+
+
+def test_stable_2_3s_profile_widens_silence_without_changing_legacy_profiles() -> None:
+    ultra = VAD_PROFILES[SpeedMode.ULTRA_FAST]
+    balanced = VAD_PROFILES[SpeedMode.BALANCED]
+    stable = VAD_PROFILES[SpeedMode.STABLE_2_3S]
+
+    assert ultra.min_silence_frames == 8
+    assert ultra.max_speech_frames == 65
+    assert balanced.min_silence_frames == 16
+    assert balanced.max_speech_frames == 150
+
+    assert stable.min_speech_frames == 8
+    assert stable.min_silence_frames == 22
+    assert stable.soft_commit_min_frames == 75
+    assert stable.soft_commit_silence_frames == 8
+    assert stable.max_speech_frames == 125
+
+    # A 15-frame pause (480 ms) does NOT prematurely commit a short slow-speaker utterance.
+    probs = [0.9] * 10 + [0.1] * 15 + [0.9] * 5 + [0.1] * 22
+    engine = DualModeVadEndpointing(mode=SpeedMode.STABLE_2_3S, scorer=ScriptedScorer(probs))
+    finals = [seg for seg in _feed(engine, probs) if seg is not None]
+    assert len(finals) == 1
+    assert finals[0].commit_reason == "silence"

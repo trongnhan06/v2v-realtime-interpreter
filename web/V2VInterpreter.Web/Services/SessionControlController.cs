@@ -98,8 +98,8 @@ public sealed class SessionControlController : IDisposable
     /// <summary>Selected local CPU TTS voice id; <see langword="null"/> = Piper default.</summary>
     public string? TtsVoiceId { get; set; }
 
-    /// <summary>Latency / quality trade-off.</summary>
-    public SpeedMode SpeedMode { get; set; } = SpeedMode.UltraFast;
+    /// <summary>Latency / quality trade-off (defaults to stable 2–3 s listening profile).</summary>
+    public SpeedMode SpeedMode { get; set; } = SpeedMode.Stable2_3s;
 
     /// <summary>Duck other applications while the interpreter speaks.</summary>
     public bool AutoDuckingEnabled { get; set; } = true;
@@ -107,8 +107,11 @@ public sealed class SessionControlController : IDisposable
     /// <summary>Duck level in the frozen contract range <c>[0.05, 1.0]</c>.</summary>
     public double DuckingLevel { get; set; } = 0.30;
 
-    /// <summary>Adaptive TTS catch-up (1.0x → 1.25x).</summary>
-    public bool AdaptiveSpeedEnabled { get; set; } = true;
+    /// <summary>Adaptive TTS catch-up (1.0x → 1.55x); disabled by default for steady listening.</summary>
+    public bool AdaptiveSpeedEnabled { get; set; }
+
+    /// <summary>Locked TTS speed in <c>[0.80, 1.55]</c> used when adaptive speed is disabled.</summary>
+    public double TtsSpeed { get; set; } = 1.0;
 
     // ---------------------------------------------------------------- runtime state
 
@@ -447,6 +450,7 @@ public sealed class SessionControlController : IDisposable
         DuckingLevel = DuckingLevel,
         AdaptiveSpeedEnabled = AdaptiveSpeedEnabled,
         TtsVoiceId = TtsVoiceId,
+        TtsSpeed = TtsSpeed,
     };
 
     /// <inheritdoc />
@@ -579,6 +583,7 @@ public sealed class SessionControlController : IDisposable
         DuckingLevel = config.DuckingLevel;
         AdaptiveSpeedEnabled = config.AdaptiveSpeedEnabled;
         TtsVoiceId = config.TtsVoiceId;
+        TtsSpeed = config.TtsSpeed ?? 1.0;
     }
 
     private async Task LoadVoicesSafelyAsync(CancellationToken cancellationToken)

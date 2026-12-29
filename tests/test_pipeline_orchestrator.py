@@ -78,6 +78,7 @@ def _config(
     ducking_level: float = 0.3,
     adaptive_speed_enabled: bool = True,
     tts_voice_id: str | None = None,
+    tts_speed: float | None = None,
 ) -> SessionConfigDto:
     return SessionConfigDto(
         source_mode=source_mode,
@@ -91,6 +92,7 @@ def _config(
         ducking_level=ducking_level,
         adaptive_speed_enabled=adaptive_speed_enabled,
         tts_voice_id=tts_voice_id,
+        tts_speed=tts_speed,
     )
 
 
@@ -1950,5 +1952,53 @@ async def test_update_config_hot_switches_tts_voice_without_restart() -> None:
         assert status.session_id == started.session_id
         assert status.config.tts_voice_id == "vi_vieneu_adam"
         assert tts.voice_calls[-1] == ("vi_vieneu_adam", VI)
+    finally:
+        await orchestrator.stop_session()
+
+
+async def test_stable_2_3s_locks_tts_speed_and_widens_context_and_buffers() -> None:
+    async def script(text: str, target_lang: LanguageCode) -> Any:
+        reply = f"Bản dịch đầy đủ cho câu: {text}"
+        yield _mt_token(reply, reply, is_final=True)
+
+    vad = FakeVad()
+    asr = FakeAsrWorker(_echo_final())
+    mt = FakeMtClient(script)
+    tts = FakeTtsRouter()
+    orchestrator, harness = _build(vad=vad, asr=asr, mt=mt, tts=tts)
+    events = orchestrator.subscribe_events()
+
+    cfg = _config(
+        speed_mode=SpeedMode.STABLE_2_3S,
+        adaptive_speed_enabled=False,
+        tts_speed=0.85,
+    )
+    await orchestrator.start_session(cfg)
+    try:
+        assert vad.mode is SpeedMode.STABLE_2_3S
+        assert harness.playback is not None
+        assert harness.playback.adaptive_speed is False
+        assert harness.playback.max_queue_seconds == pytest.approx(8.0)
+        assert orchestrator._continuation_hold_budget() == pytest.approx(1.0)
+
+        for idx in range(1, 5):
+            orchestrator._handle_final_event(
+                _asr_event(
+                    idx,
+                    f"Sentence number {idx} with enough words to carry full context cleanly.",
+                    is_final=True,
+                )
+            )
+            await _next_event(
+                events,
+                event_type=SidecarEventType.FINAL_MT,
+                predicate=lambda event, expected=f"utt-{idx}": event.utterance_id == expected,
+            )
+
+        await _wait_until(lambda: len(tts.calls) >= 4)
+        # Every synthesized clause is strictly locked to 0.85x (no WSOLA/prosody speedup).
+        assert all(speed == pytest.approx(0.85) for _text, _lang, speed in tts.calls)
+        # 4th turn receives 3 prior context turns in STABLE_2_3S (vs 2 in legacy modes).
+        assert len(mt.calls[3]["extra"]["context_turns"]) == 3
     finally:
         await orchestrator.stop_session()
