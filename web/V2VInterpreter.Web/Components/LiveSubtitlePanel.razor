@@ -1,5 +1,6 @@
 @using Microsoft.JSInterop
 @inject LiveSubtitleFeedController Feed
+@inject SessionControlController SessionControl
 @inject IJSRuntime JS
 @inject ILogger<LiveSubtitlePanel> Logger
 @implements IAsyncDisposable
@@ -76,12 +77,29 @@
                 {
                     TranscriptParagraph paragraph = paragraphs[pIndex];
                     bool isLatestParagraph = Feed.NewestFirst && pIndex == 0;
+                    string paragraphSpeakerLabel = string.IsNullOrWhiteSpace(paragraph.SpeakerLabel)
+                        ? (paragraph.SpeakerId ?? string.Empty)
+                        : paragraph.SpeakerLabel;
+                    bool paragraphFocused = IsSpeakerFocused(paragraph.SpeakerId);
                     <article class="@(isLatestParagraph ? "transcript-paragraph transcript-paragraph-latest" : "transcript-paragraph")" data-paragraph-index="@paragraph.ParagraphIndex">
                         <header class="paragraph-meta">
                             <span class="subtitle-time">@paragraph.StartedAt.ToString("HH:mm", CultureInfo.InvariantCulture)</span>
                             @if (isLatestParagraph)
                             {
                                 <span class="latest-chip">Mới nhất</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(paragraphSpeakerLabel))
+                            {
+                                <button type="button"
+                                        class="@SpeakerPillClass(paragraph.SpeakerId, paragraphFocused)"
+                                        title="Bấm để ưu tiên tách giọng này khi nói đè"
+                                        @onclick="() => ToggleSpeakerFocusAsync(paragraph.SpeakerId, paragraphFocused)">
+                                    @paragraphSpeakerLabel
+                                </button>
+                            }
+                            @if (paragraph.IsOverlappingSpeech)
+                            {
+                                <span class="overlap-chip">Nói song song</span>
                             }
                             <span class="paragraph-pair">· @Lang(paragraph.SourceLang) → @Lang(paragraph.TargetLang)</span>
                         </header>
@@ -127,6 +145,10 @@
             {
                 SubtitleUtteranceItem item = displayItems[index];
                 bool isLatest = Feed.NewestFirst && index == 0;
+                string itemSpeakerLabel = string.IsNullOrWhiteSpace(item.SpeakerLabel)
+                    ? (item.SpeakerId ?? string.Empty)
+                    : item.SpeakerLabel;
+                bool itemFocused = IsSpeakerFocused(item.SpeakerId);
                 <article class="@ItemClass(item, isLatest)">
                     <header class="subtitle-meta">
                         <span class="subtitle-time">@item.Timestamp.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</span>
@@ -135,6 +157,19 @@
                             <span class="latest-chip">Mới nhất</span>
                         }
                         <span class="@StatusChipClass(item)">@(item.IsComplete ? "Hoàn tất" : "Đang dịch...")</span>
+                        @if (!string.IsNullOrWhiteSpace(itemSpeakerLabel))
+                        {
+                            <button type="button"
+                                    class="@SpeakerPillClass(item.SpeakerId, itemFocused)"
+                                    title="Bấm để ưu tiên tách giọng này khi nói đè"
+                                    @onclick="() => ToggleSpeakerFocusAsync(item.SpeakerId, itemFocused)">
+                                @itemSpeakerLabel
+                            </button>
+                        }
+                        @if (item.IsOverlappingSpeech)
+                        {
+                            <span class="overlap-chip">Nói song song</span>
+                        }
                         <span class="subtitle-pair">@Lang(item.SourceLang) → @Lang(item.TargetLang)</span>
                     </header>
 
@@ -181,6 +216,7 @@
     protected override void OnInitialized()
     {
         Feed.StateChanged += OnFeedStateChanged;
+        SessionControl.StateChanged += OnFeedStateChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -274,6 +310,46 @@
     private static string SpanClass(TranscriptSpan span)
         => span.IsActive ? "flow-span flow-span-active" : "flow-span";
 
+    private bool IsSpeakerFocused(string? speakerId)
+        => !string.IsNullOrWhiteSpace(speakerId)
+            && !string.IsNullOrWhiteSpace(SessionControl.FocusedSpeakerId)
+            && string.Equals(SessionControl.FocusedSpeakerId, speakerId, StringComparison.Ordinal);
+
+    private static string SpeakerPillClass(string? speakerId, bool isFocused)
+        => "speaker-pill " + SpeakerColorClass(speakerId) + (isFocused ? " speaker-pill-focused" : string.Empty);
+
+    private static string SpeakerColorClass(string? speakerId)
+    {
+        int colorIndex = 1;
+        if (!string.IsNullOrWhiteSpace(speakerId))
+        {
+            int separator = speakerId.LastIndexOf('-');
+            string suffix = separator >= 0 && separator < speakerId.Length - 1
+                ? speakerId[(separator + 1)..]
+                : string.Empty;
+            if (int.TryParse(suffix, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)
+                && number > 0)
+            {
+                colorIndex = ((number - 1) % 4) + 1;
+            }
+            else
+            {
+                int hash = 0;
+                foreach (char character in speakerId)
+                {
+                    hash = ((hash * 31) + character) & 0x7fffffff;
+                }
+
+                colorIndex = (hash % 4) + 1;
+            }
+        }
+
+        return "speaker-color-" + colorIndex.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private Task ToggleSpeakerFocusAsync(string? speakerId, bool isFocused)
+        => SessionControl.FocusSpeakerAsync(isFocused ? null : speakerId);
+
     private static string ItemClass(SubtitleUtteranceItem item, bool isLatest)
     {
         string state = item.IsComplete ? "subtitle-item subtitle-item-complete" : "subtitle-item subtitle-item-draft";
@@ -288,6 +364,13 @@
         LanguageCode.Vi => "VI",
         LanguageCode.En => "EN",
         LanguageCode.Zh => "ZH",
+        LanguageCode.Ja => "JA",
+        LanguageCode.Ko => "KO",
+        LanguageCode.Fr => "FR",
+        LanguageCode.De => "DE",
+        LanguageCode.Es => "ES",
+        LanguageCode.It => "IT",
+        LanguageCode.Ru => "RU",
         LanguageCode.Auto => "AUTO",
         _ => "—",
     };
@@ -306,6 +389,7 @@
 
         _disposed = true;
         Feed.StateChanged -= OnFeedStateChanged;
+        SessionControl.StateChanged -= OnFeedStateChanged;
 
         if (_scrollModule is not null)
         {

@@ -46,6 +46,15 @@ public sealed class SubtitleUtteranceItem
     /// <summary>Per-stage latency of this utterance, when the sidecar reported it.</summary>
     public LatencyBreakdownDto? Latency { get; internal set; }
 
+    /// <summary>Optional multi-speaker id reported by the sidecar (e.g. <c>"spk-1"</c>, ADR-012 v1.5).</summary>
+    public string? SpeakerId { get; internal set; }
+
+    /// <summary>Optional human-readable speaker label reported by the sidecar (e.g. <c>"Người nói 1"</c>).</summary>
+    public string? SpeakerLabel { get; internal set; }
+
+    /// <summary>True when the sidecar detected simultaneous overlapped speech on this utterance.</summary>
+    public bool IsOverlappingSpeech { get; internal set; }
+
     /// <summary>A line counts as complete once its translation is final or a final source already has a translation.</summary>
     public bool IsComplete => IsTranslationFinal
         || (IsSourceFinal && !string.IsNullOrWhiteSpace(TranslatedText));

@@ -20,9 +20,18 @@
 
 ---
 
-## 2. Đánh giá khả thi cho Đợt 3 (Tách riêng — chưa triển khai trong nhánh này)
+## 2. Đợt 3 — ĐÃ HOÀN TẤT: Tách giọng đa người nói CPU + 10 ngôn ngữ thế giới (`v1.7-turbo-diarization-world`, `ADR-012`)
 
-### 2.1. Tách giọng nhiều người nói song song (Speaker Diarization / Multi-Speaker Separation)
+> Trạng thái: **Hoàn tất 4/4 task Phase 13 (`P13-T01`..`P13-T04`, `ADR-012`)**, đã kiểm chứng thực tế trên RTX 3050 6GB + i7-13620H; vượt đánh giá khả thi ban đầu vì diarization/tách giọng chạy **100% CPU ONNX (`0.00 MB` VRAM delta)** không cần GPU.
+
+| Hạng mục Đợt 3 | Trạng thái | File/Module | Cách kiểm chứng | Kết quả thực đo |
+|---|---|---|---|---|
+| Mở rộng **10 ngôn ngữ thế giới** (`vi/en/zh/ja/ko/fr/de/es/it/ru`, 90 cặp dịch) + **26 giọng CPU `0 MB` VRAM** nạp lười + script tải model | Hoàn tất (`P13-T01`, `P13-T02`) | `backend/app/pipeline/{vad,asr,prosody,context,discourse,mt_client,tts}.py`, `scripts/setup_world_models.ps1` | `pytest` 18 test mới + live pin `gpu_battery` `benchmarks/continuous_realtime_report.json` | TTFA **p50 443.91 / p95 871.24 ms**, Perceived **459.81 / 1058.91 ms**, Peak VRAM **2028.5 MB**, `12/12` gates PASS, 26 giọng CPU `0.00 MB` VRAM |
+| **Phân biệt người nói & tách giọng nói đè CPU** (`pyannote-3.0` + `3D-Speaker` + STFT Wiener `focusDominant`) + xuất `.TXT/.MD/.SRT` theo người nói | Hoàn tất (`P13-T03`) | `backend/app/pipeline/diarization.py`, `backend/app/audio/speaker_separation.py`, `backend/app/orchestrator/pipeline_orchestrator.py`, `backend/app/api/exporter.py`, `backend/app/main.py` | `tests/test_speaker_diarization_and_separation.py` **22/22 PASS** + full `pytest` **1109 PASS** | **`0.00 MB` VRAM delta** (`CPUExecutionProvider`), `pyannote` ấm **43.04 ms**, clustering **8/8 = 100%**, nói đè **0.9867** vs đơn giọng `0.0`, `focusDominant` target `0.8205 → 0.8741` / interferer `0.7379 → 0.5160`, peak `0.5225` |
+| **Web Cockpit C# `.NET 8.0`**: 10 ngôn ngữ, dropdown 3 chế độ tách giọng, **thẻ màu người nói**, chip **`Nói song song`**, tự xuống đoạn khi đổi người nói, **ghim 1 chạm "Ưu tiên giọng này" / "Bỏ ghim"** | Hoàn tất (`P13-T04`) | `web/V2VInterpreter.Web/Services/{SessionControlController,LiveSubtitleFeedController,SubtitleUtteranceItem}.cs`, `Components/{SessionControlPanel,LiveSubtitlePanel,GlossaryDrawer}.razor`, `wwwroot/app.css` | `dotnet build --configuration Release -warnaserror` (`0W/0E`) + `dotnet test` **213/213 PASS** + live `start_interpreter.bat -SmokeTest` | `LAUNCHER_SMOKE_PASS`, `0` zombie `llama-server`, cổng `8001/5000/8081` giải phóng; 12 xUnit test mới |
+| **Phát hành `v1.7-turbo-diarization-world`** + cập nhật launcher/docs | Hoàn tất (`P13-T04`) | `scripts/start_app.ps1`, `start_interpreter.bat`, `stop_interpreter.bat`, `README.md`, `USER_GUIDE.md`, `FEEDBACK_TRACKER.md` | `pytest tests/test_launcher.py` + `test_turbo_speed_and_contracts.py` + `test_speaker_diarization_and_separation.py` | Banner `v1.7-turbo-diarization-world`, hướng dẫn 10 ngôn ngữ / 26 giọng / phân biệt người nói / `scripts/setup_world_models.ps1` |
+
+### 2.1. Đánh giá khả thi ban đầu (lưu lịch sử — thực tế đã vượt kỳ vọng nhờ CPU ONNX + STFT) — Tách giọng nhiều người nói song song
 
 | Tiêu chí | Đánh giá chi tiết |
 |---|---|
@@ -31,7 +40,7 @@
 | **Tác động UX / Audio** | Trên một tai nghe kiểm âm duy nhất, phát đồng thời 2 giọng TTS cho 2 người nói đè sẽ gây rối tai. Hướng thực tế là gắn nhãn người nói (`[Speaker 1]`, `[Speaker 2]`) trên phụ đề trực tiếp và biên bản `.MD`/`.SRT`. |
 | **Đề xuất Đợt 3** | **Pha 3A:** Tích hợp online speaker diarization 100% CPU (`0 MB` VRAM) sau VAD / trước ASR để gắn `speakerId` vào `SidecarEventDto`, hiển thị thẻ màu người nói trên Web Cockpit và xuất thêm cột `Speaker` trong `.MD`. Không chạy tách nguồn nói đè GPU mặc định. |
 
-### 2.2. Mở rộng thêm 4 ngôn ngữ: Nga (`ru`), Pháp (`fr`), Hàn (`ko`), Ý (`it`)
+### 2.2. Đánh giá khả thi ban đầu (đã hoàn tất đủ 10 ngôn ngữ thế giới) — Mở rộng thêm 4 ngôn ngữ: Nga (`ru`), Pháp (`fr`), Hàn (`ko`), Ý (`it`)
 
 | Chặng pipeline | Nga (`ru`) | Pháp (`fr`) | Ý (`it`) | Hàn (`ko`) | Ghi chú kỹ thuật |
 |---|---|---|---|---|---|

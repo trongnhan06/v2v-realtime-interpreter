@@ -1152,3 +1152,121 @@ input[type="range"]:disabled {
         font-size: 16px;
     }
 }
+
+/* ---------- v1.7: 10 languages, speaker badges & overlap isolation (ADR-012) ---------- */
+
+.paragraph-meta,
+.subtitle-meta {
+    flex-wrap: wrap;
+}
+
+.speaker-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: 0.2px;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.speaker-pill::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: currentColor;
+}
+
+.speaker-color-1 {
+    color: #9fbdff;
+    background: rgba(91, 140, 255, 0.18);
+    border-color: rgba(91, 140, 255, 0.55);
+}
+
+.speaker-color-2 {
+    color: #6fe3a5;
+    background: rgba(47, 191, 113, 0.16);
+    border-color: rgba(47, 191, 113, 0.55);
+}
+
+.speaker-color-3 {
+    color: #ffd27a;
+    background: rgba(240, 180, 41, 0.16);
+    border-color: rgba(240, 180, 41, 0.55);
+}
+
+.speaker-color-4 {
+    color: #d6b3ff;
+    background: rgba(177, 132, 255, 0.18);
+    border-color: rgba(177, 132, 255, 0.6);
+}
+
+.speaker-pill:hover {
+    filter: brightness(1.12);
+}
+
+.speaker-pill:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+}
+
+.speaker-pill-focused {
+    color: #061026;
+    background: var(--accent);
+    border-color: #bcd0ff;
+    box-shadow: 0 0 0 2px rgba(91, 140, 255, 0.35), 0 0 12px rgba(91, 140, 255, 0.45);
+}
+
+.speaker-pill-focused::before {
+    background-color: #061026;
+}
+
+.overlap-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.25px;
+    color: #ffe2a6;
+    background: rgba(240, 180, 41, 0.16);
+    border: 1px solid rgba(240, 180, 41, 0.55);
+}
+
+.overlap-chip::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--warn);
+}
+
+.speaker-focus-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(91, 140, 255, 0.4);
+    background: rgba(91, 140, 255, 0.1);
+}
+
+.speaker-focus-chip {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #cfe0ff;
+    overflow-wrap: anywhere;
+}

@@ -893,6 +893,183 @@ public sealed class SubtitleAndGlossaryTests
         Assert.DoesNotContain(used, item => item.SourceTerm == "Phishing");
     }
 
+    // ---------------------------------------------------------------- v1.7 multi-speaker & world languages
+
+    [Fact]
+    public void ApplyEvent_CopiesSpeakerAttributionAndOverlapFlagWithoutClearingOnLaterEvents()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(FinalAsr("u1", 1, "Xin chào") with
+        {
+            SpeakerId = "spk-1",
+            SpeakerLabel = "Người nói 1",
+            IsOverlappingSpeech = false,
+        });
+        SubtitleUtteranceItem item = Assert.Single(feed.Items);
+        Assert.Equal("spk-1", item.SpeakerId);
+        Assert.Equal("Người nói 1", item.SpeakerLabel);
+        Assert.False(item.IsOverlappingSpeech);
+
+        feed.ApplyEvent(FinalMt("u1", 2, "Hello", 500) with
+        {
+            SpeakerId = "spk-2",
+            SpeakerLabel = "Người nói 2",
+            IsOverlappingSpeech = true,
+        });
+        Assert.Equal("spk-2", item.SpeakerId);
+        Assert.Equal("Người nói 2", item.SpeakerLabel);
+        Assert.True(item.IsOverlappingSpeech);
+
+        feed.ApplyEvent(PartialMt("u1", 3, "Hel") with
+        {
+            SpeakerId = null,
+            SpeakerLabel = null,
+            IsOverlappingSpeech = null,
+        });
+        Assert.Equal("spk-2", item.SpeakerId);
+        Assert.Equal("Người nói 2", item.SpeakerLabel);
+        Assert.True(item.IsOverlappingSpeech);
+
+        feed.ApplyEvent(PartialMt("u2", 4, "Draft"));
+        SubtitleUtteranceItem legacy = feed.Items[1];
+        Assert.Null(legacy.SpeakerId);
+        Assert.Null(legacy.SpeakerLabel);
+        Assert.False(legacy.IsOverlappingSpeech);
+    }
+
+    [Fact]
+    public void Paragraphs_BreakOnSpeakerChangeAndKeepSameSpeakerTogether()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        DateTimeOffset start = FixedTimestamp;
+        feed.ApplyEvent(LineEvent("u1", 1, start, "One", "Một.", LanguageCode.En, LanguageCode.Vi) with
+        {
+            SpeakerId = "spk-1",
+            SpeakerLabel = "Người nói 1",
+        });
+        feed.ApplyEvent(LineEvent("u2", 2, start.AddSeconds(1), "Two", "Hai.", LanguageCode.En, LanguageCode.Vi) with
+        {
+            SpeakerId = "spk-1",
+            SpeakerLabel = "Người nói 1",
+        });
+        feed.ApplyEvent(LineEvent("u3", 3, start.AddSeconds(2), "Three", "Ba.", LanguageCode.En, LanguageCode.Vi) with
+        {
+            SpeakerId = "spk-2",
+            SpeakerLabel = "Người nói 2",
+        });
+        feed.ApplyEvent(LineEvent("u4", 4, start.AddSeconds(3), "Four", "Bốn.", LanguageCode.En, LanguageCode.Vi) with
+        {
+            SpeakerId = "spk-2",
+            SpeakerLabel = "Người nói 2",
+        });
+
+        IReadOnlyList<TranscriptParagraph> paragraphs = feed.Paragraphs;
+
+        Assert.Equal(2, paragraphs.Count);
+        Assert.Equal(["u1", "u2"], paragraphs[0].Spans.Select(span => span.UtteranceId));
+        Assert.Equal(["u3", "u4"], paragraphs[1].Spans.Select(span => span.UtteranceId));
+        Assert.Equal("spk-1", paragraphs[0].SpeakerId);
+        Assert.Equal("Người nói 1", paragraphs[0].SpeakerLabel);
+        Assert.Equal("spk-2", paragraphs[1].SpeakerId);
+        Assert.Equal("Người nói 2", paragraphs[1].SpeakerLabel);
+        Assert.All(paragraphs[0].Spans, span =>
+        {
+            Assert.Equal("spk-1", span.SpeakerId);
+            Assert.Equal("Người nói 1", span.SpeakerLabel);
+        });
+        Assert.All(paragraphs[1].Spans, span => Assert.Equal("spk-2", span.SpeakerId));
+    }
+
+    [Fact]
+    public void Paragraphs_KeepSpeakerlessLegacyEventsInOneParagraphAndBreakOnSpeakerTransition()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        DateTimeOffset start = FixedTimestamp;
+        feed.ApplyEvent(LineEvent("u1", 1, start, "One", "Một.", LanguageCode.En, LanguageCode.Vi));
+        feed.ApplyEvent(LineEvent("u2", 2, start.AddSeconds(1), "Two", "Hai.", LanguageCode.En, LanguageCode.Vi));
+
+        Assert.Single(feed.Paragraphs);
+        Assert.Null(feed.Paragraphs[0].SpeakerId);
+        Assert.Null(feed.Paragraphs[0].SpeakerLabel);
+        Assert.False(feed.Paragraphs[0].IsOverlappingSpeech);
+
+        feed.ApplyEvent(LineEvent("u3", 3, start.AddSeconds(2), "Three", "Ba.", LanguageCode.En, LanguageCode.Vi) with
+        {
+            SpeakerId = "spk-1",
+            SpeakerLabel = "Người nói 1",
+        });
+        feed.ApplyEvent(LineEvent("u4", 4, start.AddSeconds(3), "Four", "Bốn.", LanguageCode.En, LanguageCode.Vi));
+
+        IReadOnlyList<TranscriptParagraph> paragraphs = feed.Paragraphs;
+        Assert.Equal(3, paragraphs.Count);
+        Assert.Equal(["u1", "u2"], paragraphs[0].Spans.Select(span => span.UtteranceId));
+        Assert.Equal(["u3"], paragraphs[1].Spans.Select(span => span.UtteranceId));
+        Assert.Equal("spk-1", paragraphs[1].SpeakerId);
+        Assert.Equal(["u4"], paragraphs[2].Spans.Select(span => span.UtteranceId));
+        Assert.Null(paragraphs[2].SpeakerId);
+        Assert.Null(paragraphs[2].Spans[0].SpeakerId);
+    }
+
+    [Fact]
+    public void Paragraphs_PropagateOverlapFlagFromAnySpanAndResetForNextParagraph()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        DateTimeOffset start = FixedTimestamp;
+        feed.ApplyEvent(LineEvent("u1", 1, start, "One", "Một.", LanguageCode.En, LanguageCode.Vi) with
+        {
+            SpeakerId = "spk-1",
+            SpeakerLabel = "Người nói 1",
+            IsOverlappingSpeech = false,
+        });
+        feed.ApplyEvent(LineEvent("u2", 2, start.AddSeconds(1), "Two", "Hai.", LanguageCode.En, LanguageCode.Vi) with
+        {
+            SpeakerId = "spk-1",
+            SpeakerLabel = "Người nói 1",
+            IsOverlappingSpeech = true,
+        });
+        feed.ApplyEvent(LineEvent("u3", 3, start.AddSeconds(2), "Three", "Ba.", LanguageCode.En, LanguageCode.Vi) with
+        {
+            SpeakerId = "spk-2",
+            SpeakerLabel = "Người nói 2",
+            IsOverlappingSpeech = false,
+        });
+
+        IReadOnlyList<TranscriptParagraph> paragraphs = feed.Paragraphs;
+
+        Assert.Equal(2, paragraphs.Count);
+        Assert.True(paragraphs[0].IsOverlappingSpeech);
+        Assert.Equal([false, true], paragraphs[0].Spans.Select(span => span.IsOverlappingSpeech));
+        Assert.False(paragraphs[1].IsOverlappingSpeech);
+        Assert.False(paragraphs[1].Spans[0].IsOverlappingSpeech);
+    }
+
+    [Fact]
+    public async Task GlossaryDrawer_AcceptsWorldLanguagePairsAndRejectsAutoTarget()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryDrawerController controller = NewGlossary(api);
+        await controller.InitializeAsync();
+
+        await controller.AddEntryAsync(
+            "Zero Trust",
+            "Zero Trust",
+            LanguageCode.Ja,
+            LanguageCode.Ru,
+            "Thuật ngữ bảo mật");
+        await controller.AddEntryAsync("Độ trễ", "Latency", LanguageCode.Auto, LanguageCode.Fr, null);
+
+        Assert.Equal(2, api.UpdateGlossaryCalls);
+        Assert.Equal(2, controller.Entries.Count);
+        Assert.Equal(LanguageCode.Ja, controller.Entries[0].SourceLang);
+        Assert.Equal(LanguageCode.Ru, controller.Entries[0].TargetLang);
+        Assert.Equal(LanguageCode.Auto, controller.Entries[1].SourceLang);
+        Assert.Equal(LanguageCode.Fr, controller.Entries[1].TargetLang);
+
+        await controller.AddEntryAsync("Bad", "Bad", LanguageCode.En, LanguageCode.Auto, null);
+        Assert.Equal(2, api.UpdateGlossaryCalls);
+        Assert.False(string.IsNullOrWhiteSpace(controller.ErrorMessage));
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private static LiveSubtitleFeedController NewFeed()

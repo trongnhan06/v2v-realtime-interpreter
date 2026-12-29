@@ -271,3 +271,11 @@
   - `backend/app/pipeline/diarization.py`: `PyannoteOverlapDetector` (`CPUExecutionProvider`, 7-class powerset, warm `43.04 ms`, `0.9867` overlap detection vs `0.00` single) + `OnlineSpeakerDiarizer` (`3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx`, `provider="cpu"`, `100%` 8/8 clustering on real male/female clips, `spk-1..8` / `"Người nói 1..8"`, EMA `0.20` on clean turns only, per-speaker spectral envelopes).
   - `backend/app/audio/speaker_separation.py`: `OverlappedSpeechSeparator` (mid-chunk sequential split with `32 ms` cosine cross-fade + `focusDominant` STFT Wiener isolation improving target correlation `0.8205 → 0.8741` while suppressing interferer `0.7379 → 0.5160`).
 - **Orchestrator & Exporter:** `off` (zero overhead), `diarize` (concurrent with GPU ASR + no cross-speaker coalescer merge), `focusDominant` (pre-ASR isolation + pinned `focusedSpeakerId`), speaker-aware `.TXT`/`.MD`/`.SRT` preserving byte-identical legacy output. **`22/22` new + `1109` full Python pytest PASS**, `0` zombies.
+
+---
+
+## 22. Phase 13 Complete — `milestone/v1.7-turbo-diarization-world` (`ADR-012`, `40/40` DONE)
+
+- **All 4 Phase 13 Micro-Tasks (`P13-T01`..`P13-T04`) Approved First-Shot (Attempt 1):**
+  - `P13-T04` Blazor Cockpit (`net8.0`, SDK `8.0.428`): 10-language dropdowns across `SessionControlPanel`/`GlossaryDrawer`/`LiveSubtitlePanel`, 3-mode CPU speaker separation selector with live hot-switch, color-coded speaker pills (`.speaker-color-1..4`), `Nói song song` overlap chip, automatic paragraph break on speaker change in `Văn bản liền mạch`, 1-click `FocusSpeakerAsync` speaker pin/unpin, `v1.7-turbo-diarization-world` launcher & docs (`README.md`, `USER_GUIDE.md`, `FEEDBACK_TRACKER.md`).
+  - **Final Verified Release Gates:** `dotnet build --configuration Release -warnaserror` (`0W/0E`), **`213/213` C# xUnit PASS**, **`1109` Python pytest PASS** (`57/57` release subset PASS), `ruff` 0 errors, **`12/12` STRICT battery gates** (`443.9/871.2 ms` TTFA, `459.8/1058.9 ms` perceived, `2028.5 MB` Peak VRAM, `0.00 MB` CPU TTS/diarization delta), and live **`start_interpreter.bat -SmokeTest` PASS (`0` zombies, ports `5000/8001/8081` free)**.

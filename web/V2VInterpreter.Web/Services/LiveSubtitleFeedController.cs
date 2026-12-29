@@ -52,9 +52,9 @@ public sealed class LiveSubtitleFeedController
 
     /// <summary>
     /// Chronological flowing paragraphs built from <see cref="Items"/>. A new paragraph starts
-    /// only on a <c>&gt;= 6.0 s</c> pause, a language-pair switch, or a completed sentence at the
-    /// <c>420</c>-character soft limit. The latest span of the last paragraph is active while it
-    /// is still streaming.
+    /// on a <c>&gt;= 6.0 s</c> pause, a language-pair switch, a speaker change, or a completed
+    /// sentence at the <c>420</c>-character soft limit. The latest span of the last paragraph is
+    /// active while it is still streaming.
     /// </summary>
     public IReadOnlyList<TranscriptParagraph> Paragraphs
     {
@@ -70,6 +70,8 @@ public sealed class LiveSubtitleFeedController
             DateTimeOffset startedAt = default;
             LanguageCode? sourceLang = null;
             LanguageCode? targetLang = null;
+            string? paragraphSpeakerId = null;
+            string? paragraphSpeakerLabel = null;
             int translatedChars = 0;
             int paragraphIndex = 0;
             int lastItemIndex = _items.Count - 1;
@@ -85,7 +87,10 @@ public sealed class LiveSubtitleFeedController
                     bool pairChanged = item.SourceLang != sourceLang || item.TargetLang != targetLang;
                     bool softBreak = translatedChars >= ParagraphSoftCharLimit
                         && EndsWithTerminalPunctuation(spans[^1].TranslatedText);
-                    startNew = largeGap || pairChanged || softBreak;
+                    bool speakerChanged = !string.Equals(item.SpeakerId, paragraphSpeakerId, StringComparison.Ordinal)
+                        && (!string.IsNullOrWhiteSpace(item.SpeakerId)
+                            || !string.IsNullOrWhiteSpace(paragraphSpeakerId));
+                    startNew = largeGap || pairChanged || softBreak || speakerChanged;
                 }
 
                 if (startNew)
@@ -98,6 +103,9 @@ public sealed class LiveSubtitleFeedController
                             StartedAt = startedAt,
                             SourceLang = sourceLang,
                             TargetLang = targetLang,
+                            SpeakerId = paragraphSpeakerId,
+                            SpeakerLabel = paragraphSpeakerLabel,
+                            IsOverlappingSpeech = spans.Any(span => span.IsOverlappingSpeech),
                             Spans = spans,
                         });
                     }
@@ -106,6 +114,8 @@ public sealed class LiveSubtitleFeedController
                     startedAt = item.Timestamp;
                     sourceLang = item.SourceLang;
                     targetLang = item.TargetLang;
+                    paragraphSpeakerId = item.SpeakerId;
+                    paragraphSpeakerLabel = item.SpeakerLabel;
                     translatedChars = 0;
                 }
 
@@ -117,6 +127,9 @@ public sealed class LiveSubtitleFeedController
                     IsSourceFinal = item.IsSourceFinal,
                     IsTranslationFinal = item.IsTranslationFinal,
                     IsActive = index == lastItemIndex && !item.IsTranslationFinal,
+                    SpeakerId = item.SpeakerId,
+                    SpeakerLabel = item.SpeakerLabel,
+                    IsOverlappingSpeech = item.IsOverlappingSpeech,
                 });
                 translatedChars += item.TranslatedText.Length;
             }
@@ -129,6 +142,9 @@ public sealed class LiveSubtitleFeedController
                     StartedAt = startedAt,
                     SourceLang = sourceLang,
                     TargetLang = targetLang,
+                    SpeakerId = paragraphSpeakerId,
+                    SpeakerLabel = paragraphSpeakerLabel,
+                    IsOverlappingSpeech = spans.Any(span => span.IsOverlappingSpeech),
                     Spans = spans,
                 });
             }
@@ -421,6 +437,21 @@ public sealed class LiveSubtitleFeedController
             LatestLatency = sidecarEvent.Latency;
         }
 
+        if (!string.IsNullOrWhiteSpace(sidecarEvent.SpeakerId))
+        {
+            item.SpeakerId = sidecarEvent.SpeakerId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(sidecarEvent.SpeakerLabel))
+        {
+            item.SpeakerLabel = sidecarEvent.SpeakerLabel;
+        }
+
+        if (sidecarEvent.IsOverlappingSpeech == true)
+        {
+            item.IsOverlappingSpeech = true;
+        }
+
         return true;
     }
 
@@ -476,9 +507,18 @@ public sealed record TranscriptSpan
     public required bool IsTranslationFinal { get; init; }
 
     public bool IsActive { get; init; }
+
+    /// <summary>Optional speaker id of this span (ADR-012 v1.5).</summary>
+    public string? SpeakerId { get; init; }
+
+    /// <summary>Optional speaker label of this span (ADR-012 v1.5).</summary>
+    public string? SpeakerLabel { get; init; }
+
+    /// <summary>True when simultaneous overlapped speech was detected on this span.</summary>
+    public bool IsOverlappingSpeech { get; init; }
 }
 
-/// <summary>One flowing paragraph grouping consecutive spans of the same language pair.</summary>
+/// <summary>One flowing paragraph grouping consecutive spans of the same language pair and speaker.</summary>
 public sealed record TranscriptParagraph
 {
     public required int ParagraphIndex { get; init; }
@@ -490,4 +530,13 @@ public sealed record TranscriptParagraph
     public required LanguageCode? TargetLang { get; init; }
 
     public required IReadOnlyList<TranscriptSpan> Spans { get; init; }
+
+    /// <summary>Optional speaker id of this paragraph (ADR-012 v1.5).</summary>
+    public string? SpeakerId { get; init; }
+
+    /// <summary>Optional speaker label of this paragraph (ADR-012 v1.5).</summary>
+    public string? SpeakerLabel { get; init; }
+
+    /// <summary>True when any span in this paragraph contains simultaneous overlapped speech.</summary>
+    public bool IsOverlappingSpeech { get; init; }
 }

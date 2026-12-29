@@ -1,6 +1,6 @@
-# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.6`
+# HƯỚNG DẪN SỬ DỤNG — Phiên Dịch Tai Nghe Realtime `v1.7`
 
-> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.6-studio-flow` (kế thừa `v1.5-cabin-interpreter`, `v1.4-elastic-edge`, `v1.3-semantic-prosody` và `v1.2-subsecond-complete`), chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
+> Dành cho người dùng cuối (không cần biết lập trình). Phiên bản `v1.7-turbo-diarization-world` (kế thừa `v1.6-studio-flow`, `v1.5-cabin-interpreter`, `v1.4-elastic-edge`, `v1.3-semantic-prosody` và `v1.2-subsecond-complete`), chạy hoàn toàn trên máy của bạn tại `http://localhost:5000`.
 
 ---
 
@@ -105,7 +105,7 @@ Sơ đồ khuyến nghị khi triển khai thuyết trình / hội thảo trực
 
 ### 4.1. Cấu hình phiên
 
-- **Hướng phiên dịch:** chọn **Ngôn ngữ nguồn** (`Tự nhận diện` / Tiếng Việt / Tiếng Anh / Tiếng Trung) và **Ngôn ngữ đích**, hoặc bấm nút **⇄** để đảo chiều nhanh.
+- **Hướng phiên dịch:** chọn **Ngôn ngữ nguồn** (`Tự nhận diện` + 10 ngôn ngữ: Việt, Anh, Trung, Nhật, Hàn, Pháp, Đức, Tây Ban Nha, Ý, Nga) và **Ngôn ngữ đích** (10 ngôn ngữ), hoặc bấm nút **⇄** để đảo chiều nhanh.
 - **Tai nghe đầu ra:** mặc định là **"Theo mặc định hệ thống Windows (Tự động chuyển)"** — bạn cắm/rút tai nghe hay chuyển Bluetooth thì bản dịch tự phát ra thiết bị mặc định mới trong **dưới 85 ms** (không cần dừng phiên). Chỉ chọn tay khi muốn ghim cố định một tai nghe.
 - **Chế độ tốc độ:**
   - **⚡ Siêu nhanh** — ưu tiên độ trễ thấp, luôn đọc trọn 100% câu (không cắt ngang giữa câu) và tự tăng tốc `1.0x → 1.55x`.
@@ -179,6 +179,17 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
   - Đang họp mà đổi giọng, hệ thống tự gửi cấu hình nóng (`PATCH /api/session/config`) — **không cần dừng phiên**, giọng mới có hiệu lực ngay ở mệnh đề tiếp theo.
 - **Nói ngắn gọn, dịch sát nghĩa:** bản dịch tự nén các cụm hành chính dài thành từ nói ngắn gọn (ví dụ *"một cách tức thời" → "ngay"*, *"in order to" → "to"*) mà vẫn giữ nguyên 100% nghĩa, số liệu và tên riêng; đồng thời không còn chèn thừa `"và "` khi nối mệnh đề và không lặp lại câu cũ trên các mảnh nói ngắn.
 
+### 4.8. 10 ngôn ngữ thế giới & phân biệt người nói CPU (`v1.7`)
+
+- **10 ngôn ngữ — 90 cặp dịch:** Tiếng Việt, Anh, Trung, Nhật, Hàn, Pháp, Đức, Tây Ban Nha, Ý, Nga (chọn trong **Ngôn ngữ nguồn** / **Ngôn ngữ đích**; nguồn có thêm **Tự nhận diện**). **Giọng đọc bản dịch** tự lọc theo ngôn ngữ đích trong tổng **26 giọng CPU `0 MB` VRAM** (Piper + VieNeu + Kokoro/Mimic3), nạp lười theo ngôn ngữ đang dùng. Nếu thiếu gói giọng của ngôn ngữ mới, chạy `scripts\setup_world_models.ps1` (tải sẵn model 10 ngôn ngữ + bộ phân biệt giọng CPU); thiếu giọng đọc thì hệ thống vẫn hiển thị phụ đề bản dịch bình thường.
+- **Phân biệt người nói (CPU `0 MB` VRAM):** trong mục **Âm thanh thông minh**, chọn **Phân biệt người nói**:
+  - `Tắt (1 người nói · tối ưu tốc độ)` — mặc định, giống hệt phiên bản cũ.
+  - `Phân biệt người nói (CPU 0 MB VRAM)` — gắn thẻ màu **Người nói 1 / 2 / ...** trên phụ đề, chạy song song với nhận dạng giọng nói nên gần như không tăng độ trễ.
+  - `Tách & ưu tiên giọng chính khi nói đè (CPU)` — khi hai người nói chồng tiếng, hệ thống tách ưu tiên giọng chính trước khi nhận dạng để bản dịch không bị lẫn tiếng.
+- **Thẻ người nói & nói song song:** phụ đề hiển thị **thẻ màu người nói** cạnh thời gian (bấm vào thẻ để ghim ưu tiên), và nhãn màu vàng **`Nói song song`** khi phát hiện hai người nói đè nhau. Ở **Văn bản liền mạch**, đổi người nói sẽ **tự xuống đoạn mới** để dễ theo dõi; dòng **`Đang ưu tiên: spk-…`** xuất hiện trong bảng điều khiển kèm nút **`Bỏ ghim`**.
+- **Ghim 1 chạm "Ưu tiên giọng này":** bấm thẻ người nói (trong **Văn bản liền mạch** hoặc **Dạng thẻ chi tiết**) để ghim giọng đó — hệ thống tự chuyển sang chế độ ưu tiên giọng chính khi nói đè (`PATCH /api/session/config` nóng, không cần dừng phiên). Bấm lại thẻ đang ghim hoặc nút **Bỏ ghim** để nhả.
+- **Biên bản theo người nói:** khi phiên có dữ liệu phân biệt giọng, file `.TXT` / `.MD` / `.SRT` tự thêm tên người nói (và nhãn `Nói song song` nếu có nói đè); phiên không bật phân biệt giọng giữ định dạng cũ y hệt.
+
 ---
 
 ## 5. Kịch bản Demo 3 phút
@@ -229,7 +240,12 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 
 ## 7. Hiệu năng thực đo trên RTX 3050 6GB
 
-**Mới trong `v1.6-studio-flow` (`ADR-011`):**
+**Mới trong `v1.7-turbo-diarization-world` (`ADR-012`):**
+
+- **10 ngôn ngữ / 90 cặp dịch / 26 giọng CPU:** đo thật trên pin (`gpu_battery`, `P13-T02`): Processing TTFA **p50 443.91 ms / p95 871.24 ms**, Perceived **p50 459.81 ms / p95 1058.91 ms**, Peak VRAM **2028.5 MB**, `12/12` gates PASS.
+- **Phân biệt người nói & tách giọng CPU (`0.00 MB` VRAM delta):** `pyannote-segmentation-3-0` phát hiện nói đè **0.9867** (đơn giọng `0.0`) trong **43.04 ms** (ấm); `3D-Speaker` phân biệt 2 giọng thật **8/8 = 100%** (đặt lại số thứ tự mỗi phiên mới); STFT Wiener `focusDominant` nâng tương quan giọng đích **`0.8205 → 0.8741`** và giảm giọng đè **`0.7379 → 0.5160`**, không vỡ tiếng (peak `0.5225`). Chọn `Tắt` để giữ nguyên hành vi 1 giọng như cũ.
+
+**Lịch sử `v1.6-studio-flow` (`ADR-011`):**
 
 - **Phụ đề văn bản liền mạch + 13 giọng Studio CPU:** mặc định `Văn bản liền mạch` kiểu gõ bàn phím (tự xuống đoạn khi nghỉ `>= 6 s` / đổi chiều / đủ `420` ký tự hết câu, con trỏ `▍`), toggle `Dạng thẻ chi tiết`, `Hiện bản gốc`, chọn nóng giữa 13 giọng đọc (`7 VI + 3 EN + 3 ZH`) với **`0 MB` VRAM** thêm; giọng VieNeu 24 kHz và Kokoro-82M chạy 100% CPU.
 - **Cabin precision & nói ngắn gọn:** bỏ hẳn chèn thừa `"và "`, không lặp câu cũ trên mảnh ngắn (`<= 5` từ / `<= 16` chữ Hán), không biến câu gián tiếp `"how salt performs"` hay vế nối tiếp `"is still a mystery"` thành câu hỏi `?`, và nén từ vựng phát âm VI/EN/ZH ngắn hơn `>= 15%` mà giữ nguyên nghĩa.
@@ -272,9 +288,11 @@ Hệ thống **tự nhận biết đang cắm sạc hay dùng pin** (qua Win32 `
 | Tự chuyển loa khi đổi thiết bị Windows (`P7-T02`) | **72.75–85.27 ms** | < 85 ms (mục tiêu) |
 | Ảo giác trên clip im lặng/tạp âm | **0** | 0 |
 | Fault-injection sống (kill/restart, churn, khôi phục âm lượng) | **5/5 PASS** | 5/5 |
+| **10 ngôn ngữ / 26 giọng CPU (`v1.7`, `ADR-012`)** | **Pin: TTFA p50 443.91 ms / p95 871.24 ms**, Perceived `459.81 / 1058.91 ms`, VRAM **2028.5 MB** | `< 850 / < 1000 ms` |
+| **Tách giọng đa người nói CPU (`v1.7`)** | **`0.00 MB` VRAM delta**, `pyannote` ấm **43.04 ms**, phân biệt giọng **8/8 (100%)**, nói đè **0.9867** | `0 MB` VRAM |
 
 > Con số thực tế dao động ±10% tùy ứng dụng đang mở và độ dài câu nói.
 
 ---
 
-*Phiên bản tài liệu: `v1.6-studio-flow` (nền `v1.5-cabin-interpreter` + `v1.4-elastic-edge` + `v1.3-semantic-prosody` + `v1.2-subsecond-complete`) — cập nhật 2026-12-15. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*
+*Phiên bản tài liệu: `v1.7-turbo-diarization-world` (nền `v1.6-studio-flow` + `v1.5-cabin-interpreter` + `v1.4-elastic-edge` + `v1.3-semantic-prosody` + `v1.2-subsecond-complete`) — cập nhật 2026-12-30. Xem thêm [README.md](README.md) để biết kiến trúc kỹ thuật.*

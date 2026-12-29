@@ -2,7 +2,7 @@
 
 > **Governance:** Edited **ONLY** by **Gemini Neon**. Updated per `ADR-002`..`ADR-011`, and **`ADR-012` (`v1.7` Turbo Translation Speed, High-Precision Sentence Segmentation, CPU Multi-Speaker Diarization/Overlap Separation & 10 World Languages)**.
 > **Status Legend:** `TODO` | `ASSIGNED` | `IN_REVIEW` | `CHANGES_REQUESTED` | `DONE` | `REPLANNED`
-> **Progress:** `39 / 40` tasks completed (`97.5%`) — **Phase 13 FINAL TASK (`P13-T04` ASSIGNED on `feat/teacher-feedback`)**!
+> **Progress:** `40 / 40` tasks completed (`100.0%`) — **ALL 14 PHASES DONE!** **`milestone/v1.7-turbo-diarization-world`** (`ADR-012`) shipped on `feat/teacher-feedback`!
 
 ---
 
@@ -133,11 +133,11 @@
 
 ---
 
-## Phase 13 — `v1.7` Turbo Speed, Smart Sentence Segmentation, CPU Multi-Speaker Separation & 10 World Languages (`ADR-012`) (4 Tasks — IN PROGRESS)
+## Phase 13 — `v1.7` Turbo Speed, Smart Sentence Segmentation, CPU Multi-Speaker Separation & 10 World Languages (`ADR-012`) (4 Tasks — DONE)
 
 | Task ID | Title | Complexity | Status | Attempt | Save Point Tag | Notes |
 |---|---|---|---|---|---|---|
 | `P13-T01` | Contract v1.5 (10 Languages + Speaker Fields), `setup_world_models.ps1` & Turbo Translation Speed Acceleration (ASR/MT/TTS/Preload) | `Standard` | `DONE` | 1 | `savepoint/P13-T01` | Approved; Contract v1.5 parity (201 xUnit + 1069 pytest PASS), 9/9 world+diarization ONNX models verified, TTFA `474→422.5 ms` p50 / `963.7 ms` p95, Perceived `534→459.8 ms`, VRAM `2017.9 MB`, `12/12` gates PASS |
 | `P13-T02` | High-Precision Acoustic+Semantic Sentence Segmentation & 10-Language Pipeline Engine (`vad`, `asr`, `prosody`, `context`, `discourse`, `mt_client`, `tts`) | `Deep-Focus` | `DONE` | 1 | `savepoint/P13-T02` | Approved; energy-valley VAD + 96ms seam overlap + multi-sentence split + 10-lang shield/MT/prosody/discourse + 26-voice lazy CPU TTS (`0.00 MB` VRAM across `ja/ko/fr/de/es/it/ru`), TTFA `443.9/871.2 ms`, Perceived `459.8/1058.9 ms` (`-350ms` p95!), VRAM `2028.5 MB`, `1087` pytest + `12/12` gates PASS |
 | `P13-T03` | 100% CPU Multi-Speaker Diarization (`pyannote` + `3D-Speaker`) & Overlapped Speech Separation (`focusDominant`) + Orchestrator/Exporter Wiring | `Deep-Focus` | `DONE` | 1 | `savepoint/P13-T03` | Approved; `0.00 MB` VRAM CPU (`pyannote` 43.0ms warm, 100% 8/8 clustering, 0.987 overlap detection, STFT Wiener target corr `0.82→0.87` / interferer `0.74→0.52`), `22/22` new + `1109` full pytest PASS |
-| `P13-T04` | C# `.NET 8.0` Blazor Cockpit (10 Languages, Speaker Badges, Overlap Isolation & Focus Speaker) + Full E2E Regression & `milestone/v1.7-turbo-diarization-world` | `Standard` | `ASSIGNED` | 1 | — | Active Work Order: `tasks/P13_T04.md` (FINAL Phase 13 task → `milestone/v1.7-turbo-diarization-world`) |
+| `P13-T04` | C# `.NET 8.0` Blazor Cockpit (10 Languages, Speaker Badges, Overlap Isolation & Focus Speaker) + Full E2E Regression & `milestone/v1.7-turbo-diarization-world` | `Standard` | `DONE` | 1 | `savepoint/P13-T04` | Approved (`milestone/v1.7-turbo-diarization-world`); 10-language UI + 3-mode speaker controls + color pills + `Nói song song` + 1-click focus + auto paragraph break, `dotnet build -warnaserror` 0W/0E, `213/213` xUnit, `57/57` pytest, live `v1.7` Smoke PASS (`0` zombies) |

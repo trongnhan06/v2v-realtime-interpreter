@@ -605,6 +605,204 @@ public sealed class SessionControlTests
         Assert.DoesNotContain("import(", script, StringComparison.Ordinal);
     }
 
+    // ---------------------------------------------------------------- v1.7 multi-speaker & world languages
+
+    [Fact]
+    public void BuildConfig_SpeakerSeparationDefaultsOffAndOnlySendsFocusedIdWhenFocusDominant()
+    {
+        Harness harness = new();
+        Assert.Equal(SpeakerSeparationMode.Off, harness.Controller.SpeakerSeparationMode);
+        Assert.Null(harness.Controller.FocusedSpeakerId);
+        SessionConfigDto defaultConfig = harness.Controller.BuildConfig();
+        Assert.Equal(SpeakerSeparationMode.Off, defaultConfig.SpeakerSeparationMode);
+        Assert.Null(defaultConfig.FocusedSpeakerId);
+
+        harness.Controller.SpeakerSeparationMode = SpeakerSeparationMode.Diarize;
+        harness.Controller.FocusedSpeakerId = "spk-1";
+        SessionConfigDto diarizeConfig = harness.Controller.BuildConfig();
+        Assert.Equal(SpeakerSeparationMode.Diarize, diarizeConfig.SpeakerSeparationMode);
+        Assert.Null(diarizeConfig.FocusedSpeakerId);
+
+        harness.Controller.SpeakerSeparationMode = SpeakerSeparationMode.FocusDominant;
+        SessionConfigDto focusConfig = harness.Controller.BuildConfig();
+        Assert.Equal(SpeakerSeparationMode.FocusDominant, focusConfig.SpeakerSeparationMode);
+        Assert.Equal("spk-1", focusConfig.FocusedSpeakerId);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_WhenRunning_MirrorsSpeakerSeparationConfigAndDefaultsNullToOff()
+    {
+        Harness harness = new();
+        SessionConfigDto live = BuildConfig() with
+        {
+            SpeakerSeparationMode = SpeakerSeparationMode.FocusDominant,
+            FocusedSpeakerId = "spk-2",
+        };
+        harness.Api.Status = RunningStatus(live);
+
+        await harness.Controller.InitializeAsync();
+
+        Assert.Equal(SpeakerSeparationMode.FocusDominant, harness.Controller.SpeakerSeparationMode);
+        Assert.Equal("spk-2", harness.Controller.FocusedSpeakerId);
+        Assert.Equal("spk-2", harness.Controller.BuildConfig().FocusedSpeakerId);
+
+        Harness legacy = new();
+        legacy.Api.Status = RunningStatus(BuildConfig());
+        await legacy.Controller.InitializeAsync();
+        Assert.Equal(SpeakerSeparationMode.Off, legacy.Controller.SpeakerSeparationMode);
+        Assert.Null(legacy.Controller.FocusedSpeakerId);
+    }
+
+    [Fact]
+    public async Task FocusSpeakerAsync_WhileRunning_PinsSpeakerUpgradesModeAndHotPatches()
+    {
+        Harness harness = new();
+        await harness.Controller.InitializeAsync();
+        harness.Api.Status = RunningStatus(BuildConfig());
+        await harness.Controller.InitializeAsync();
+        harness.Controller.SpeakerSeparationMode = SpeakerSeparationMode.Diarize;
+        harness.Timeline.Clear();
+        int notifications = 0;
+        harness.Controller.StateChanged += () => notifications++;
+
+        await harness.Controller.FocusSpeakerAsync("  spk-2  ");
+
+        Assert.Equal(SpeakerSeparationMode.FocusDominant, harness.Controller.SpeakerSeparationMode);
+        Assert.Equal("spk-2", harness.Controller.FocusedSpeakerId);
+        Assert.Contains("patch", harness.Timeline);
+        Assert.Equal(SpeakerSeparationMode.FocusDominant, harness.Api.LastPatchedConfig!.SpeakerSeparationMode);
+        Assert.Equal("spk-2", harness.Api.LastPatchedConfig!.FocusedSpeakerId);
+        Assert.True(notifications >= 1);
+    }
+
+    [Fact]
+    public async Task FocusSpeakerAsync_WithBlankId_ClearsPinKeepsModeAndHotPatches()
+    {
+        Harness harness = new();
+        await harness.Controller.InitializeAsync();
+        SessionConfigDto live = BuildConfig() with
+        {
+            SpeakerSeparationMode = SpeakerSeparationMode.FocusDominant,
+            FocusedSpeakerId = "spk-1",
+        };
+        harness.Api.Status = RunningStatus(live);
+        await harness.Controller.InitializeAsync();
+        harness.Timeline.Clear();
+
+        await harness.Controller.FocusSpeakerAsync("   ");
+
+        Assert.Null(harness.Controller.FocusedSpeakerId);
+        Assert.Equal(SpeakerSeparationMode.FocusDominant, harness.Controller.SpeakerSeparationMode);
+        Assert.Contains("patch", harness.Timeline);
+        Assert.Null(harness.Api.LastPatchedConfig!.FocusedSpeakerId);
+        Assert.Equal(SpeakerSeparationMode.FocusDominant, harness.Api.LastPatchedConfig!.SpeakerSeparationMode);
+    }
+
+    [Fact]
+    public async Task FocusSpeakerAsync_WhileIdle_UpdatesStateWithoutCallingSidecar()
+    {
+        Harness harness = new();
+        await harness.Controller.InitializeAsync();
+        harness.Timeline.Clear();
+        int notifications = 0;
+        harness.Controller.StateChanged += () => notifications++;
+
+        await harness.Controller.FocusSpeakerAsync(" spk-3 ");
+
+        Assert.Equal(SpeakerSeparationMode.FocusDominant, harness.Controller.SpeakerSeparationMode);
+        Assert.Equal("spk-3", harness.Controller.FocusedSpeakerId);
+        Assert.DoesNotContain("patch", harness.Timeline);
+        Assert.Equal(1, notifications);
+    }
+
+    [Fact]
+    public async Task SpeakerSeparationConfig_FlowsThroughStartAndHotPatch_AndSwapHandlesWorldLanguages()
+    {
+        Harness harness = new();
+        await harness.Controller.InitializeAsync();
+        harness.Controller.SpeakerSeparationMode = SpeakerSeparationMode.Diarize;
+
+        await harness.Controller.StartSessionAsync();
+
+        Assert.Equal(SpeakerSeparationMode.Diarize, harness.Api.LastStartConfig!.SpeakerSeparationMode);
+        Assert.Null(harness.Api.LastStartConfig!.FocusedSpeakerId);
+
+        harness.Controller.SourceLang = LanguageCode.Ja;
+        harness.Controller.TargetLang = LanguageCode.Ru;
+        Assert.Empty(harness.Controller.ValidationErrors);
+        harness.Controller.SwapLanguages();
+        Assert.Equal(LanguageCode.Ru, harness.Controller.SourceLang);
+        Assert.Equal(LanguageCode.Ja, harness.Controller.TargetLang);
+
+        await harness.Controller.FocusSpeakerAsync("spk-4");
+
+        Assert.Contains("patch", harness.Timeline);
+        Assert.Equal(SpeakerSeparationMode.FocusDominant, harness.Api.LastPatchedConfig!.SpeakerSeparationMode);
+        Assert.Equal("spk-4", harness.Api.LastPatchedConfig!.FocusedSpeakerId);
+        Assert.Equal(LanguageCode.Ru, harness.Api.LastPatchedConfig!.SourceLang);
+        Assert.Equal(LanguageCode.Ja, harness.Api.LastPatchedConfig!.TargetLang);
+    }
+
+    [Fact]
+    public async Task WebComponents_ExposeWorldLanguagesSpeakerPillsOverlapChipAndFocusControls()
+    {
+        string webRoot = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "..",
+            "..",
+            "..",
+            "..",
+            "V2VInterpreter.Web"));
+        string controlPanel = await File.ReadAllTextAsync(
+            Path.Combine(webRoot, "Components", "SessionControlPanel.razor"));
+        string subtitlePanel = await File.ReadAllTextAsync(
+            Path.Combine(webRoot, "Components", "LiveSubtitlePanel.razor"));
+        string glossary = await File.ReadAllTextAsync(
+            Path.Combine(webRoot, "Components", "GlossaryDrawer.razor"));
+        string css = await File.ReadAllTextAsync(Path.Combine(webRoot, "wwwroot", "app.css"));
+
+        foreach (string code in new[] { "Vi", "En", "Zh", "Ja", "Ko", "Fr", "De", "Es", "It", "Ru" })
+        {
+            Assert.Contains($"@LanguageCode.{code}", controlPanel, StringComparison.Ordinal);
+            Assert.Contains($"@LanguageCode.{code}", glossary, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("@LanguageCode.Auto", controlPanel, StringComparison.Ordinal);
+        Assert.Contains("Tắt (1 người nói · tối ưu tốc độ)", controlPanel, StringComparison.Ordinal);
+        Assert.Contains("Phân biệt người nói (CPU 0 MB VRAM)", controlPanel, StringComparison.Ordinal);
+        Assert.Contains("Tách &amp; ưu tiên giọng chính khi nói đè (CPU)", controlPanel, StringComparison.Ordinal);
+        Assert.Contains("OnSpeakerModeChanged", controlPanel, StringComparison.Ordinal);
+        Assert.Contains("Đang ưu tiên:", controlPanel, StringComparison.Ordinal);
+        Assert.Contains("Bỏ ghim", controlPanel, StringComparison.Ordinal);
+        Assert.Contains("ApplyLiveConfigAsync", controlPanel, StringComparison.Ordinal);
+
+        Assert.Contains("@inject SessionControlController SessionControl", subtitlePanel, StringComparison.Ordinal);
+        Assert.Contains("Bấm để ưu tiên tách giọng này khi nói đè", subtitlePanel, StringComparison.Ordinal);
+        Assert.Contains("Nói song song", subtitlePanel, StringComparison.Ordinal);
+        Assert.Contains("speaker-pill-focused", subtitlePanel, StringComparison.Ordinal);
+        Assert.Contains("SessionControl.FocusSpeakerAsync", subtitlePanel, StringComparison.Ordinal);
+        foreach (string code in new[] { "Ja", "Ko", "Fr", "De", "Es", "It", "Ru" })
+        {
+            Assert.Contains($"LanguageCode.{code} =>", subtitlePanel, StringComparison.Ordinal);
+            Assert.Contains($"LanguageCode.{code} =>", glossary, StringComparison.Ordinal);
+        }
+
+        foreach (string token in new[]
+        {
+            ".speaker-pill",
+            ".speaker-color-1",
+            ".speaker-color-2",
+            ".speaker-color-3",
+            ".speaker-color-4",
+            ".speaker-pill-focused",
+            ".overlap-chip",
+            ".speaker-focus-bar",
+        })
+        {
+            Assert.Contains(token, css, StringComparison.Ordinal);
+        }
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 5000)

@@ -116,6 +116,12 @@ public sealed class SessionControlController : IDisposable
     /// <summary>CPU active noise suppression for physical microphone capture (0 MB VRAM).</summary>
     public bool NoiseSuppressionEnabled { get; set; } = true;
 
+    /// <summary>Multi-speaker diarization / separation policy (ADR-012 v1.5, default off).</summary>
+    public SpeakerSeparationMode SpeakerSeparationMode { get; set; } = SpeakerSeparationMode.Off;
+
+    /// <summary>Speaker id pinned to be prioritized during overlapped speech in focusDominant mode.</summary>
+    public string? FocusedSpeakerId { get; set; }
+
     // ---------------------------------------------------------------- runtime state
 
     /// <summary>Last known sidecar session state.</summary>
@@ -392,6 +398,30 @@ public sealed class SessionControlController : IDisposable
         }
     }
 
+    /// <summary>
+    /// 1-click speaker focus: a non-blank id pins that speaker and upgrades the session to
+    /// <see cref="SpeakerSeparationMode.FocusDominant"/>; blank clears the pin. Hot-applies while running.
+    /// </summary>
+    public async Task FocusSpeakerAsync(string? speakerId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(speakerId))
+        {
+            FocusedSpeakerId = null;
+        }
+        else
+        {
+            FocusedSpeakerId = speakerId.Trim();
+            SpeakerSeparationMode = SpeakerSeparationMode.FocusDominant;
+        }
+
+        RaiseStateChanged();
+
+        if (CurrentSessionState == SessionState.Running && !IsBusy)
+        {
+            await ApplyHotConfigAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Barge-in: cancels the utterance currently being synthesized.</summary>
     public async Task CancelCurrentUtteranceAsync(CancellationToken cancellationToken = default)
     {
@@ -455,6 +485,10 @@ public sealed class SessionControlController : IDisposable
         TtsVoiceId = TtsVoiceId,
         TtsSpeed = TtsSpeed,
         NoiseSuppressionEnabled = NoiseSuppressionEnabled,
+        SpeakerSeparationMode = SpeakerSeparationMode,
+        FocusedSpeakerId = SpeakerSeparationMode == SpeakerSeparationMode.FocusDominant
+            ? FocusedSpeakerId
+            : null,
     };
 
     /// <inheritdoc />
@@ -589,6 +623,8 @@ public sealed class SessionControlController : IDisposable
         TtsVoiceId = config.TtsVoiceId;
         TtsSpeed = config.TtsSpeed ?? 1.0;
         NoiseSuppressionEnabled = config.NoiseSuppressionEnabled ?? NoiseSuppressionEnabled;
+        SpeakerSeparationMode = config.SpeakerSeparationMode ?? SpeakerSeparationMode.Off;
+        FocusedSpeakerId = config.FocusedSpeakerId;
     }
 
     private async Task LoadVoicesSafelyAsync(CancellationToken cancellationToken)

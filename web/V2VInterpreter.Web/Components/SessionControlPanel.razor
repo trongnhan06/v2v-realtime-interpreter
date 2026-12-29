@@ -113,6 +113,13 @@
                     <option value="@LanguageCode.Vi">Tiếng Việt</option>
                     <option value="@LanguageCode.En">Tiếng Anh</option>
                     <option value="@LanguageCode.Zh">Tiếng Trung</option>
+                    <option value="@LanguageCode.Ja">Tiếng Nhật</option>
+                    <option value="@LanguageCode.Ko">Tiếng Hàn</option>
+                    <option value="@LanguageCode.Fr">Tiếng Pháp</option>
+                    <option value="@LanguageCode.De">Tiếng Đức</option>
+                    <option value="@LanguageCode.Es">Tiếng Tây Ban Nha</option>
+                    <option value="@LanguageCode.It">Tiếng Ý</option>
+                    <option value="@LanguageCode.Ru">Tiếng Nga</option>
                 </select>
             </label>
 
@@ -124,6 +131,13 @@
                     <option value="@LanguageCode.Vi">Tiếng Việt</option>
                     <option value="@LanguageCode.En">Tiếng Anh</option>
                     <option value="@LanguageCode.Zh">Tiếng Trung</option>
+                    <option value="@LanguageCode.Ja">Tiếng Nhật</option>
+                    <option value="@LanguageCode.Ko">Tiếng Hàn</option>
+                    <option value="@LanguageCode.Fr">Tiếng Pháp</option>
+                    <option value="@LanguageCode.De">Tiếng Đức</option>
+                    <option value="@LanguageCode.Es">Tiếng Tây Ban Nha</option>
+                    <option value="@LanguageCode.It">Tiếng Ý</option>
+                    <option value="@LanguageCode.Ru">Tiếng Nga</option>
                 </select>
             </label>
         </div>
@@ -198,6 +212,30 @@
             <input type="checkbox" @bind="Controller.NoiseSuppressionEnabled" />
             <span>Lọc ồn chủ động cho Micro (CPU)</span>
         </label>
+
+        <label class="field" title="Phân biệt người nói và ưu tiên giọng chính khi nói đè — chạy 100% CPU, 0 MB VRAM">
+            <span>Phân biệt người nói</span>
+            <select value="@Controller.SpeakerSeparationMode"
+                    @onchange="OnSpeakerModeChanged"
+                    disabled="@Controller.IsBusy">
+                <option value="@SpeakerSeparationMode.Off">Tắt (1 người nói · tối ưu tốc độ)</option>
+                <option value="@SpeakerSeparationMode.Diarize">Phân biệt người nói (CPU 0 MB VRAM)</option>
+                <option value="@SpeakerSeparationMode.FocusDominant">Tách &amp; ưu tiên giọng chính khi nói đè (CPU)</option>
+            </select>
+        </label>
+
+        @if (!string.IsNullOrWhiteSpace(Controller.FocusedSpeakerId))
+        {
+            <div class="speaker-focus-bar">
+                <span class="speaker-focus-chip">Đang ưu tiên: @Controller.FocusedSpeakerId</span>
+                <button type="button"
+                        class="button-ghost button-compact"
+                        @onclick="ClearFocusedSpeakerAsync"
+                        disabled="@Controller.IsBusy">
+                    Bỏ ghim
+                </button>
+            </div>
+        }
     </div>
 
     <div class="control-group action-group">
@@ -367,6 +405,28 @@
             Controller.DuckingLevel = Math.Clamp(percent / 100.0, SessionConfigDto.DuckingLevelMinimum, SessionConfigDto.DuckingLevelMaximum);
         }
     }
+
+    private async Task OnSpeakerModeChanged(ChangeEventArgs args)
+    {
+        string raw = args.Value?.ToString() ?? string.Empty;
+        if (!Enum.TryParse(raw, ignoreCase: true, out SpeakerSeparationMode mode))
+        {
+            return;
+        }
+
+        if (Controller.SpeakerSeparationMode == mode)
+        {
+            return;
+        }
+
+        Controller.SpeakerSeparationMode = mode;
+        if (Controller.CurrentSessionState == SessionState.Running && !Controller.IsBusy)
+        {
+            await ApplyLiveConfigAsync();
+        }
+    }
+
+    private async Task ClearFocusedSpeakerAsync() => await Controller.FocusSpeakerAsync(null);
 
     private string ModeClass(AudioSourceMode mode)
         => Controller.SourceMode == mode ? "segment segment-active" : "segment";
