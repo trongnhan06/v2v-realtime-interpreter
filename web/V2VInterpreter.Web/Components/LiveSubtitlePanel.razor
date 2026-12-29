@@ -33,15 +33,12 @@
                     Hiện bản gốc
                 </button>
             }
-            else
-            {
-                <button type="button"
-                        class="button-ghost button-compact sort-toggle"
-                        title="Đổi thứ tự hiển thị phụ đề"
-                        @onclick="ToggleSortOrder">
-                    @(Feed.NewestFirst ? "↓ Mới nhất trên cùng" : "↑ Cũ → Mới")
-                </button>
-            }
+            <button type="button"
+                    class="button-ghost button-compact sort-toggle"
+                    title="Đổi thứ tự hiển thị phụ đề"
+                    @onclick="ToggleSortOrder">
+                @(Feed.NewestFirst ? "↓ Mới nhất trên cùng" : "↑ Cũ → Mới")
+            </button>
             <a class="button-ghost button-compact" href="@TxtHref" download>Xuất .TXT</a>
             <a class="button-ghost button-compact" href="@MdHref" download>Xuất .MD</a>
             <a class="button-ghost button-compact" href="@SrtHref" download>Xuất .SRT</a>
@@ -64,22 +61,28 @@
     }
     else if (Feed.IsDocumentFlowMode)
     {
-        IReadOnlyList<TranscriptParagraph> paragraphs = Feed.Paragraphs;
+        IReadOnlyList<TranscriptParagraph> paragraphs = Feed.DisplayParagraphs;
         <div class="transcript-document-wrap">
-            @if (!_pinnedToBottom)
+            @if (!_pinnedToLatest)
             {
                 <button type="button"
                         class="button-ghost button-compact transcript-bottom-jump"
-                        @onclick="ScrollToBottomAsync">
-                    ↓ Về cuối văn bản
+                        @onclick="ScrollToLatestAsync">
+                    @(Feed.NewestFirst ? "↑ Về đoạn mới nhất" : "↓ Về cuối văn bản")
                 </button>
             }
             <div class="transcript-document" @ref="_documentElement" aria-live="polite">
-                @foreach (TranscriptParagraph paragraph in paragraphs)
+                @for (int pIndex = 0; pIndex < paragraphs.Count; pIndex++)
                 {
-                    <article class="transcript-paragraph" data-paragraph-index="@paragraph.ParagraphIndex">
+                    TranscriptParagraph paragraph = paragraphs[pIndex];
+                    bool isLatestParagraph = Feed.NewestFirst && pIndex == 0;
+                    <article class="@(isLatestParagraph ? "transcript-paragraph transcript-paragraph-latest" : "transcript-paragraph")" data-paragraph-index="@paragraph.ParagraphIndex">
                         <header class="paragraph-meta">
                             <span class="subtitle-time">@paragraph.StartedAt.ToString("HH:mm", CultureInfo.InvariantCulture)</span>
+                            @if (isLatestParagraph)
+                            {
+                                <span class="latest-chip">Mới nhất</span>
+                            }
                             <span class="paragraph-pair">· @Lang(paragraph.SourceLang) → @Lang(paragraph.TargetLang)</span>
                         </header>
                         <p class="paragraph-target">
@@ -173,7 +176,7 @@
     private IJSObjectReference? _scrollModule;
     private DotNetObjectReference<LiveSubtitlePanel>? _selfReference;
     private ElementReference _documentElement;
-    private bool _pinnedToBottom = true;
+    private bool _pinnedToLatest = true;
 
     protected override void OnInitialized()
     {
@@ -191,8 +194,8 @@
         {
             _scrollModule ??= await JS.InvokeAsync<IJSObjectReference>("import", ScrollModulePath);
             _selfReference ??= DotNetObjectReference.Create(this);
-            await _scrollModule.InvokeVoidAsync("attach", _documentElement, _selfReference);
-            await _scrollModule.InvokeVoidAsync("scrollIfPinned", _documentElement);
+            await _scrollModule.InvokeVoidAsync("attach", _documentElement, _selfReference, Feed.NewestFirst);
+            await _scrollModule.InvokeVoidAsync("scrollIfPinned", _documentElement, Feed.NewestFirst);
         }
         catch (Exception ex) when (IsShutdownException(ex))
         {
@@ -216,29 +219,33 @@
     {
         _ = InvokeAsync(() =>
         {
-            if (_disposed || _pinnedToBottom == pinned)
+            if (_disposed || _pinnedToLatest == pinned)
             {
                 return;
             }
 
-            _pinnedToBottom = pinned;
+            _pinnedToLatest = pinned;
             StateHasChanged();
         });
     }
 
     private void ClearFeed()
     {
-        _pinnedToBottom = true;
+        _pinnedToLatest = true;
         Feed.Clear();
     }
 
-    private void ToggleSortOrder() => Feed.ToggleSortOrder();
+    private void ToggleSortOrder()
+    {
+        _pinnedToLatest = true;
+        Feed.ToggleSortOrder();
+    }
 
     private void SetDocumentFlowMode(bool enabled)
     {
         if (enabled)
         {
-            _pinnedToBottom = true;
+            _pinnedToLatest = true;
         }
 
         Feed.SetDocumentFlowMode(enabled);
@@ -246,9 +253,9 @@
 
     private void ToggleSourceParagraphs() => Feed.ToggleSourceParagraphs();
 
-    private async Task ScrollToBottomAsync()
+    private async Task ScrollToLatestAsync()
     {
-        _pinnedToBottom = true;
+        _pinnedToLatest = true;
         if (_scrollModule is null)
         {
             return;
@@ -256,11 +263,11 @@
 
         try
         {
-            await _scrollModule.InvokeVoidAsync("scrollToBottom", _documentElement);
+            await _scrollModule.InvokeVoidAsync("scrollToEdge", _documentElement, Feed.NewestFirst);
         }
         catch (Exception ex) when (IsShutdownException(ex))
         {
-            Logger.LogDebug(ex, "Không cuộn được xuống cuối văn bản phụ đề.");
+            Logger.LogDebug(ex, "Không cuộn được về đoạn phụ đề mới nhất.");
         }
     }
 

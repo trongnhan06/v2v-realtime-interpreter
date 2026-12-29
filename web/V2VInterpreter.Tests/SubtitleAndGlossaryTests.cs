@@ -505,6 +505,28 @@ public sealed class SubtitleAndGlossaryTests
         feed.Clear();
 
         Assert.Empty(feed.Paragraphs);
+        Assert.Empty(feed.DisplayParagraphs);
+    }
+
+    [Fact]
+    public void DisplayParagraphs_DefaultsToNewestParagraphFirst_WhileKeepingInnerSpanOrder()
+    {
+        LiveSubtitleFeedController feed = NewFeed();
+        DateTimeOffset start = FixedTimestamp;
+
+        feed.ApplyEvent(LineEvent("u1", 1, start, "First A", "Đoạn 1A.", LanguageCode.En, LanguageCode.Vi));
+        feed.ApplyEvent(LineEvent("u2", 2, start.AddSeconds(1), "First B", "Đoạn 1B.", LanguageCode.En, LanguageCode.Vi));
+        feed.ApplyEvent(LineEvent("u3", 3, start.AddSeconds(10), "Second", "Đoạn 2.", LanguageCode.En, LanguageCode.Vi));
+
+        Assert.True(feed.NewestFirst);
+        Assert.Equal([0, 1], feed.Paragraphs.Select(p => p.ParagraphIndex));
+        Assert.Equal([1, 0], feed.DisplayParagraphs.Select(p => p.ParagraphIndex));
+        Assert.Equal(["u3"], feed.DisplayParagraphs[0].Spans.Select(s => s.UtteranceId));
+        Assert.Equal(["u1", "u2"], feed.DisplayParagraphs[1].Spans.Select(s => s.UtteranceId));
+
+        feed.ToggleSortOrder();
+        Assert.False(feed.NewestFirst);
+        Assert.Equal([0, 1], feed.DisplayParagraphs.Select(p => p.ParagraphIndex));
     }
 
     // ---------------------------------------------------------------- live glossary drawer

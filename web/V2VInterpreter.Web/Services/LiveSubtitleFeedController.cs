@@ -153,6 +153,22 @@ public sealed class LiveSubtitleFeedController
         : _items;
 
     /// <summary>
+    /// Flowing paragraphs in render order: newest paragraph first when <see cref="NewestFirst"/>
+    /// is enabled so the active/latest paragraph stays pinned at the top while sentences inside
+    /// each paragraph remain in natural reading order.
+    /// </summary>
+    public IReadOnlyList<TranscriptParagraph> DisplayParagraphs
+    {
+        get
+        {
+            IReadOnlyList<TranscriptParagraph> paragraphs = Paragraphs;
+            return NewestFirst && paragraphs.Count > 1
+                ? paragraphs.Reverse().ToList()
+                : paragraphs;
+        }
+    }
+
+    /// <summary>
     /// Honest end-to-end audio lag: the TTFA already paid for the latest line plus the TTS audio
     /// still queued for playback. <c>null</c> until the first latency breakdown arrives.
     /// </summary>
