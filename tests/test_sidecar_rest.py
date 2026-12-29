@@ -325,7 +325,7 @@ async def test_route_inventory_matches_frozen_contract() -> None:
     routes = {
         (route.path, tuple(sorted(route.methods - {"HEAD"}))) for route in router.routes
     }
-    assert len(routes) == 12
+    assert len(routes) == 14
     assert routes == {
         ("/api/health", ("GET",)),
         ("/api/audio/devices", ("GET",)),
@@ -337,6 +337,8 @@ async def test_route_inventory_matches_frozen_contract() -> None:
         ("/api/session/cancel", ("POST",)),
         ("/api/glossary", ("GET",)),
         ("/api/glossary", ("PUT",)),
+        ("/api/glossary/topics", ("GET",)),
+        ("/api/glossary/topics/load", ("POST",)),
         ("/api/transcript/export", ("GET",)),
         ("/api/tts/voices", ("GET",)),
     }
@@ -640,6 +642,135 @@ async def test_glossary_rejects_invalid_payload() -> None:
             },
         )
     assert response.status_code == 422
+
+
+async def test_glossary_topics_list_and_load_preserves_manual_and_proper_nouns() -> None:
+    runtime, orchestrator = _make_runtime()
+    pinned_name = GlossaryEntryDto(
+        source_term="Somchai",
+        target_term="Somchai",
+        source_lang=LanguageCode.AUTO,
+        target_lang=VI,
+        notes="Tên riêng — giữ nguyên",
+    )
+    orchestrator.set_glossary([pinned_name])
+
+    async with _client(runtime) as client:
+        listed = await client.get("/api/glossary/topics")
+        assert listed.status_code == 200
+        topics_body = listed.json()
+        _assert_camel_case_keys(topics_body)
+        topic_ids = {item["id"] for item in topics_body["topics"]}
+        assert {"cybersecurity", "economics", "education"}.issubset(topic_ids)
+        assert all(item["termCount"] >= 10 for item in topics_body["topics"])
+
+        loaded = await client.post(
+            "/api/glossary/topics/load",
+            json={"topic": "kinh tế", "merge": True},
+        )
+        assert loaded.status_code == 200
+        loaded_body = loaded.json()
+        _assert_camel_case_keys(loaded_body)
+        assert loaded_body["topic"]["id"] == "economics"
+        assert loaded_body["addedCount"] == loaded_body["topic"]["termCount"]
+        terms = {entry["sourceTerm"] for entry in loaded_body["entries"]}
+        assert "Somchai" in terms
+        assert "Inflation" in terms
+
+        # Replace mode swaps cleanly when requested.
+        replaced = await client.post(
+            "/api/glossary/topics/load",
+            json={"topic": "cybersecurity", "merge": False},
+        )
+        assert replaced.status_code == 200
+        replaced_body = replaced.json()
+        assert replaced_body["topic"]["id"] == "cybersecurity"
+        replaced_terms = {entry["sourceTerm"] for entry in replaced_body["entries"]}
+        assert "Zero Trust" in replaced_terms
+        assert "Somchai" not in replaced_terms
+
+        missing = await client.post(
+            "/api/glossary/topics/load",
+            json={"topic": "nonexistent-topic"},
+        )
+        assert missing.status_code == 404
+
+        blank = await client.post(
+            "/api/glossary/topics/load",
+            json={"topic": "   "},
+        )
+        assert blank.status_code == 400
+
+
+async def test_export_md_appends_used_glossary_terms_while_txt_and_srt_stay_intact() -> None:
+    runtime, orchestrator = _seeded_runtime()
+    orchestrator.history = [
+        _record(
+            1,
+            2.0,
+            3.5,
+            "We must adopt Zero Trust before deploying the new API.",
+            (
+                "Chúng ta cần áp dụng Kiến trúc Không tin cậy (Zero Trust) "
+                "trước khi triển khai API mới."
+            ),
+        ),
+        _record(
+            2,
+            4.0,
+            5.0,
+            "Zero Trust also helps mitigate Ransomware risk.",
+            "Zero Trust cũng giúp giảm thiểu rủi ro Mã độc tống tiền (Ransomware).",
+        ),
+    ]
+    orchestrator.set_glossary(
+        [
+            GlossaryEntryDto(
+                source_term="Zero Trust",
+                target_term="Kiến trúc Không tin cậy (Zero Trust)",
+                source_lang=EN,
+                target_lang=VI,
+                notes="Xác thực mọi truy cập | không tin cậy mặc định.",
+            ),
+            GlossaryEntryDto(
+                source_term="Ransomware",
+                target_term="Mã độc tống tiền (Ransomware)",
+                source_lang=EN,
+                target_lang=VI,
+                notes="Mã độc mã hóa dữ liệu đòi tiền chuộc.",
+            ),
+            GlossaryEntryDto(
+                source_term="Phishing",
+                target_term="Tấn công giả mạo (Phishing)",
+                source_lang=EN,
+                target_lang=VI,
+                notes="Không xuất hiện trong phiên này.",
+            ),
+        ]
+    )
+
+    async with _client(runtime) as client:
+        md = await client.get("/api/transcript/export", params={"format": "md"})
+        txt = await client.get("/api/transcript/export", params={"format": "txt"})
+        srt = await client.get("/api/transcript/export", params={"format": "srt"})
+
+    assert md.status_code == txt.status_code == srt.status_code == 200
+    assert "## Chú thích thuật ngữ" in md.text
+    assert "| Thuật ngữ gốc | Bản dịch | Giải nghĩa / Ghi chú | Số lần |" in md.text
+    assert (
+        "| Zero Trust | Kiến trúc Không tin cậy (Zero Trust) | "
+        "Xác thực mọi truy cập \\| không tin cậy mặc định. | 2 |"
+    ) in md.text
+    assert (
+        "| Ransomware | Mã độc tống tiền (Ransomware) | "
+        "Mã độc mã hóa dữ liệu đòi tiền chuộc. | 1 |"
+    ) in md.text
+    assert "Phishing" not in md.text
+
+    # TXT and SRT must not append Markdown annotation sections or break formatting.
+    assert "Chú thích thuật ngữ" not in txt.text
+    assert "Chú thích thuật ngữ" not in srt.text
+    assert "00:00:02,000 --> 00:00:03,500" in srt.text
 
 
 # --------------------------------------------------------------------------------------

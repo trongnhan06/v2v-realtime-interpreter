@@ -869,6 +869,25 @@ public sealed class SessionControlTests
             CancellationToken cancellationToken = default)
             => Task.FromResult(payload);
 
+        public Task<GlossaryTopicsResponse> GetGlossaryTopicsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(new GlossaryTopicsResponse { Topics = [] });
+
+        public Task<LoadGlossaryTopicResponse> LoadGlossaryTopicAsync(
+            LoadGlossaryTopicRequest request,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new LoadGlossaryTopicResponse
+            {
+                Topic = new GlossaryTopicDto
+                {
+                    Id = request.Topic,
+                    Name = request.Topic,
+                    Description = string.Empty,
+                    TermCount = 0,
+                },
+                Entries = [],
+                AddedCount = 0,
+            });
+
         public Task<TtsVoicesResponse> GetTtsVoicesAsync(CancellationToken cancellationToken = default)
         {
             timeline.Add("voices");

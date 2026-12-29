@@ -26,7 +26,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
-from app.core.schemas import TranscriptExportFormat
+from app.api.glossary_store import UsedGlossaryTerm, extract_used_glossary_terms
+from app.core.schemas import GlossaryEntryDto, TranscriptExportFormat
 from app.orchestrator import TranscriptRecord
 
 _MEDIA_TYPES: Final[dict[TranscriptExportFormat, str]] = {
@@ -136,6 +137,7 @@ def _render_md(
     records: Sequence[TranscriptRecord],
     session_id: str | None,
     session_started_at: datetime | None,
+    glossary_entries: Sequence[GlossaryEntryDto] | None = None,
 ) -> str:
     anchor = _anchor(records, session_started_at)
     lines = [
@@ -154,6 +156,28 @@ def _render_md(
             source = _escape_markdown_cell(record.source_text)
             translation = _escape_markdown_cell(record.translated_text)
             lines.append(f"| {index} | {stamp} | {languages} | {source} | {translation} |")
+    used_terms: list[UsedGlossaryTerm] = (
+        extract_used_glossary_terms(records, glossary_entries)
+        if glossary_entries
+        else []
+    )
+    if used_terms:
+        lines.extend(
+            [
+                "",
+                "## Chú thích thuật ngữ",
+                "",
+                "| Thuật ngữ gốc | Bản dịch | Giải nghĩa / Ghi chú | Số lần |",
+                "|---|---|---|---|",
+            ]
+        )
+        for item in used_terms:
+            source_cell = _escape_markdown_cell(item.source_term)
+            target_cell = _escape_markdown_cell(item.target_term)
+            note_cell = _escape_markdown_cell(item.notes or "—")
+            lines.append(
+                f"| {source_cell} | {target_cell} | {note_cell} | {item.occurrences} |"
+            )
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -184,13 +208,19 @@ def export_transcript(
     *,
     session_id: str | None = None,
     session_started_at: datetime | None = None,
+    glossary_entries: Sequence[GlossaryEntryDto] | None = None,
 ) -> ExportPayload:
     """Render ``records`` into the requested format with UTF-8 media type and filename."""
     fmt = TranscriptExportFormat(export_format)
     if fmt is TranscriptExportFormat.TXT:
         content = _render_txt(records, session_id, session_started_at)
     elif fmt is TranscriptExportFormat.MD:
-        content = _render_md(records, session_id, session_started_at)
+        content = _render_md(
+            records,
+            session_id,
+            session_started_at,
+            glossary_entries=glossary_entries,
+        )
     else:
         content = _render_srt(records, session_started_at)
     return ExportPayload(

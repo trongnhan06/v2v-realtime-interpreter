@@ -1,0 +1,106 @@
+{
+  "id": "cybersecurity",
+  "name": "An ninh mạng (Cybersecurity)",
+  "description": "Thuật ngữ an toàn thông tin, phòng thủ hệ thống và ứng cứu sự cố mạng.",
+  "keywords": ["cybersecurity", "security", "infosec", "an ninh mang", "bao mat", "mang"],
+  "defaultSourceLang": "en",
+  "defaultTargetLang": "vi",
+  "terms": [
+    {
+      "term": "Zero Trust",
+      "translation": "Kiến trúc Không tin cậy (Zero Trust)",
+      "note": "Mô hình bảo mật luôn xác thực mọi truy cập, không mặc định tin cậy mạng nội bộ.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["Zero-Trust", "ZTA"]
+    },
+    {
+      "term": "Ransomware",
+      "translation": "Mã độc tống tiền (Ransomware)",
+      "note": "Phần mềm độc hại mã hóa dữ liệu nạn nhân và đòi tiền chuộc để giải mã.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["ransomware attack"]
+    },
+    {
+      "term": "Phishing",
+      "translation": "Tấn công giả mạo (Phishing)",
+      "note": "Kỹ thuật giả danh tổ chức uy tín nhằm đánh cắp mật khẩu hoặc thông tin nhạy cảm.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["spear phishing"]
+    },
+    {
+      "term": "SQL Injection",
+      "translation": "Khai thác chèn mã SQL (SQL Injection)",
+      "note": "Lỗ hổng cho phép kẻ tấn công chèn truy vấn SQL độc hại qua dữ liệu đầu vào.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["SQLi"]
+    },
+    {
+      "term": "DDoS",
+      "translation": "Tấn công từ chối dịch vụ phân tán (DDoS)",
+      "note": "Làm quá tải hệ thống mục tiêu bằng lưu lượng lớn từ nhiều thiết bị cùng lúc.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["Distributed Denial of Service"]
+    },
+    {
+      "term": "Multi-Factor Authentication",
+      "translation": "Xác thực đa yếu tố (MFA)",
+      "note": "Yêu cầu từ hai lớp xác minh trở lên (mật khẩu, OTP, sinh trắc học) khi đăng nhập.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["MFA", "2FA"]
+    },
+    {
+      "term": "Penetration Testing",
+      "translation": "Kiểm thử xâm nhập (Pentest)",
+      "note": "Mô phỏng tấn công có kiểm soát để phát hiện lỗ hổng trước kẻ xấu.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["Pentest", "pen testing"]
+    },
+    {
+      "term": "Endpoint Detection and Response",
+      "translation": "Phát hiện và phản ứng điểm cuối (EDR)",
+      "note": "Giải pháp giám sát, phát hiện hành vi bất thường và cô lập thiết bị đầu cuối.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["EDR"]
+    },
+    {
+      "term": "Vulnerability Assessment",
+      "translation": "Đánh giá lỗ hổng bảo mật",
+      "note": "Quy trình rà quét, phân loại và xếp hạng mức độ rủi ro của lỗ hổng hệ thống.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["VA"]
+    },
+    {
+      "term": "SIEM",
+      "translation": "Hệ thống quản lý thông tin và sự kiện bảo mật (SIEM)",
+      "note": "Thu thập nhật ký tập trung và cảnh báo sớm các dấu hiệu xâm nhập theo thời gian thực.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["Security Information and Event Management"]
+    },
+    {
+      "term": "Firewall",
+      "translation": "Tường lửa (Firewall)",
+      "note": "Cơ chế kiểm soát lưu lượng mạng ra vào dựa trên bộ quy tắc bảo mật.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["WAF", "Web Application Firewall"]
+    },
+    {
+      "term": "End-to-End Encryption",
+      "translation": "Mã hóa đầu cuối (E2EE)",
+      "note": "Chỉ người gửi và người nhận giải mã được nội dung, bên trung gian không đọc được.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["E2EE"]
+    }
+  ]
+}

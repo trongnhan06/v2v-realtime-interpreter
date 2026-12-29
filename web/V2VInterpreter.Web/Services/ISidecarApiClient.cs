@@ -39,6 +39,14 @@ public interface ISidecarApiClient
     /// <summary><c>PUT /api/glossary</c>.</summary>
     Task<GlossaryPayload> UpdateGlossaryAsync(GlossaryPayload payload, CancellationToken cancellationToken = default);
 
+    /// <summary><c>GET /api/glossary/topics</c> (v1.3 domain glossary packs).</summary>
+    Task<GlossaryTopicsResponse> GetGlossaryTopicsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary><c>POST /api/glossary/topics/load</c> (v1.3 load a domain glossary pack).</summary>
+    Task<LoadGlossaryTopicResponse> LoadGlossaryTopicAsync(
+        LoadGlossaryTopicRequest request,
+        CancellationToken cancellationToken = default);
+
     /// <summary><c>GET /api/tts/voices</c> (v1.1 local CPU studio voice catalog).</summary>
     Task<TtsVoicesResponse> GetTtsVoicesAsync(CancellationToken cancellationToken = default);
 

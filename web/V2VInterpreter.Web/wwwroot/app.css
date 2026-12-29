@@ -917,6 +917,93 @@ input[type="range"]:disabled {
     border-color: var(--accent);
 }
 
+.glossary-topic-box,
+.glossary-annotations {
+    margin: 0 0 12px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+}
+
+.glossary-topic-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.glossary-topic-header h3 {
+    margin: 0;
+    font-size: 13.5px;
+}
+
+.glossary-topic-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.glossary-topic-controls .field {
+    flex: 1 1 180px;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.glossary-topic-controls input[type="text"] {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 13.5px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    outline: none;
+}
+
+.glossary-topic-controls input[type="text"]:focus {
+    border-color: var(--accent);
+}
+
+.glossary-topic-merge {
+    margin: 8px 0 0;
+    font-size: 12.5px;
+}
+
+.term-annotations-wrap {
+    overflow-x: auto;
+}
+
+.term-annotations-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+}
+
+.term-annotations-table th,
+.term-annotations-table td {
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(38, 50, 77, 0.7);
+    vertical-align: top;
+}
+
+.term-annotations-table th {
+    color: var(--text-dim);
+    font-weight: 600;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.term-count-cell {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 
 
 /* ---------- v1.6: continuous typewriter paragraph transcript (ADR-011) ---------- */

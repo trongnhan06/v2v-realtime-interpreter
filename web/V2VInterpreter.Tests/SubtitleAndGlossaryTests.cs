@@ -812,6 +812,87 @@ public sealed class SubtitleAndGlossaryTests
         Assert.False(TranscriptDownloadHelper.TryParseFormat("../etc", out _));
     }
 
+    // ---------------------------------------------------------------- domain topics & term annotations
+
+    [Fact]
+    public async Task GlossaryDrawer_InitializeAndLoadTopic_PopulatesTopicsAndEntries()
+    {
+        RecordingSidecarApi api = new();
+        GlossaryTopicDto cyber = new()
+        {
+            Id = "cybersecurity",
+            Name = "An ninh mạng (Cybersecurity)",
+            Description = "Thuật ngữ bảo mật.",
+            TermCount = 2,
+            Keywords = ["cybersecurity", "an ninh mang"],
+        };
+        api.Topics = new GlossaryTopicsResponse { Topics = [cyber] };
+        api.Glossary = Payload(Entry("Somchai", "Somchai", "Tên riêng — giữ nguyên"));
+        api.TopicEntries["cybersecurity"] =
+        [
+            Entry("Zero Trust", "Kiến trúc Không tin cậy (Zero Trust)", "Xác thực mọi truy cập."),
+            Entry("Ransomware", "Mã độc tống tiền (Ransomware)", "Mã độc đòi tiền chuộc."),
+        ];
+
+        GlossaryDrawerController drawer = NewGlossary(api);
+        await drawer.InitializeAsync();
+
+        Assert.Single(drawer.Topics);
+        Assert.Equal("cybersecurity", drawer.Topics[0].Id);
+
+        await drawer.LoadTopicAsync("   ");
+        Assert.NotNull(drawer.ErrorMessage);
+        Assert.Empty(api.LoadTopicRequests);
+
+        await drawer.LoadTopicAsync("cybersecurity", merge: true);
+        Assert.Null(drawer.ErrorMessage);
+        Assert.Equal("An ninh mạng (Cybersecurity)", drawer.ActiveTopicName);
+        Assert.Equal(3, drawer.Entries.Count);
+        Assert.Contains(drawer.Entries, entry => entry.SourceTerm == "Somchai");
+        Assert.Contains(drawer.Entries, entry => entry.SourceTerm == "Zero Trust");
+    }
+
+    [Fact]
+    public async Task GlossaryDrawer_GetUsedTerms_ReturnsOnlyMatchedTermsInFirstSeenOrder()
+    {
+        RecordingSidecarApi api = new()
+        {
+            Glossary = Payload(
+                Entry("Phishing", "Tấn công giả mạo", "Không xuất hiện."),
+                Entry("Zero Trust", "Kiến trúc Không tin cậy", "Xác thực mọi truy cập."),
+                Entry("Ransomware", "Mã độc tống tiền", "Mã độc đòi tiền chuộc.")),
+        };
+        GlossaryDrawerController drawer = NewGlossary(api);
+        await drawer.InitializeAsync();
+
+        LiveSubtitleFeedController feed = NewFeed();
+        feed.ApplyEvent(LineEvent(
+            "u1",
+            1,
+            FixedTimestamp,
+            "Ransomware incidents rose sharply this quarter.",
+            "Các sự cố Mã độc tống tiền tăng mạnh trong quý này.",
+            LanguageCode.En,
+            LanguageCode.Vi));
+        feed.ApplyEvent(LineEvent(
+            "u2",
+            2,
+            FixedTimestamp.AddSeconds(5),
+            "We need Zero Trust to block Ransomware.",
+            "Chúng ta cần Kiến trúc Không tin cậy để chặn Mã độc tống tiền.",
+            LanguageCode.En,
+            LanguageCode.Vi));
+
+        IReadOnlyList<UsedGlossaryTermAnnotation> used = drawer.GetUsedTerms(feed.Items);
+
+        Assert.Equal(2, used.Count);
+        Assert.Equal("Ransomware", used[0].SourceTerm);
+        Assert.Equal(2, used[0].Occurrences);
+        Assert.Equal("Zero Trust", used[1].SourceTerm);
+        Assert.Equal(1, used[1].Occurrences);
+        Assert.DoesNotContain(used, item => item.SourceTerm == "Phishing");
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private static LiveSubtitleFeedController NewFeed()
@@ -973,6 +1054,12 @@ public sealed class SubtitleAndGlossaryTests
     {
         public GlossaryPayload Glossary { get; set; } = new() { Entries = [] };
 
+        public GlossaryTopicsResponse Topics { get; set; } = new() { Topics = [] };
+
+        public Dictionary<string, IReadOnlyList<GlossaryEntryDto>> TopicEntries { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public List<LoadGlossaryTopicRequest> LoadTopicRequests { get; } = [];
+
         public List<GlossaryPayload> PutPayloads { get; } = [];
 
         public int GetGlossaryCalls { get; private set; }
@@ -1000,6 +1087,47 @@ public sealed class SubtitleAndGlossaryTests
 
             Glossary = payload;
             return Task.FromResult(payload);
+        }
+
+        public Task<GlossaryTopicsResponse> GetGlossaryTopicsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(Topics);
+
+        public Task<LoadGlossaryTopicResponse> LoadGlossaryTopicAsync(
+            LoadGlossaryTopicRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            LoadTopicRequests.Add(request);
+            GlossaryTopicDto topic = Topics.Topics.FirstOrDefault(item =>
+                string.Equals(item.Id, request.Topic, StringComparison.OrdinalIgnoreCase))
+                ?? new GlossaryTopicDto
+                {
+                    Id = request.Topic,
+                    Name = request.Topic,
+                    Description = string.Empty,
+                    TermCount = 0,
+                };
+            IReadOnlyList<GlossaryEntryDto> incoming = TopicEntries.TryGetValue(topic.Id, out IReadOnlyList<GlossaryEntryDto>? entries)
+                ? entries
+                : [];
+            List<GlossaryEntryDto> merged = request.Merge ? [.. Glossary.Entries] : [];
+            int added = 0;
+            foreach (GlossaryEntryDto entry in incoming)
+            {
+                if (!merged.Any(existing =>
+                    string.Equals(existing.SourceTerm, entry.SourceTerm, StringComparison.OrdinalIgnoreCase)))
+                {
+                    merged.Add(entry);
+                    added++;
+                }
+            }
+
+            Glossary = new GlossaryPayload { Entries = merged };
+            return Task.FromResult(new LoadGlossaryTopicResponse
+            {
+                Topic = topic,
+                Entries = merged,
+                AddedCount = added,
+            });
         }
 
         public Task<HealthResponse> GetHealthAsync(CancellationToken cancellationToken = default)

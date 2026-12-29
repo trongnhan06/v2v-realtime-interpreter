@@ -1,4 +1,5 @@
 @inject GlossaryDrawerController Drawer
+@inject LiveSubtitleFeedController Feed
 @implements IAsyncDisposable
 
 <section class="panel panel-glossary" aria-label="Từ điển chuyên ngành sống">
@@ -16,6 +17,87 @@
     {
         <p class="hint-box hint-warn">AI Engine chưa sẵn sàng — từ điển sẽ đồng bộ ngay khi Sidecar bật lại.</p>
     }
+
+    <div class="glossary-topic-box">
+        <div class="glossary-topic-header">
+            <h3>Nạp từ điển theo chủ đề</h3>
+            @if (!string.IsNullOrWhiteSpace(Drawer.ActiveTopicName))
+            {
+                <span class="badge-count">@Drawer.ActiveTopicName</span>
+            }
+        </div>
+        <div class="glossary-topic-controls">
+            <label class="field">
+                <span>Chọn chủ đề có sẵn</span>
+                <select @bind="_selectedTopicId" disabled="@Drawer.IsBusy">
+                    <option value="">— Chọn chủ đề mẫu —</option>
+                    @foreach (GlossaryTopicDto topic in Drawer.Topics)
+                    {
+                        <option value="@topic.Id">@topic.Name (@topic.TermCount mục)</option>
+                    }
+                </select>
+            </label>
+            <label class="field">
+                <span>Hoặc nhập tên chủ đề</span>
+                <input type="text"
+                       placeholder="VD: an ninh mạng, kinh tế, giáo dục"
+                       @bind="_customTopicInput"
+                       disabled="@Drawer.IsBusy" />
+            </label>
+            <button type="button"
+                    class="button-primary button-compact"
+                    @onclick="LoadSelectedTopicAsync"
+                    disabled="@Drawer.IsBusy">
+                Nạp chủ đề
+            </button>
+        </div>
+        <label class="switch-row glossary-topic-merge">
+            <input type="checkbox" @bind="_mergeTopic" disabled="@Drawer.IsBusy" />
+            <span>Gộp với từ điển hiện tại (giữ tên riêng &amp; mục đã sửa tay)</span>
+        </label>
+    </div>
+
+    @{
+        IReadOnlyList<UsedGlossaryTermAnnotation> usedTerms = Drawer.GetUsedTerms(Feed.Items);
+    }
+    <div class="glossary-annotations" aria-label="Chú thích thuật ngữ đã dùng trong phiên">
+        <div class="glossary-topic-header">
+            <h3>Chú thích thuật ngữ</h3>
+            <span class="badge-count">@usedTerms.Count đã xuất hiện</span>
+        </div>
+        @if (usedTerms.Count == 0)
+        {
+            <p class="empty-hint">
+                Các thuật ngữ trong từ điển sẽ tự động xuất hiện ở đây khi khớp với bản dịch của phiên.
+            </p>
+        }
+        else
+        {
+            <div class="term-annotations-wrap">
+                <table class="term-annotations-table">
+                    <thead>
+                        <tr>
+                            <th>Thuật ngữ</th>
+                            <th>Bản dịch</th>
+                            <th>Giải nghĩa / Ghi chú</th>
+                            <th>Lần</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (UsedGlossaryTermAnnotation item in usedTerms)
+                        {
+                            <tr>
+                                <td><strong>@item.SourceTerm</strong></td>
+                                <td>@item.TargetTerm</td>
+                                <td>@(item.Notes ?? "—")</td>
+                                <td class="term-count-cell">@item.Occurrences</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
 
     <div class="glossary-proper-nouns">
         <label class="field">
@@ -172,12 +254,16 @@
     private string _notes = string.Empty;
     private string _importText = string.Empty;
     private string _properNounsInput = string.Empty;
+    private string _selectedTopicId = string.Empty;
+    private string _customTopicInput = string.Empty;
+    private bool _mergeTopic = true;
     private LanguageCode _sourceLang = LanguageCode.Auto;
     private LanguageCode _targetLang = LanguageCode.Vi;
 
     protected override void OnInitialized()
     {
         Drawer.StateChanged += OnDrawerStateChanged;
+        Feed.StateChanged += OnDrawerStateChanged;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -228,6 +314,19 @@
         }
     }
 
+    private async Task LoadSelectedTopicAsync()
+    {
+        string query = string.IsNullOrWhiteSpace(_customTopicInput)
+            ? _selectedTopicId
+            : _customTopicInput;
+        await Drawer.LoadTopicAsync(query, _mergeTopic);
+
+        if (Drawer.ErrorMessage is null)
+        {
+            _customTopicInput = string.Empty;
+        }
+    }
+
     private async Task AddProperNounsAsync()
     {
         await Drawer.AddProperNounsAsync(_properNounsInput, _targetLang);
@@ -260,6 +359,7 @@
 
         _disposed = true;
         Drawer.StateChanged -= OnDrawerStateChanged;
+        Feed.StateChanged -= OnDrawerStateChanged;
         return ValueTask.CompletedTask;
     }
 }

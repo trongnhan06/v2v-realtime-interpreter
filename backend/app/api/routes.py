@@ -31,6 +31,7 @@ from app.api.runtime import SidecarRuntime
 from app.core.schemas import (
     CamelModel,
     GlossaryPayload,
+    LoadGlossaryTopicRequest,
     SessionConfigDto,
     TranscriptExportFormat,
     dump_camel_json,
@@ -125,6 +126,23 @@ def create_rest_router(runtime: SidecarRuntime) -> APIRouter:
         applied = runtime.orchestrator.set_glossary(payload.entries)
         return _camel_response(GlossaryPayload(entries=list(applied)))
 
+    @router.get("/glossary/topics")
+    async def get_glossary_topics() -> Response:
+        topics = await asyncio.to_thread(runtime.list_glossary_topics)
+        return _camel_response(topics)
+
+    @router.post("/glossary/topics/load")
+    async def post_load_glossary_topic(payload: LoadGlossaryTopicRequest) -> Response:
+        try:
+            loaded = await asyncio.to_thread(
+                runtime.load_glossary_topic, payload.topic, merge=payload.merge
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
+        return _camel_response(loaded)
+
     @router.get("/tts/voices")
     async def get_tts_voices() -> Response:
         return _camel_response(await asyncio.to_thread(runtime.list_tts_voices))
@@ -135,11 +153,13 @@ def create_rest_router(runtime: SidecarRuntime) -> APIRouter:
     ) -> Response:
         records = runtime.orchestrator.get_transcript_history()
         status = runtime.orchestrator.session_status()
+        glossary_entries = runtime.orchestrator.get_glossary()
         payload = export_transcript(
             records,
             export_format,
             session_id=status.session_id or None,
             session_started_at=status.started_at,
+            glossary_entries=glossary_entries,
         )
         return Response(
             content=payload.content.encode("utf-8"),

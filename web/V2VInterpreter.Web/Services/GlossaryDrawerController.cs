@@ -1,7 +1,20 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using V2VInterpreter.Contracts;
 
 namespace V2VInterpreter.Web.Services;
+
+/// <summary>One glossary entry that actually appeared in the current session's transcript.</summary>
+public sealed record UsedGlossaryTermAnnotation
+{
+    public required string SourceTerm { get; init; }
+
+    public required string TargetTerm { get; init; }
+
+    public string? Notes { get; init; }
+
+    public required int Occurrences { get; init; }
+}
 
 /// <summary>
 /// Circuit-scoped state of the live glossary drawer. Owns the full editable list, validates every
@@ -21,12 +34,15 @@ public sealed class GlossaryDrawerController
     private const string NoProperNounsError =
         "Không tìm thấy tên riêng hợp lệ. Hãy nhập các tên cách nhau bởi dấu phẩy hoặc xuống dòng.";
     private const string ProperNounNotes = "Tên riêng — giữ nguyên";
+    private const string EmptyTopicError = "Vui lòng chọn hoặc nhập tên chủ đề từ điển trước khi nạp.";
 
     private static readonly char[] ProperNounSeparators = [',', ';', '\r', '\n'];
+    private static readonly Regex CjkRegex = new(@"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", RegexOptions.Compiled);
 
     private readonly ISidecarApiClient _api;
     private readonly ILogger<GlossaryDrawerController> _logger;
     private readonly List<GlossaryEntryDto> _entries = [];
+    private readonly List<GlossaryTopicDto> _topics = [];
     private string _searchQuery = string.Empty;
 
     public GlossaryDrawerController(ISidecarApiClient api, ILogger<GlossaryDrawerController> logger)
@@ -43,6 +59,12 @@ public sealed class GlossaryDrawerController
 
     /// <summary>Every glossary term currently known by the drawer.</summary>
     public IReadOnlyList<GlossaryEntryDto> Entries => _entries;
+
+    /// <summary>Available curated domain glossary topics discovered by the sidecar.</summary>
+    public IReadOnlyList<GlossaryTopicDto> Topics => _topics;
+
+    /// <summary>Display name of the last domain topic loaded into the session, if any.</summary>
+    public string? ActiveTopicName { get; private set; }
 
     /// <summary>Case-insensitive filter applied to <see cref="FilteredEntries"/>.</summary>
     public string SearchQuery
@@ -98,6 +120,7 @@ public sealed class GlossaryDrawerController
         {
             GlossaryPayload payload = await _api.GetGlossaryAsync(cancellationToken).ConfigureAwait(false);
             ReplaceEntries(payload.Entries);
+            await LoadTopicsSafelyAsync(cancellationToken).ConfigureAwait(false);
             IsInitialized = true;
         }
         catch (Exception ex) when (IsSidecarFailure(ex))
@@ -336,6 +359,138 @@ public sealed class GlossaryDrawerController
         await SaveAsync(draft, message, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Loads one curated domain glossary pack into the session with 1 click.</summary>
+    public async Task LoadTopicAsync(
+        string topicQuery,
+        bool merge = true,
+        CancellationToken cancellationToken = default)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        string cleaned = (topicQuery ?? string.Empty).Trim();
+        if (cleaned.Length == 0)
+        {
+            ErrorMessage = EmptyTopicError;
+            RaiseStateChanged();
+            return;
+        }
+
+        IsBusy = true;
+        ErrorMessage = null;
+        RaiseStateChanged();
+
+        try
+        {
+            LoadGlossaryTopicResponse response = await _api
+                .LoadGlossaryTopicAsync(
+                    new LoadGlossaryTopicRequest { Topic = cleaned, Merge = merge },
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            ReplaceEntries(response.Entries);
+            ActiveTopicName = response.Topic.Name;
+            IsInitialized = true;
+            StatusMessage = merge
+                ? $"Đã nạp chủ đề \"{response.Topic.Name}\" (thêm {response.AddedCount} mục, tổng {response.Entries.Count} thuật ngữ)."
+                : $"Đã thay thế bằng chủ đề \"{response.Topic.Name}\" ({response.Entries.Count} thuật ngữ).";
+        }
+        catch (Exception ex) when (IsSidecarFailure(ex))
+        {
+            ErrorMessage = "Không nạp được bộ từ điển chủ đề: " + Describe(ex);
+            _logger.LogWarning(ex, "Nạp từ điển theo chủ đề thất bại.");
+        }
+        finally
+        {
+            IsBusy = false;
+            RaiseStateChanged();
+        }
+    }
+
+    /// <summary>
+    /// Returns only the active glossary entries that actually appeared in the current session's
+    /// utterances, ordered by first appearance with occurrence counts.
+    /// </summary>
+    public IReadOnlyList<UsedGlossaryTermAnnotation> GetUsedTerms(
+        IEnumerable<SubtitleUtteranceItem> utterances)
+    {
+        ArgumentNullException.ThrowIfNull(utterances);
+
+        if (_entries.Count == 0)
+        {
+            return [];
+        }
+
+        List<SubtitleUtteranceItem> items = utterances as List<SubtitleUtteranceItem> ?? [.. utterances];
+        if (items.Count == 0)
+        {
+            return [];
+        }
+
+        List<GlossaryEntryDto> uniqueEntries = [];
+        HashSet<(string Source, string Target)> seen = [];
+        foreach (GlossaryEntryDto entry in _entries)
+        {
+            string source = entry.SourceTerm.Trim();
+            string target = entry.TargetTerm.Trim();
+            if (source.Length == 0 || target.Length == 0)
+            {
+                continue;
+            }
+
+            if (seen.Add((source.ToLowerInvariant(), target.ToLowerInvariant())))
+            {
+                uniqueEntries.Add(entry);
+            }
+        }
+
+        Dictionary<int, int> firstSeen = [];
+        Dictionary<int, int> counts = [];
+
+        for (int itemIndex = 0; itemIndex < items.Count; itemIndex++)
+        {
+            SubtitleUtteranceItem item = items[itemIndex];
+            for (int entryIndex = 0; entryIndex < uniqueEntries.Count; entryIndex++)
+            {
+                GlossaryEntryDto entry = uniqueEntries[entryIndex];
+                bool matched = TermOccursInText(entry.SourceTerm, item.SourceText)
+                    || TermOccursInText(entry.TargetTerm, item.TranslatedText)
+                    || TermOccursInText(entry.SourceTerm, item.TranslatedText);
+
+                if (!matched)
+                {
+                    continue;
+                }
+
+                firstSeen.TryAdd(entryIndex, itemIndex);
+                counts[entryIndex] = counts.TryGetValue(entryIndex, out int current) ? current + 1 : 1;
+            }
+        }
+
+        if (firstSeen.Count == 0)
+        {
+            return [];
+        }
+
+        return firstSeen
+            .OrderBy(pair => pair.Value)
+            .ThenBy(pair => pair.Key)
+            .Select(pair =>
+            {
+                GlossaryEntryDto entry = uniqueEntries[pair.Key];
+                return new UsedGlossaryTermAnnotation
+                {
+                    SourceTerm = entry.SourceTerm.Trim(),
+                    TargetTerm = entry.TargetTerm.Trim(),
+                    Notes = string.IsNullOrWhiteSpace(entry.Notes) ? null : entry.Notes.Trim(),
+                    Occurrences = counts[pair.Key],
+                };
+            })
+            .ToList();
+    }
+
     /// <summary>Empties the glossary and hot-applies the empty list.</summary>
     public Task ClearAllAsync(CancellationToken cancellationToken = default)
     {
@@ -376,6 +531,46 @@ public sealed class GlossaryDrawerController
             IsBusy = false;
             RaiseStateChanged();
         }
+    }
+
+    private async Task LoadTopicsSafelyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            GlossaryTopicsResponse response = await _api
+                .GetGlossaryTopicsAsync(cancellationToken)
+                .ConfigureAwait(false);
+            _topics.Clear();
+            if (response.Topics is not null)
+            {
+                _topics.AddRange(response.Topics);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Không tải được danh sách chủ đề từ điển; giữ chế độ nhập tay.");
+        }
+    }
+
+    private static bool TermOccursInText(string term, string? text)
+    {
+        string cleaned = (term ?? string.Empty).Trim();
+        if (cleaned.Length == 0 || string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        if (CjkRegex.IsMatch(cleaned))
+        {
+            return text.Contains(cleaned, StringComparison.OrdinalIgnoreCase);
+        }
+
+        string pattern = $"(?<![\\p{{L}}\\p{{N}}_]){Regex.Escape(cleaned)}(?![\\p{{L}}\\p{{N}}_])";
+        return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private void ReplaceEntries(IReadOnlyList<GlossaryEntryDto> entries)

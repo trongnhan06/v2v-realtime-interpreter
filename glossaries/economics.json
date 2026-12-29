@@ -1,0 +1,106 @@
+{
+  "id": "economics",
+  "name": "Kinh tế & Tài chính (Economics)",
+  "description": "Thuật ngữ kinh tế vĩ mô, chính sách tiền tệ, tài khóa và thương mại quốc tế.",
+  "keywords": ["economics", "economy", "finance", "kinh te", "tai chinh", "vi mo"],
+  "defaultSourceLang": "en",
+  "defaultTargetLang": "vi",
+  "terms": [
+    {
+      "term": "Inflation",
+      "translation": "Lạm phát",
+      "note": "Mức tăng kéo dài của mặt bằng giá chung làm giảm sức mua của đồng tiền.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["inflation rate"]
+    },
+    {
+      "term": "GDP",
+      "translation": "Tổng sản phẩm quốc nội (GDP)",
+      "note": "Tổng giá trị thị trường của hàng hóa và dịch vụ cuối cùng sản xuất trong một quốc gia.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["Gross Domestic Product"]
+    },
+    {
+      "term": "Monetary Policy",
+      "translation": "Chính sách tiền tệ",
+      "note": "Công cụ của ngân hàng trung ương nhằm điều tiết cung tiền và lãi suất.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": []
+    },
+    {
+      "term": "Fiscal Policy",
+      "translation": "Chính sách tài khóa",
+      "note": "Điều chỉnh chi tiêu công và thuế khóa của chính phủ để ổn định tăng trưởng.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": []
+    },
+    {
+      "term": "Interest Rate",
+      "translation": "Lãi suất",
+      "note": "Chi phí vay vốn hoặc tỷ suất sinh lời trên tiền gửi tính theo phần trăm.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["policy rate", "benchmark rate"]
+    },
+    {
+      "term": "Quantitative Easing",
+      "translation": "Nới lỏng định lượng (QE)",
+      "note": "Ngân hàng trung ương mua tài sản tài chính quy mô lớn để bơm thanh khoản vào nền kinh tế.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["QE"]
+    },
+    {
+      "term": "Supply Chain",
+      "translation": "Chuỗi cung ứng",
+      "note": "Mạng lưới từ nguyên liệu, sản xuất, vận tải đến phân phối sản phẩm tới người tiêu dùng.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["supply chains"]
+    },
+    {
+      "term": "Exchange Rate",
+      "translation": "Tỷ giá hối đoái",
+      "note": "Giá quy đổi giữa một đơn vị tiền tệ của quốc gia này sang đồng tiền quốc gia khác.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["FX rate"]
+    },
+    {
+      "term": "Balance of Payments",
+      "translation": "Cán cân thanh toán",
+      "note": "Báo cáo tổng hợp mọi giao dịch kinh tế giữa một quốc gia với phần còn lại của thế giới.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["BoP"]
+    },
+    {
+      "term": "Liquidity",
+      "translation": "Thanh khoản",
+      "note": "Mức độ dễ dàng chuyển đổi một tài sản thành tiền mặt mà không làm biến động mạnh giá trị.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["market liquidity"]
+    },
+    {
+      "term": "Sovereign Debt",
+      "translation": "Nợ công quốc gia",
+      "note": "Tổng nghĩa vụ nợ do chính phủ trung ương phát hành hoặc bảo lãnh.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["public debt"]
+    },
+    {
+      "term": "Consumer Price Index",
+      "translation": "Chỉ số giá tiêu dùng (CPI)",
+      "note": "Thước đo biến động giá bình quân của rổ hàng hóa và dịch vụ tiêu dùng thiết yếu.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["CPI"]
+    }
+  ]
+}

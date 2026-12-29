@@ -202,3 +202,18 @@ All v1.0 and v1.1 payloads remain 100% valid. Two additive capabilities support 
 - `ttsSpeed`: `number | null` (optional, defaults to `null`, validated in `[0.80, 1.55]`).
   - When `adaptiveSpeedEnabled` is `false`, TTS playback is locked strictly to `ttsSpeed ?? 1.0` (e.g., `0.85x`, `0.90x`, `1.00x`), bypassing WSOLA catch-up, source speaking-rate floors, and prosody tempo compensation.
   - When `adaptiveSpeedEnabled` is `true`, the legacy `1.00x -> 1.55x` adaptive catch-up path runs unchanged.
+
+---
+
+## 7. Contract v1.3 Additive Extension (Domain Glossaries & Markdown Annotations)
+
+All v1.0, v1.1, and v1.2 endpoints and payloads remain 100% valid. Two additive endpoints and one Markdown export enhancement are introduced:
+
+### 7.1 `GET /api/glossary/topics`
+Lists curated domain glossary packs from `<repo>/glossaries/*.json` (`GlossaryTopicsResponse` with `topics: GlossaryTopicDto[]`).
+
+### 7.2 `POST /api/glossary/topics/load`
+Accepts `LoadGlossaryTopicRequest` (`{"topic": "cybersecurity", "merge": true}`), resolves the topic by ID/name/keyword, merges (preserving manual edits & pinned proper nouns) or replaces the active glossary, and returns `LoadGlossaryTopicResponse` (`topic`, `entries`, `addedCount`).
+
+### 7.3 Markdown Export Term Annotations (`GET /api/transcript/export?format=md`)
+When glossary terms actually appear in the session's transcript, the `.md` export appends a `## Chú thích thuật ngữ` table at the end. `.txt` and `.srt` formats remain strictly unchanged.

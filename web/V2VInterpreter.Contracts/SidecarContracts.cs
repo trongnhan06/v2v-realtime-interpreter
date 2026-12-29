@@ -292,6 +292,44 @@ public sealed record GlossaryPayload
     public required IReadOnlyList<GlossaryEntryDto> Entries { get; init; }
 }
 
+/// <summary>Summary of one curated domain glossary pack from <c>GET /api/glossary/topics</c> (v1.3).</summary>
+public sealed record GlossaryTopicDto
+{
+    public required string Id { get; init; }
+
+    public required string Name { get; init; }
+
+    public required string Description { get; init; }
+
+    public required int TermCount { get; init; }
+
+    public IReadOnlyList<string> Keywords { get; init; } = [];
+}
+
+/// <summary>Response of <c>GET /api/glossary/topics</c> (v1.3).</summary>
+public sealed record GlossaryTopicsResponse
+{
+    public required IReadOnlyList<GlossaryTopicDto> Topics { get; init; }
+}
+
+/// <summary>Body of <c>POST /api/glossary/topics/load</c> (v1.3).</summary>
+public sealed record LoadGlossaryTopicRequest
+{
+    public required string Topic { get; init; }
+
+    public bool Merge { get; init; } = true;
+}
+
+/// <summary>Response of <c>POST /api/glossary/topics/load</c> (v1.3).</summary>
+public sealed record LoadGlossaryTopicResponse
+{
+    public required GlossaryTopicDto Topic { get; init; }
+
+    public required IReadOnlyList<GlossaryEntryDto> Entries { get; init; }
+
+    public required int AddedCount { get; init; }
+}
+
 /// <summary>One selectable local CPU TTS voice from <c>GET /api/tts/voices</c> (v1.1).</summary>
 public sealed record TtsVoiceDto
 {

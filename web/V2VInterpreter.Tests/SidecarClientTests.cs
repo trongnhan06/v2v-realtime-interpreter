@@ -252,6 +252,56 @@ public sealed class SidecarClientTests
     }
 
     [Fact]
+    public async Task ApiClient_GlossaryTopics_ListAndLoad_UseV13Paths()
+    {
+        GlossaryTopicDto topic = new()
+        {
+            Id = "cybersecurity",
+            Name = "An ninh mạng (Cybersecurity)",
+            Description = "Thuật ngữ an toàn thông tin.",
+            TermCount = 12,
+            Keywords = ["cybersecurity"],
+        };
+        GlossaryTopicsResponse topicsPayload = new() { Topics = [topic] };
+        LoadGlossaryTopicResponse loadPayload = new()
+        {
+            Topic = topic,
+            Entries =
+            [
+                new GlossaryEntryDto
+                {
+                    SourceTerm = "Zero Trust",
+                    TargetTerm = "Kiến trúc Không tin cậy (Zero Trust)",
+                    SourceLang = LanguageCode.En,
+                    TargetLang = LanguageCode.Vi,
+                    Notes = "Xác thực mọi truy cập.",
+                },
+            ],
+            AddedCount = 1,
+        };
+
+        RecordingHandler handler = new(request =>
+            request.RequestUri!.AbsolutePath.EndsWith("/topics/load", StringComparison.Ordinal)
+                ? JsonResponse(loadPayload)
+                : JsonResponse(topicsPayload));
+        SidecarApiClient client = CreateApiClient(handler);
+
+        GlossaryTopicsResponse topics = await client.GetGlossaryTopicsAsync();
+        LoadGlossaryTopicResponse loaded = await client.LoadGlossaryTopicAsync(
+            new LoadGlossaryTopicRequest { Topic = "cybersecurity", Merge = true });
+
+        Assert.Equal(HttpMethod.Get, handler.Calls[0].Method);
+        Assert.Equal("http://127.0.0.1:8001/api/glossary/topics", handler.Calls[0].Uri);
+        Assert.Equal("cybersecurity", Assert.Single(topics.Topics).Id);
+
+        Assert.Equal(HttpMethod.Post, handler.Calls[1].Method);
+        Assert.Equal("http://127.0.0.1:8001/api/glossary/topics/load", handler.Calls[1].Uri);
+        Assert.Contains("\"topic\":\"cybersecurity\"", handler.Calls[1].Body, StringComparison.Ordinal);
+        Assert.Contains("\"merge\":true", handler.Calls[1].Body, StringComparison.Ordinal);
+        Assert.Equal(1, loaded.AddedCount);
+    }
+
+    [Fact]
     public async Task ApiClient_ExportTranscript_MapsFormatQueryAndFileName()
     {
         RecordingHandler handler = new(request =>

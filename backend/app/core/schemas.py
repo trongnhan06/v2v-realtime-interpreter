@@ -217,6 +217,37 @@ class GlossaryPayload(CamelModel):
     entries: list[GlossaryEntryDto]
 
 
+class GlossaryTopicDto(CamelModel):
+    """Summary of one curated domain glossary pack from ``GET /api/glossary/topics``."""
+
+    id: str
+    name: str
+    description: str
+    term_count: int
+    keywords: list[str] = Field(default_factory=list)
+
+
+class GlossaryTopicsResponse(CamelModel):
+    """Response of ``GET /api/glossary/topics``."""
+
+    topics: list[GlossaryTopicDto]
+
+
+class LoadGlossaryTopicRequest(CamelModel):
+    """Body of ``POST /api/glossary/topics/load``."""
+
+    topic: str
+    merge: bool = True
+
+
+class LoadGlossaryTopicResponse(CamelModel):
+    """Response of ``POST /api/glossary/topics/load``."""
+
+    topic: GlossaryTopicDto
+    entries: list[GlossaryEntryDto]
+    added_count: int
+
+
 class TtsVoiceDto(CamelModel):
     """One selectable local CPU TTS voice (``0 MB`` VRAM) from ``GET /api/tts/voices``."""
 

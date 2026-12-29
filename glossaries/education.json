@@ -1,0 +1,106 @@
+{
+  "id": "education",
+  "name": "Giáo dục & Đào tạo (Education)",
+  "description": "Thuật ngữ sư phạm, đánh giá học tập, thiết kế chương trình và công nghệ giáo dục.",
+  "keywords": ["education", "teaching", "pedagogy", "giao duc", "dao tao", "giang day"],
+  "defaultSourceLang": "en",
+  "defaultTargetLang": "vi",
+  "terms": [
+    {
+      "term": "Curriculum",
+      "translation": "Chương trình đào tạo",
+      "note": "Hệ thống mục tiêu, nội dung môn học, phương pháp và tiêu chí đánh giá của một khóa học.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["curricula"]
+    },
+    {
+      "term": "Pedagogy",
+      "translation": "Phương pháp sư phạm",
+      "note": "Khoa học và nghệ thuật tổ chức hoạt động giảng dạy giúp người học tiếp thu hiệu quả.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["pedagogical"]
+    },
+    {
+      "term": "Formative Assessment",
+      "translation": "Đánh giá quá trình",
+      "note": "Đánh giá liên tục trong khi học nhằm phản hồi kịp thời và điều chỉnh cách dạy.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": []
+    },
+    {
+      "term": "Blended Learning",
+      "translation": "Học tập kết hợp (Blended Learning)",
+      "note": "Mô hình kết hợp giảng dạy trực tiếp trên lớp với học liệu và tương tác trực tuyến.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["hybrid learning"]
+    },
+    {
+      "term": "Learning Outcomes",
+      "translation": "Chuẩn đầu ra học tập",
+      "note": "Kiến thức, kỹ năng và thái độ cụ thể người học cần đạt được sau khi hoàn thành học phần.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["LOs", "learning outcome"]
+    },
+    {
+      "term": "Accreditation",
+      "translation": "Kiểm định chất lượng giáo dục",
+      "note": "Quá trình đánh giá độc lập xác nhận chương trình hoặc cơ sở đào tạo đạt chuẩn.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": []
+    },
+    {
+      "term": "Flipped Classroom",
+      "translation": "Lớp học đảo ngược",
+      "note": "Người học tự xem bài giảng lý thuyết trước ở nhà và dành giờ trên lớp để thảo luận, thực hành.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": []
+    },
+    {
+      "term": "Rubric",
+      "translation": "Thang tiêu chí đánh giá (Rubric)",
+      "note": "Bảng mô tả rõ các tiêu chí và mức độ đạt được để chấm điểm minh bạch, nhất quán.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["grading rubric"]
+    },
+    {
+      "term": "Academic Integrity",
+      "translation": "Liêm chính học thuật",
+      "note": "Nguyên tắc trung thực trong nghiên cứu, trích dẫn nguồn và làm bài, không đạo văn.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": []
+    },
+    {
+      "term": "Competency-Based Education",
+      "translation": "Giáo dục dựa trên năng lực",
+      "note": "Đánh giá tiến độ người học theo năng lực thực tế làm chủ kỹ năng thay vì chỉ theo thời lượng.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["CBE"]
+    },
+    {
+      "term": "Scaffolding",
+      "translation": "Hỗ trợ dẫn dắt từng bước (Scaffolding)",
+      "note": "Giảng viên cung cấp gợi ý tạm thời rồi giảm dần khi người học đã tự chủ kiến thức.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": ["instructional scaffolding"]
+    },
+    {
+      "term": "Lifelong Learning",
+      "translation": "Học tập suốt đời",
+      "note": "Quá trình chủ động cập nhật kiến thức và kỹ năng liên tục trong mọi giai đoạn cuộc sống.",
+      "sourceLang": "en",
+      "targetLang": "vi",
+      "aliases": []
+    }
+  ]
+}

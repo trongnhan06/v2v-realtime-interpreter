@@ -49,10 +49,14 @@ from app.core.schemas import (  # noqa: E402
     AudioSourceMode,
     GlossaryEntryDto,
     GlossaryPayload,
+    GlossaryTopicDto,
+    GlossaryTopicsResponse,
     HealthResponse,
     LanguageCode,
     LatencyBreakdownDto,
     LoadedModelsDto,
+    LoadGlossaryTopicRequest,
+    LoadGlossaryTopicResponse,
     SessionConfigDto,
     SessionState,
     SessionStatusResponse,
@@ -615,6 +619,45 @@ def test_tts_voice_catalog_dtos_round_trip_the_v1_1_contract() -> None:
     wire = json.loads(dump_camel_json(response))
     assert wire == payload
     assert [list(voice) for voice in wire["voices"]] == [list(TTS_VOICE_KEYS)] * 2
+
+
+def test_glossary_topic_dtos_round_trip_v1_3_contract() -> None:
+    topics_payload = {
+        "topics": [
+            {
+                "id": "cybersecurity",
+                "name": "An ninh mạng (Cybersecurity)",
+                "description": "Thuật ngữ an toàn thông tin.",
+                "termCount": 12,
+                "keywords": ["cybersecurity", "an ninh mang"],
+            }
+        ]
+    }
+    topics = GlossaryTopicsResponse.model_validate(topics_payload)
+    assert isinstance(topics.topics[0], GlossaryTopicDto)
+    assert json.loads(dump_camel_json(topics)) == topics_payload
+
+    request = LoadGlossaryTopicRequest.model_validate({"topic": "cybersecurity"})
+    assert request.merge is True
+    assert json.loads(dump_camel_json(request)) == {"topic": "cybersecurity", "merge": True}
+
+    loaded = LoadGlossaryTopicResponse(
+        topic=topics.topics[0],
+        entries=[
+            GlossaryEntryDto(
+                source_term="Zero Trust",
+                target_term="Kiến trúc Không tin cậy (Zero Trust)",
+                source_lang=LanguageCode.EN,
+                target_lang=LanguageCode.VI,
+                notes="Xác thực mọi truy cập.",
+            )
+        ],
+        added_count=1,
+    )
+    loaded_wire = json.loads(dump_camel_json(loaded))
+    assert loaded_wire["addedCount"] == 1
+    assert loaded_wire["topic"]["termCount"] == 12
+    assert loaded_wire["entries"][0]["sourceTerm"] == "Zero Trust"
 
 
 def test_sidecar_event_parses_the_canonical_contract_fixture() -> None:

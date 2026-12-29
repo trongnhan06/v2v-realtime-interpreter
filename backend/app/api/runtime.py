@@ -19,13 +19,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from typing import Any, Final
 
+from app.api.glossary_store import GlossaryTopicStore, merge_glossary_entries
 from app.audio.discovery import AudioDiscoveryService
 from app.core.config import AppSettings
 from app.core.schemas import (
+    GlossaryTopicsResponse,
     HealthResponse,
     LoadedModelsDto,
+    LoadGlossaryTopicResponse,
     SessionState,
     TtsVoicesResponse,
 )
@@ -53,6 +57,7 @@ class SidecarRuntime:
         mt_model_label: str | None = None,
         asr_worker: Any | None = None,
         tts_router: Any | None = None,
+        glossary_store: GlossaryTopicStore | None = None,
         sidecar_version: str = SIDECAR_VERSION,
     ) -> None:
         self.settings = settings
@@ -62,6 +67,14 @@ class SidecarRuntime:
         self.llama_server = llama_server
         self.asr_worker = asr_worker
         self.tts_router = tts_router
+        repo_root = getattr(settings, "repo_root", None)
+        self.glossary_store = (
+            glossary_store
+            if glossary_store is not None
+            else GlossaryTopicStore(
+                (Path(repo_root) / "glossaries") if repo_root is not None else None
+            )
+        )
         self.sidecar_version = sidecar_version
         self._asr_model_label = asr_model_label
         self._mt_model_label = mt_model_label
@@ -76,6 +89,31 @@ class SidecarRuntime:
         lister = getattr(router, "list_voices", None)
         voices = lister() if callable(lister) else catalog_voices()
         return TtsVoicesResponse(voices=list(voices))
+
+    def list_glossary_topics(self) -> GlossaryTopicsResponse:
+        """Return available domain glossary packs for ``GET /api/glossary/topics``."""
+        return GlossaryTopicsResponse(topics=self.glossary_store.list_topics())
+
+    def load_glossary_topic(
+        self, topic_query: str, *, merge: bool = True
+    ) -> LoadGlossaryTopicResponse:
+        """Load a domain glossary pack and apply it to the active orchestrator."""
+        cleaned = str(topic_query or "").strip()
+        if not cleaned:
+            raise ValueError("topic must not be empty")
+        loaded = self.glossary_store.find_topic(cleaned)
+        if loaded is None:
+            raise KeyError(f"Unknown glossary topic {cleaned!r}")
+        existing = self.orchestrator.get_glossary()
+        combined, added_count = merge_glossary_entries(
+            existing, loaded.entries, merge=merge
+        )
+        applied = self.orchestrator.set_glossary(combined)
+        return LoadGlossaryTopicResponse(
+            topic=loaded.summary,
+            entries=list(applied),
+            added_count=added_count,
+        )
 
     async def build_health_response(self) -> HealthResponse:
         """Assemble ``GET /api/health`` from live hardware and model state."""

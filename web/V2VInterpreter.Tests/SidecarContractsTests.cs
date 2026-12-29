@@ -447,6 +447,61 @@ public sealed class SidecarContractsTests
     }
 
     [Fact]
+    public void GlossaryTopics_and_LoadTopic_round_trip_v1_3_camel_case_keys()
+    {
+        GlossaryTopicsResponse topics = new()
+        {
+            Topics =
+            [
+                new GlossaryTopicDto
+                {
+                    Id = "cybersecurity",
+                    Name = "An ninh mạng (Cybersecurity)",
+                    Description = "Thuật ngữ an toàn thông tin.",
+                    TermCount = 12,
+                    Keywords = ["cybersecurity", "an ninh mang"],
+                },
+            ],
+        };
+
+        string topicsJson = JsonSerializer.Serialize(topics, SidecarJson.Options);
+        Assert.Equal(["topics"], Keys(ElementAt(topicsJson)));
+        Assert.Equal(
+            ["id", "name", "description", "termCount", "keywords"],
+            Keys(ElementAt(topicsJson, "topics")[0]));
+        GlossaryTopicsResponse restoredTopics = Read<GlossaryTopicsResponse>(topicsJson);
+        Assert.Equal("cybersecurity", Assert.Single(restoredTopics.Topics).Id);
+        Assert.Equal(12, restoredTopics.Topics[0].TermCount);
+
+        LoadGlossaryTopicRequest request = new() { Topic = "cybersecurity", Merge = true };
+        string reqJson = JsonSerializer.Serialize(request, SidecarJson.Options);
+        Assert.Equal(["topic", "merge"], Keys(ElementAt(reqJson)));
+        Assert.Equal(request, Read<LoadGlossaryTopicRequest>(reqJson));
+
+        LoadGlossaryTopicResponse loaded = new()
+        {
+            Topic = topics.Topics[0],
+            Entries =
+            [
+                new GlossaryEntryDto
+                {
+                    SourceTerm = "Zero Trust",
+                    TargetTerm = "Kiến trúc Không tin cậy (Zero Trust)",
+                    SourceLang = LanguageCode.En,
+                    TargetLang = LanguageCode.Vi,
+                    Notes = "Xác thực mọi truy cập.",
+                },
+            ],
+            AddedCount = 1,
+        };
+        string loadedJson = JsonSerializer.Serialize(loaded, SidecarJson.Options);
+        Assert.Equal(["topic", "entries", "addedCount"], Keys(ElementAt(loadedJson)));
+        LoadGlossaryTopicResponse restoredLoaded = Read<LoadGlossaryTopicResponse>(loadedJson);
+        Assert.Equal(1, restoredLoaded.AddedCount);
+        Assert.Equal("Zero Trust", Assert.Single(restoredLoaded.Entries).SourceTerm);
+    }
+
+    [Fact]
     public void SidecarEventDto_round_trips_with_exact_camel_case_keys()
     {
         SidecarEventDto original = SampleFinalMtEvent();
